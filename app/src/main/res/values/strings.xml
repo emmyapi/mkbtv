@@ -445,7 +445,13 @@
     <string name="licenses_attributions_nuvio_title">Nuvio TV</string>
     <string name="licenses_attributions_nuvio_body">Source code and license terms are available in the project repository. Licensed under the GNU General Public License v3.0.</string>
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
-    <string name="licenses_attributions_tmdb_body">Nuvio uses the TMDB API for movie and TV metadata, artwork, trailers, cast, production details, collections, and recommendations. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="licenses_attributions_tmdb_body">TMDB provides movie and TV metadata, release dates, artwork, trailers, cast, production details, collections, and recommendations. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="licenses_attributions_justwatch_title">JustWatch</string>
+    <string name="licenses_attributions_justwatch_body">Streaming, rental, and purchase availability data is provided by JustWatch through TMDB.</string>
+    <string name="licenses_attributions_movie_of_the_night_title">Movie of the Night</string>
+    <string name="licenses_attributions_movie_of_the_night_body">Additional streaming availability information is provided by the Streaming Availability API by Movie of the Night.</string>
+    <string name="licenses_attributions_watchmode_title">Watchmode</string>
+    <string name="licenses_attributions_watchmode_body">Watchmode provides streaming availability and movie release calendar data.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>
     <string name="licenses_attributions_trakt_body">Nuvio connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Nuvio is not affiliated with or endorsed by Trakt.</string>
     <string name="licenses_attributions_simkl_title">Simkl</string>

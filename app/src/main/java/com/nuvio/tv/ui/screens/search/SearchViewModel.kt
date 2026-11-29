@@ -6,6 +6,7 @@ import com.nuvio.tv.data.repository.DiscoverServiceException
 import com.nuvio.tv.data.repository.NuvioCatalogArtwork
 import com.nuvio.tv.data.repository.DiscoverSearchApi
 import com.nuvio.tv.data.repository.MovieRelease
+import com.nuvio.tv.data.repository.withMovieReleaseUpdates
 import com.nuvio.tv.data.repository.movieReleaseId
 import com.nuvio.tv.data.repository.DiscoverSearchRequest
 import com.nuvio.tv.data.repository.DiscoverSnapshotExpiredException
@@ -34,6 +35,7 @@ import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.core.util.filterReleasedItems
 import com.nuvio.tv.domain.repository.AddonRepository
 import java.time.LocalDate
+import java.time.ZoneOffset
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -1012,6 +1014,17 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(catalogRows = visible, searchReleasePending = pending) }
     }
 
+    private var releaseDay = LocalDate.now(ZoneOffset.UTC)
+
+    internal fun refreshReleaseWindows(today: LocalDate) {
+        if (today == releaseDay) return
+        releaseDay = today
+        val state = _uiState.value
+        movieReleaseLoader.reset()
+        if (state.searchReleaseWindow != ReleaseWindow.ANY) updateCatalogRowsNow()
+        if (state.discoverInitialized && state.discoverReleaseWindow != ReleaseWindow.ANY) restartDiscoverQuery()
+    }
+
     fun requestMovieReleases(items: List<MetaPreview>) {
         val profile = movieReleaseProfile ?: return
         if (profile == profileManager.activeProfileId.value && profile == discoverProfileId) {
@@ -1020,14 +1033,12 @@ class SearchViewModel @Inject constructor(
     }
 
     fun requestDiscoverMovieReleases(items: List<MetaPreview>) {
-        // The private watch filter may read facts already in the household index. Using its
-        // result IDs to schedule provider requests would reveal which movies the viewer watched.
-        if (_uiState.value.discoverWatch == DiscoverWatch.ANY) requestMovieReleases(items)
+        if (_uiState.value.lookupDiscoverReleases) requestMovieReleases(items)
     }
 
     private fun publishMovieReleases(profile: Int, updates: Map<String, MovieRelease>) {
         if (profile != movieReleaseProfile || profile != profileManager.activeProfileId.value) return
-        if (updates.isNotEmpty()) _uiState.update { it.copy(movieReleases = it.movieReleases + updates) }
+        if (updates.isNotEmpty()) _uiState.update { it.copy(movieReleases = it.movieReleases.withMovieReleaseUpdates(updates)) }
         if (_uiState.value.searchReleaseWindow != ReleaseWindow.ANY) updateCatalogRowsNow()
     }
 
@@ -1210,7 +1221,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(discoverResults = if (cursor == null) page.items else it.discoverResults + page.items,
                         discoverTotal = page.total, discoverSources = page.sources,
-                        movieReleases = if (page.movieReleases.isEmpty()) it.movieReleases else it.movieReleases + page.movieReleases,
+                        movieReleases = it.movieReleases.withMovieReleaseUpdates(page.movieReleases),
                         discoverHasMore = page.nextCursor != null, discoverReleasePending = page.releasePending,
                         discoverLoading = false, discoverLoadingMore = false, discoverFailure = null)
                 }

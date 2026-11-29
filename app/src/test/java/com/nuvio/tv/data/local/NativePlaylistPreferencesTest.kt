@@ -45,7 +45,10 @@ class NativePlaylistPreferencesTest {
         assertEquals(mapOf(LOCAL_LIBRARY_LIST_KEY to 17L), store.libraryItems.first().single().memberships)
         val playlist = store.createPlaylist("  Family  ", 1)
         assertEquals("Family", playlist.name)
-        val knownDates = MovieDistributionDates(cinemaDate = "2025-03-01", homeDate = null)
+        val knownDates = MovieDistributionDates(
+            cinemaDate = "2025-03-01", homeDate = "2025-05-01",
+            plannedHomeDate = "2099-06-01", confirmedHomeDate = "2025-05-01"
+        )
         store.editMemberships(legacy.copy(movieDistributionDates = knownDates), 1) { mapOf(playlist.key to true) }
         val customOnly = legacy.copy(id = "tt0002")
         store.editMemberships(customOnly, 1) { mapOf(playlist.key to true) }

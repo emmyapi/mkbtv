@@ -466,6 +466,7 @@ class HomeEnrichmentRetryTest {
             cwEnrichmentCache = cwEnrichmentCache,
             profileManager = profileManager,
             tvRecommendationManager = mockk(relaxed = true),
+            discoverSearch = mockk(relaxed = true),
             serverCatalog = mockk(relaxed = true),
             householdRecommendations = mockk(relaxed = true)
         )

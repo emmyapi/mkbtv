@@ -78,7 +78,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
-import com.nuvio.tv.data.repository.movieRelease
+import com.nuvio.tv.data.repository.MovieRelease
+import kotlinx.coroutines.flow.Flow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.LoadingIndicator
@@ -147,7 +148,8 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    observeMovieRelease: ((String) -> Flow<MovieRelease?>)? = null
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -748,7 +750,7 @@ fun ModernHomeContent(
                                 ?.let { String.format(java.util.Locale.US, "%.1f", it) },
                             ageRatingText = enrichedItem.ageRating,
                             statusText = enrichedItem.status.takeUnless { enrichedItem.type == ContentType.MOVIE },
-                            movieRelease = enrichedItem.movieRelease(),
+                            movie = enrichedItem.heroMovie(),
                             countryText = enrichedItem.country,
                             languageText = enrichedItem.language?.uppercase(),
                             genres = enrichedItem.genres.take(3).asStable(),
@@ -1134,6 +1136,7 @@ fun ModernHomeContent(
             }
 
             HeroTitleBlock(
+                observeMovieRelease = observeMovieRelease,
                 previewProvider = {
                     val state = heroSceneStateLambda()
                     if (isRapidHorizontalNav.value || state.enrichmentActive) null

@@ -638,6 +638,7 @@ private fun ModernHomeRoute(
         enrichingItemId = enrichingItemId,
         enrichedPreviews = enrichedPreviews,
         failedEnrichmentIds = failedEnrichmentIds,
+        observeMovieRelease = viewModel.discoverSearch::observeHomeMovieRelease,
         trailerPreviewUrls = viewModel.trailerPreviewUrls,
         trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,
         onNavigateToDetail = onNavigateToDetail,

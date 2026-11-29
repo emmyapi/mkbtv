@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.ui.components.currentMovieReleaseDay
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -46,6 +47,10 @@ fun DiscoverScreen(
     onNavigateToDetail: (String, String, String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    if (uiState.searchReleaseWindow != ReleaseWindow.ANY || uiState.discoverReleaseWindow != ReleaseWindow.ANY) {
+        val today = currentMovieReleaseDay()
+        LaunchedEffect(viewModel, today) { viewModel.refreshReleaseWindows(today) }
+    }
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current

@@ -8,7 +8,7 @@ import json
 import sqlite3
 
 from discover_query import CONTENT_ID, EXTRA_GENRES, GENRES, RATING_PRIOR_VOTES, QueryError, WORKERS, active_feeds, fold, invalid, text_field, uri
-from movie_releases import release_card
+from release_facts import cached_releases
 
 
 # The public mean is constant throughout one published IMDb generation.
@@ -187,20 +187,7 @@ def matching_genres(genres, ranks, subtype, adult):
 
 
 def cached_movie_releases(db, ids, day):
-    # Keep the recorded IMDb identity alongside the dates so a conflicting
-    # client-side TMDB hint cannot apply another film's release.
-    imdb_ids = [uid for uid in ids if uid.startswith("tt")]
-    native_ids = [uid[5:] for uid in ids if uid.startswith("tmdb:")]
-    records = {}
-    for imdb, native, theatrical, home, age in db.execute("""
-            SELECT imdb_id,tmdb_id,theatrical_date,home_date,age_rating FROM releases.movie_release
-            WHERE imdb_id IN (SELECT value FROM json_each(?)) OR tmdb_id IN (SELECT value FROM json_each(?))
-            """, (json.dumps(imdb_ids), json.dumps(native_ids))):
-        row = (imdb, release_card(theatrical, home, day, age))
-        records["tmdb:" + native] = row
-        if imdb:
-            records[imdb] = row
-    return records
+    return cached_releases(db, ids, day, attached=True)
 
 
 def library_facts(request, directory, releases=None, cached_imdb=None):

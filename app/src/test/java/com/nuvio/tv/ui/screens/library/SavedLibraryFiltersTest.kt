@@ -6,6 +6,7 @@ import com.nuvio.tv.data.repository.DiscoverLibraryFact
 import com.nuvio.tv.data.repository.DiscoverLibraryId
 import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
 import com.nuvio.tv.data.repository.MovieRelease
+import com.nuvio.tv.data.repository.MovieReleaseReply
 import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.LibraryListTab
@@ -14,6 +15,7 @@ import com.nuvio.tv.domain.model.MovieDistributionDates
 import com.nuvio.tv.ui.screens.search.DiscoverPeriod
 import com.nuvio.tv.ui.screens.search.DiscoverWatch
 import com.nuvio.tv.ui.screens.search.ReleaseWindow
+import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -70,8 +72,8 @@ class SavedLibraryFiltersTest {
         assertEquals(listOf(first), filters.results())
         val released = SavedLibraryFilters(release = ReleaseWindow.HOME)
         assertEquals(listOf(second, first), released.results())
-        val cinema = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = MovieRelease("cinema"))
-        assertEquals(listOf(first), released.results(DiscoverLibrarySnapshot(listOf(cinema), emptySet(), true)))
+        val cinema = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = MovieRelease("cinema", cinemaUntil = "2099-01-01"))
+        assertEquals(listOf(second, first), released.results(DiscoverLibrarySnapshot(listOf(cinema), emptySet(), true)))
         val future = cinema.copy(year = 2099, release = null)
         val undated = second.copy(releaseInfo = null)
         val upcoming = SavedLibraryFilters(release = ReleaseWindow.UPCOMING)
@@ -84,10 +86,15 @@ class SavedLibraryFiltersTest {
     }
 
     @Test fun movieBadgeKeepsTheKnownStageAndCertificateAcrossPartialUpdates() {
-        val indexed = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = MovieRelease("cinema", ageRating = "PG"))
-        assertEquals(indexed.release, second.movieRelease(indexed, MovieRelease("unknown")))
-        assertEquals(MovieRelease("home", ageRating = "PG"), second.movieRelease(indexed, MovieRelease("home")))
-        assertEquals(MovieRelease("cinema", ageRating = "R"), second.movieRelease(indexed, MovieRelease("unknown", ageRating = "R")))
+        val recent = second.copy(releaseInfo = null)
+        val current = MovieRelease("cinema", ageRating = "PG", cinemaUntil = "2099-01-01", homeConfirmed = false)
+        val indexed = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = current)
+        assertEquals(current, recent.movieRelease(indexed, MovieRelease("unknown")))
+        val confirmed = MovieRelease("home", homeConfirmed = true)
+        assertEquals(confirmed.copy(ageRating = "PG"), recent.movieRelease(indexed, confirmed))
+        assertEquals(current.copy(ageRating = "R"), recent.movieRelease(indexed, MovieRelease("unknown", ageRating = "R")))
+        assertEquals(confirmed.copy(ageRating = "PG"), recent.movieRelease(indexed.copy(release = confirmed), current))
+        assertEquals("home", recent.movieRelease(indexed, MovieRelease("home", homeConfirmed = false))?.status)
         assertEquals(null, series.movieRelease(indexed, MovieRelease("unknown")))
     }
 
@@ -107,6 +114,15 @@ class SavedLibraryFiltersTest {
     @Test fun datesPutUnknownLastInEitherDirection() {
         assertEquals(listOf(first, second, series), SavedLibraryFilters(sort = SavedLibrarySort.NEWEST).results())
         assertEquals(listOf(second, first, series), SavedLibraryFilters(sort = SavedLibrarySort.OLDEST).results())
+    }
+
+    @Test fun visibleLibraryMoviesOnlyReadPreviouslyCachedReleaseFacts() = runTest {
+        val fixture = LibraryViewModelTestFixture(showProvider = false)
+        val ids = listOf("tt01")
+        val cached = MovieReleaseReply(mapOf("tt01" to MovieRelease("home", homeConfirmed = true)), false)
+        coEvery { fixture.discover.cachedMovieReleases(1, ids) } returns cached
+        assertEquals(cached, fixture.viewModel.lookupMovieBadges(1, ids))
+        coVerify(exactly = 0) { fixture.discover.movieReleases(any(), any()) }
     }
 
     @Test fun openingLibraryUsesTheWholeNativeLibraryEvenWhenATrackerIsConnected() = runTest {

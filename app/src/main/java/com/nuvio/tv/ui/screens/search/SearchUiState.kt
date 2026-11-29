@@ -6,7 +6,6 @@ import com.nuvio.tv.data.repository.DiscoverFailure
 import com.nuvio.tv.data.repository.MovieRelease
 import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.data.repository.movieReleaseId
-import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.DiscoverLocation
@@ -72,14 +71,10 @@ data class SearchUiState(
     fun movieRelease(item: MetaPreview): MovieRelease? =
         item.movieRelease(movieReleases[item.movieReleaseId])
 
-    fun discoverMovieRelease(item: MetaPreview): MovieRelease? {
-        if (discoverReleaseWindow == ReleaseWindow.ANY) return movieRelease(item)
-        if (item.type != ContentType.MOVIE) return null
-        // The server matched this poster before counting and paginating the selected release window.
-        val phase = discoverReleaseWindow.name.lowercase()
-        val cached = movieReleases[item.movieReleaseId]
-        return if (cached?.status == phase) cached else MovieRelease(phase, ageRating = cached?.ageRating)
-    }
+    // Filtered pages carry the evidence used to count and page their results.
+    // Watch-filtered pages must never enqueue provider lookups for private history.
+    internal val lookupDiscoverReleases: Boolean get() =
+        movieReleasesEnabled && discoverWatch == DiscoverWatch.ANY && discoverReleaseWindow == ReleaseWindow.ANY
 
     val discoverError: Boolean get() = discoverFailure != null
 }

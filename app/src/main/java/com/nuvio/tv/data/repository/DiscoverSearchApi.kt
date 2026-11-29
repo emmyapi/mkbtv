@@ -26,6 +26,8 @@ import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -57,7 +60,8 @@ data class DiscoverSearchRequest(
 )
 
 enum class DiscoverSource(val label: String, val url: String) {
-    JUSTWATCH("JustWatch", "https://www.justwatch.com/us")
+    JUSTWATCH("JustWatch", "https://www.justwatch.com/us"),
+    TMDB("TMDB", "https://www.themoviedb.org")
 }
 
 data class DiscoverSearchPage(
@@ -116,7 +120,7 @@ internal val MetaPreview.movieReleaseId: String?
 internal val Meta.movieReleaseId: String?
     get() = movieReleaseId(type, id, imdbId)
 
-private fun movieReleaseId(type: ContentType, id: String, imdbId: String?): String? {
+internal fun movieReleaseId(type: ContentType, id: String, imdbId: String?): String? {
     if (type != ContentType.MOVIE) return null
     return id.takeIf(movieReleaseIdPattern::matches) ?: imdbId?.takeIf(movieReleaseIdPattern::matches)
 }
@@ -126,7 +130,9 @@ data class MovieRelease(
     val status: String,
     val homeDate: String? = null,
     val cinemaDate: String? = null,
-    val ageRating: String? = null
+    val ageRating: String? = null,
+    val cinemaUntil: String? = null,
+    val homeConfirmed: Boolean? = null
 )
 
 private val releaseYear = Regex("""\b\d{4}\b""")
@@ -145,20 +151,58 @@ internal fun movieReleaseFromDates(
     released: String? = null,
     releaseInfo: String? = null
 ): MovieRelease {
-    val remoteDates = household?.let { MovieDistributionDates(it.cinemaDate, it.homeDate) }
-    val dates = local?.merge(remoteDates) ?: remoteDates
-    val home = dates?.homeDate
-    val cinema = dates?.cinemaDate
-    val asOf = today.toString()
+    fun date(raw: String?) = raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val cinema = listOfNotNull(date(local?.cinemaDate), date(household?.cinemaDate)).minOrNull()
+    val remoteHome = date(household?.homeDate)
+    val localHome = date(local?.homeDate)
+    val legacyHome = localHome?.takeIf { it <= today }
+    val confirmedDate = listOfNotNull(date(local?.confirmedHomeDate), remoteHome?.takeUnless { household?.homeConfirmed == false })
+        .filter { it <= today }.minOrNull()
+    val plannedDate = listOfNotNull(localHome, date(local?.plannedHomeDate), remoteHome).filter { it > today }.minOrNull()
+    val confirmedHome = confirmedDate != null || (household?.status == "home" && household.homeConfirmed == true)
+    val cinemaUntil = date(household?.cinemaUntil)
+    val earlierOriginal = listOfNotNull(released, releaseInfo).any {
+        val year = releaseYear.find(it)?.value?.toIntOrNull()
+        year != null && year < today.year - 1
+    }
     val phase = when {
-        household?.status == "home" || home != null && home <= asOf -> "home"
-        household?.status == "cinema" || cinema != null && cinema <= asOf -> "cinema"
-        household?.status == "upcoming" || home != null || cinema != null -> "upcoming"
+        confirmedHome || earlierOriginal -> "home"
+        household?.status == "cinema" && cinemaUntil != null && cinemaUntil >= today &&
+            (cinema == null || cinema >= today.minusDays(180)) -> "cinema"
+        household?.status == "home" || legacyHome != null || cinema != null && cinema <= today -> "home"
+        cinema != null || plannedDate != null -> "upcoming"
+        household?.status == "upcoming" && remoteHome == null -> "upcoming"
         generalReleaseIsFuture(released, today) ?: generalReleaseIsFuture(releaseInfo, today) ?: false -> "upcoming"
         else -> "home"
     }
-    return MovieRelease(phase, home, cinema, household?.ageRating)
+    return MovieRelease(
+        status = phase,
+        homeDate = (confirmedDate ?: legacyHome?.takeIf { phase == "home" } ?: plannedDate)?.toString(),
+        cinemaDate = cinema?.toString(),
+        ageRating = household?.ageRating,
+        cinemaUntil = if (phase == "cinema") cinemaUntil.toString() else null,
+        homeConfirmed = confirmedHome
+    )
 }
+
+/** Retain confirmed home availability across partial responses. Only the newest known stage
+ * can supply a cinema window, so a subsequent fallback can withdraw it immediately. */
+internal fun MovieRelease.mergeUpdate(update: MovieRelease, today: LocalDate = LocalDate.now(ZoneOffset.UTC)): MovieRelease {
+    fun confirmedDate(value: MovieRelease) = value.homeDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.takeIf { value.homeConfirmed != false && it <= today }
+    val previousDate = confirmedDate(this)
+    val updatedDate = confirmedDate(update)
+    val confirmed = previousDate != null || updatedDate != null ||
+        status == "home" && homeConfirmed == true || update.status == "home" && update.homeConfirmed == true
+    val stage = if (update.status == "unknown") this else update
+    val age = update.ageRating?.takeIf { it.isNotBlank() } ?: ageRating
+    return if (confirmed) stage.copy(status = "home", homeConfirmed = true, cinemaUntil = null,
+        homeDate = listOfNotNull(previousDate, updatedDate).minOrNull()?.toString(), ageRating = age)
+    else stage.copy(ageRating = age)
+}
+
+internal fun Map<String, MovieRelease>.withMovieReleaseUpdates(updates: Map<String, MovieRelease>): Map<String, MovieRelease> =
+    if (updates.isEmpty()) this else this + updates.mapValues { (id, update) -> this[id]?.mergeUpdate(update) ?: update }
 
 internal fun MetaPreview.movieRelease(household: MovieRelease? = null): MovieRelease? =
     if (type == ContentType.MOVIE) movieReleaseFromDates(movieDistributionDates, household,
@@ -220,7 +264,7 @@ internal fun DiscoverReply.page(request: DiscoverRequestBody): DiscoverSearchPag
         throw IOException("Invalid Discover title page")
     }
     val sources = DiscoverSource.entries.filter { source -> coverage?.contains(source.label, ignoreCase = true) == true }
-    val localReleases = if (request.watch == "any" || movieReleases.isEmpty()) emptyMap() else {
+    val localReleases = if (movieReleases.isEmpty()) emptyMap() else {
         val pageIds = items.mapNotNullTo(hashSetOf()) { it.movieReleaseId }
         movieReleases.filterKeys { it in pageIds }
     }
@@ -330,20 +374,49 @@ class DiscoverSearchApi @Inject constructor(
         watchedMovies: Set<String> = emptySet(), watchedSeries: Set<String> = emptySet()
     ): DiscoverLibrarySnapshot {
         suspend fun readSnapshot() = collectDiscoverLibraryFacts(entries, keyword, watchedMovies, watchedSeries) { request ->
-            val url = privateDiscoverUrl(profile).newBuilder().setPathSegment(1, "library-facts.json").build()
-            val response = endpoint.libraryFacts(url, request)
-            if (!response.isSuccessful) {
-                val failure = response.errorBody().discoverFailure(moshi)
-                throw DiscoverServiceException(failure)
-            }
-            verifyProfile(profile)
-            response.body() ?: throw IOException("Empty Discover library response")
+            readLibraryFacts(profile, request)
         }
         return try {
             readSnapshot()
         } catch (_: DiscoverSnapshotExpiredException) {
             readSnapshot()
         }
+    }
+
+    private suspend fun readLibraryFacts(profile: Int, request: DiscoverLibraryRequest): DiscoverLibraryReply {
+        val url = privateDiscoverUrl(profile).newBuilder().setPathSegment(1, "library-facts.json").build()
+        val response = endpoint.libraryFacts(url, request)
+        if (!response.isSuccessful) throw DiscoverServiceException(response.errorBody().discoverFailure(moshi))
+        verifyProfile(profile)
+        return response.body() ?: throw IOException("Empty Discover library response")
+    }
+
+    // Saved titles and Home recommendations can reveal private history. Read only the household cache.
+    internal suspend fun cachedMovieReleases(profile: Int, ids: List<String>): MovieReleaseReply {
+        require(ids.size in 1..MOVIE_RELEASE_BATCH_LIMIT && ids.all(movieReleaseIdPattern::matches))
+        val titles = ids.map { DiscoverLibraryId("movie", it) }
+        val facts = readLibraryFacts(profile, DiscoverLibraryRequest(titles, "")).facts
+        val releases = buildMap {
+            for (fact in facts) {
+                if (fact.identity in titles && fact.release != null) put(fact.identity.id, fact.release)
+            }
+        }
+        return MovieReleaseReply(releases, pending = false)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun observeHomeMovieRelease(id: String): Flow<MovieRelease?> = movieReleaseProfile.transformLatest { profile ->
+        emit(null)
+        if (profile == null) return@transformLatest
+        delay(200)
+        val release = try {
+            cachedMovieReleases(profile, listOf(id)).releases[id]
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        emit(release)
     }
 
     suspend fun search(request: DiscoverSearchRequest): DiscoverSearchPage {

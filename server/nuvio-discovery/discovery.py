@@ -1014,6 +1014,7 @@ def serve(root, history=HISTORY):
     try:
         if releases is not None:
             releases.start()
+            threading.Thread(target=releases.calendar_worker, args=(stop,), name='release-calendars', daemon=True).start()
         server.serve_forever(poll_interval=1)
     finally:
         stop.set()

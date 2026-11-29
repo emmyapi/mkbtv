@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.library
 
+import java.time.LocalDate
+import java.time.ZoneOffset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.auth.AuthManager
@@ -746,6 +748,15 @@ class LibraryViewModel @Inject constructor(
         _uiState.update { it.copy(savedFilters = filters).withVisibleItems() }
     }
 
+    private var releaseDay = LocalDate.now(ZoneOffset.UTC)
+
+    internal fun refreshReleaseWindow(today: LocalDate) {
+        if (today == releaseDay) return
+        releaseDay = today
+        _uiState.update { it.withVisibleItems() }
+        retrySavedIndex()
+    }
+
     fun retrySavedIndex() { indexRetry.value++ }
 
     fun applyVoiceQuery(phrase: String) {
@@ -753,7 +764,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     internal val movieBadgeProfile = discover.movieReleaseProfile
-    internal suspend fun lookupMovieBadges(profile: Int, ids: List<String>) = discover.movieReleases(profile, ids)
+    internal suspend fun lookupMovieBadges(profile: Int, ids: List<String>) = discover.cachedMovieReleases(profile, ids)
 
     internal suspend fun resolveSeriesBadge(item: MetaPreview): MetaPreview? = try {
         artwork.resolve(item, fillSeriesBadge = true)

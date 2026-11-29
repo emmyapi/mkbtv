@@ -2,7 +2,7 @@
 
 from collections import deque
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from http.client import HTTPException
 from itertools import islice
@@ -11,11 +11,15 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 from threading import Condition, Thread
 import time
 
 import discovery as d
 from seasonal_provider import DAY, ProviderError, PublicProvider, worldwide_release_rows
+from release_calendars import collect_calendars
+from release_facts import cached_releases
+from release_providers import IdentityConflict, catalog_movie, official_dates, official_imdb, official_number, title_evidence
 
 
 MOVIE_ID = re.compile(r'tt[0-9]{1,12}|tmdb:[1-9][0-9]{0,11}')
@@ -28,6 +32,12 @@ CREATE TABLE IF NOT EXISTS movie_release (
 CREATE INDEX IF NOT EXISTS release_theatrical ON movie_release(theatrical_date, home_date);
 CREATE INDEX IF NOT EXISTS release_home ON movie_release(home_date);
 CREATE TABLE IF NOT EXISTS movie_release_check (content_id TEXT PRIMARY KEY, next_check INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS movie_signal (
+    content_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, valid_until TEXT,
+    PRIMARY KEY(content_id, source, kind)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS signal_dates ON movie_signal(kind,day);
+CREATE TABLE IF NOT EXISTS movie_release_final (content_id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS movie_release_revision (id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL);
 INSERT OR IGNORE INTO movie_release_revision VALUES (1, hex(randomblob(16)));
 """
@@ -69,7 +79,7 @@ def native_imdb_id(provider, uid):
     """The public catalog can name the same movie in both identifier namespaces."""
     try:
         doc = provider.load(provider.root, d.metadata_url(d.CATALOG, 'movie', uid))
-    except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError):
+    except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
     raw = doc.get('meta') if isinstance(doc, dict) else None
     if not isinstance(raw, dict) or raw.get('type') != 'movie':
@@ -97,47 +107,85 @@ def native_imdb_id(provider, uid):
     return None
 
 
-def fetch_dates(provider, uid):
+def movie_identity(provider, uid):
     imdb = None
     if uid.startswith('tmdb:'):
         number = uid[5:]
-        imdb = native_imdb_id(provider, uid)
+        imdb = native_imdb_id(provider, uid) or official_imdb(provider, number)
     else:
-        meta = provider.card('movie', uid)
+        try:
+            meta = provider.card('movie', uid)
+        except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError, TypeError, AttributeError):
+            meta = None
+        if not meta:
+            number = official_number(provider, uid)
+            if number:
+                return number, uid
         # A typed title card must independently identify this IMDb movie and its TMDB movie.
-        if not meta or meta.get('type') != 'movie':
+        if not isinstance(meta, dict) or meta.get('type') != 'movie':
             raise ProviderError('unverified movie identity')
         identities = d.title_keys(meta)
         imdb_ids = {value for _, value in identities if value.startswith('tt')}
         native_ids = {value[5:] for _, value in identities if value.startswith('tmdb:')}
+        if imdb_ids == {uid} and not native_ids:
+            number = official_number(provider, uid)
+            if number:
+                return number, uid
         if imdb_ids != {uid} or len(native_ids) != 1:
             raise ProviderError('unverified movie identity')
         imdb, number = uid, native_ids.pop()
         if not re.fullmatch('[1-9][0-9]{0,11}', number):
             raise ProviderError('invalid TMDB movie identity')
-    url = f'{d.TMDB}/movie/{number}/releases?language=en-US'
-    theatrical, home, age_rating = provider.request(url, lambda body: typed_dates(body, number), DAY // 4,
-                                        cache_version='typed-worldwide-v2')
+    return number, imdb
+
+
+def fetch_dates(provider, uid):
+    number, imdb = movie_identity(provider, uid)
+    try:
+        theatrical, home, age_rating = official_dates(provider, number, imdb)
+    except IdentityConflict:
+        raise
+    except ProviderError:
+        url = f'{d.TMDB}/movie/{number}/releases?language=en-US'
+        ttl = min(DAY // 4, time.time() % DAY)
+        theatrical, home, age_rating = provider.request(url, lambda body: typed_dates(body, number), ttl,
+                                            cache_version='typed-worldwide-v2')
     return number, imdb, theatrical, home, age_rating
 
 
-def release_card(theatrical, home, today, age_rating=None):
-    result = {}
-    if age_rating:
-        result['ageRating'] = age_rating
-    if theatrical:
-        result['cinemaDate'] = theatrical
-    if home:
-        result['homeDate'] = home
-    if home and home <= today:
-        result['status'] = 'home'
-    elif theatrical and theatrical <= today:
-        result['status'] = 'cinema'
-    elif theatrical or home:
-        result['status'] = 'upcoming'
-    else:
-        result['status'] = 'unknown'
-    return result
+def write_signals(db, source, signals, today, *, snapshot=False):
+    """Publish one parsed source atomically. A failed fetch never replaces other evidence."""
+    entries = {}
+    for uid, kind, day, until in signals:
+        if not MOVIE_ID.fullmatch(uid) or kind not in ('scheduled', 'home', 'cinema'):
+            raise ValueError('invalid release signal')
+        if (date.fromisoformat(day).isoformat() != day
+                or (until and date.fromisoformat(until).isoformat() != until)
+                or (kind == 'cinema' and not until) or (kind != 'scheduled' and day > today)):
+            raise ValueError('invalid release signal dates')
+        entries[(uid, kind)] = (uid, source, kind, day, until)
+    before = db.total_changes
+    if snapshot:
+        # Calendar dates can move and bookings can be cancelled. A new edition
+        # going off the RSS feed cannot retract an actual physical release.
+        db.execute("""DELETE FROM movie_signal WHERE source=? AND kind IN ('cinema','scheduled')
+                      AND content_id NOT IN (SELECT value FROM json_each(?))""",
+                   (source, json.dumps([uid for uid, _ in entries])))
+    db.executemany("""INSERT INTO movie_signal VALUES (?,?,?,?,?) ON CONFLICT(content_id,source,kind)
+                      DO UPDATE SET day=excluded.day,valid_until=excluded.valid_until
+                      WHERE day<>excluded.day OR valid_until IS NOT excluded.valid_until""", entries.values())
+    # Released is the last stage of the movie's own lifecycle. Remember the
+    # transition even when the storefront vanishes before a later theatrical run.
+    # Keep only our title identifier. Current availability, dates and source
+    # records have their own retention and are never reconstructed from this flag.
+    db.executemany('INSERT OR IGNORE INTO movie_release_final VALUES (?)',
+                   [(uid,) for uid, _, kind, day, until in entries.values()
+                    if kind == 'home' and (not until or until >= today)])
+    return before != db.total_changes
+
+
+def bump_revision(db):
+    db.execute('UPDATE movie_release_revision SET revision=hex(randomblob(16)) WHERE id=1')
 
 
 class MovieReleases:
@@ -157,9 +205,18 @@ class MovieReleases:
             db.executescript(SCHEMA)
             with db:
                 db.execute('BEGIN IMMEDIATE')
-                if 'age_rating' not in {row[1] for row in db.execute('PRAGMA table_info(movie_release)')}:
+                columns = {row[1] for row in db.execute('PRAGMA table_info(movie_release)')}
+                if 'age_rating' not in columns:
                     db.execute('ALTER TABLE movie_release ADD COLUMN age_rating TEXT')
                     db.execute('UPDATE movie_release_check SET next_check=0')
+                if 'home_checked_on' not in columns:
+                    # The old cache did not record whether it saw a date before or
+                    # after release. Recheck before treating one as positive proof.
+                    db.execute('ALTER TABLE movie_release ADD COLUMN home_checked_on TEXT')
+                    db.execute('UPDATE movie_release_check SET next_check=0')
+                    bump_revision(db)
+                if 'original_year' not in columns:
+                    db.execute('ALTER TABLE movie_release ADD COLUMN original_year INTEGER')
 
     def start(self):
         with self.condition:
@@ -185,19 +242,12 @@ class MovieReleases:
         now = time.time()
         today = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
         with closing(sqlite3.connect(self.path, timeout=0.15)) as db:
-            rows = db.execute("""
-                SELECT w.value, r.theatrical_date, r.home_date, r.age_rating, c.next_check
-                FROM json_each(?) w
-                LEFT JOIN movie_release r ON r.imdb_id=w.value OR
-                    (substr(w.value,1,5)='tmdb:' AND r.tmdb_id=substr(w.value,6))
-                LEFT JOIN movie_release_check c ON c.content_id=w.value
-            """, (json.dumps(wanted),)).fetchall()
-        releases = {}
-        due = []
-        for uid, theatrical, home, age_rating, next_check in rows:
-            releases[uid] = release_card(theatrical, home, today, age_rating)
-            if not next_check or next_check <= now:
-                due.append(uid)
+            db.execute('BEGIN')
+            known = cached_releases(db, wanted, today)
+            fresh = {row[0] for row in db.execute("""SELECT content_id FROM movie_release_check
+                WHERE content_id IN (SELECT value FROM json_each(?)) AND next_check>?""", (json.dumps(wanted), now))}
+        releases = {uid: known[uid][1] if uid in known else {'status': 'unknown'} for uid in wanted}
+        due = [uid for uid in wanted if uid not in fresh]
         if not enqueue:
             return {'releases': releases, 'pending': False}
         with self.condition:
@@ -212,40 +262,122 @@ class MovieReleases:
             pending = self.running and bool(due)
         return {'releases': releases, 'pending': pending}
 
+    def _save_dates(self, db, number, imdb, theatrical, home, age_rating, today):
+        old = db.execute("""SELECT imdb_id,theatrical_date,home_date,age_rating,home_checked_on,original_year
+                            FROM movie_release WHERE tmdb_id=?""", (number,)).fetchone()
+        if old and imdb and old[0] and old[0] != imdb:
+            raise IdentityConflict('conflicting IMDb identity')
+        imdb = imdb or (old[0] if old else None)
+        movie = catalog_movie(self.catalog_dir, imdb)
+        year = movie[1] if movie else (old[5] if old else None)
+        checked = today if home else None
+        if old:
+            # A new edition or an incomplete source refresh cannot erase an
+            # already documented home release. Preserve a verified correction
+            # to an earlier date. Planned dates remain freely replaceable.
+            previous = old[2]
+            if previous and previous <= today and old[4] and old[4] >= previous:
+                if not home or previous <= home:
+                    home, checked = previous, old[4]
+            if old[1] and old[1] <= today:
+                theatrical = min(theatrical or old[1], old[1])
+            age_rating = age_rating or old[3]
+        values = (imdb, theatrical, home, age_rating, checked, year)
+        if old != values:
+            db.execute("""INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date,home_date,age_rating,home_checked_on,original_year)
+                          VALUES (?,?,?,?,?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET imdb_id=excluded.imdb_id,
+                          theatrical_date=excluded.theatrical_date, home_date=excluded.home_date,
+                          age_rating=excluded.age_rating, home_checked_on=excluded.home_checked_on,
+                          original_year=excluded.original_year""", (number, *values))
+            if home and checked and home <= checked and home <= today:
+                db.execute('INSERT OR IGNORE INTO movie_release_final VALUES (?)', (imdb or 'tmdb:' + number,))
+            bump_revision(db)
+        return imdb, theatrical, home
+
     def _refresh(self, uid):
         now = int(time.time())
+        today = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
         with closing(sqlite3.connect(self.path)) as db:
             check = db.execute('SELECT next_check FROM movie_release_check WHERE content_id=?', (uid,)).fetchone()
             if check and check[0] > now:
                 return
+            known = db.execute("""SELECT tmdb_id,imdb_id,theatrical_date,home_date FROM movie_release
+                               WHERE imdb_id=? OR (substr(?,1,5)='tmdb:' AND tmdb_id=substr(?,6))""",
+                               (uid, uid, uid)).fetchone()
+            number, imdb, theatrical, home = known or (
+                uid[5:] if uid.startswith('tmdb:') else None, uid if uid.startswith('tt') else None, None, None)
+            aliases = [uid]
+            ttl = 900
+            verified_home = False
             try:
-                number, imdb, theatrical, home, age_rating = fetch_dates(self.provider, uid)
+                try:
+                    number, identified, theatrical, home, rating = fetch_dates(self.provider, uid)
+                    with db:
+                        db.execute('BEGIN IMMEDIATE')
+                        imdb, theatrical, home = self._save_dates(db, number, identified, theatrical, home, rating, today)
+                    aliases = ['tmdb:' + number] + ([imdb] if imdb else [])
+                    ttl = 30 * DAY if home and home <= today else DAY // 4
+                    verified_home = bool(home and home <= today)
+                except IdentityConflict:
+                    raise
+                except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError):
+                    # Exact-ID store, subscription and calendar evidence still works
+                    # when the release-date service is down or has never seen a film.
+                    if not known:
+                        try:
+                            number, imdb = movie_identity(self.provider, uid)
+                            with db:
+                                db.execute('BEGIN IMMEDIATE')
+                                imdb, theatrical, home = self._save_dates(db, number, imdb, None, None, None, today)
+                        except IdentityConflict:
+                            raise
+                        except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError):
+                            pass
+                observations = () if verified_home else title_evidence(
+                    self.provider, self.catalog_dir, uid, number, imdb, today, theatrical)
+                for source, signals in observations:
+                    if any(row[0] not in {uid, imdb, 'tmdb:' + number if number else None} for row in signals):
+                        raise IdentityConflict('mismatched evidence')
+                    with db:
+                        if write_signals(db, source, signals, today):
+                            bump_revision(db)
+                    if signals:
+                        ttl = max(ttl, DAY // 4)
+            except (IdentityConflict, sqlite3.IntegrityError):
+                aliases, ttl = [uid], DAY // 4
+            except (ProviderError, d.DiscoveryError, HTTPException, OSError, ValueError):
+                pass
+            # Wake around the promised day even if today's data remains scheduled.
+            if home and home > today:
+                midnight = datetime.fromisoformat(home).replace(tzinfo=timezone.utc).timestamp()
+                ttl = min(ttl, max(60, int(midnight - now)))
+            with db:
+                db.executemany('INSERT OR REPLACE INTO movie_release_check VALUES (?,?)',
+                               [(key, now + ttl) for key in aliases])
+
+    def refresh_calendars(self, provider, today):
+        with closing(sqlite3.connect(self.path)) as db:
+            for source, signals in collect_calendars(provider, self.catalog_dir, today):
                 with db:
                     db.execute('BEGIN IMMEDIATE')
-                    # Dates are replaceable on verified corrections. A conflicting alias
-                    # must never transfer another movie's facts to this IMDb identity.
-                    old = db.execute('SELECT imdb_id,theatrical_date,home_date,age_rating FROM movie_release WHERE tmdb_id=?',
-                                     (number,)).fetchone()
-                    if imdb and old and old[0] and old[0] != imdb:
-                        raise ProviderError('conflicting IMDb identity')
-                    imdb = imdb or (old[0] if old else None)
-                    if old != (imdb, theatrical, home, age_rating):
-                        db.execute("""INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date,home_date,age_rating)
-                                      VALUES (?,?,?,?,?) ON CONFLICT(tmdb_id) DO UPDATE SET
-                                      imdb_id=excluded.imdb_id, theatrical_date=excluded.theatrical_date,
-                                      home_date=excluded.home_date, age_rating=excluded.age_rating""",
-                                   (number, imdb, theatrical, home, age_rating))
-                        db.execute('UPDATE movie_release_revision SET revision=hex(randomblob(16)) WHERE id=1')
-                    today = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
-                    ttl = 30 * DAY if home and home <= today else DAY // 4
-                    aliases = ['tmdb:' + number] + ([imdb] if imdb else [])
-                    db.executemany('INSERT OR REPLACE INTO movie_release_check VALUES (?,?)',
-                                   [(key, now + ttl) for key in aliases])
-            except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError,
-                    RecursionError, d.DiscoveryError, ProviderError, sqlite3.IntegrityError):
-                # A provider outage, parser change, or ambiguous identity cannot erase positive evidence.
-                with db:
-                    db.execute('INSERT OR REPLACE INTO movie_release_check VALUES (?,?)', (uid, now + 900))
+                    if write_signals(db, source, signals, today.isoformat(), snapshot=True):
+                        bump_revision(db)
+            with db:
+                count = db.execute("""DELETE FROM movie_signal WHERE valid_until<? OR
+                                      (kind='scheduled' AND day<?)""",
+                                   (today.isoformat(), (today - timedelta(days=35)).isoformat())).rowcount
+                if count:
+                    bump_revision(db)
+
+    def calendar_worker(self, stop):
+        # A slow publisher must never block a visible title's enrichment queue.
+        provider = PublicProvider(self.path.parent)
+        while not stop.is_set():
+            try:
+                self.refresh_calendars(provider, datetime.now(timezone.utc).date())
+            except (ProviderError, d.DiscoveryError, HTTPException, OSError, sqlite3.Error, ValueError) as error:
+                print(f'Release calendar refresh failed ({type(error).__name__})', file=sys.stderr)
+            stop.wait(6 * 3600)
 
     def _seeds(self):
         """Warm a few public chart leaders even before the first filtered search."""
@@ -265,19 +397,38 @@ class MovieReleases:
                 rows = db.execute("""SELECT imdb_id FROM title WHERE type='movie' AND adult=0
                                      ORDER BY votes DESC,id LIMIT 20""")
                 seeds.extend(uid for uid, in rows if isinstance(uid, str) and MOVIE_ID.fullmatch(uid))
-        return deque(dict.fromkeys(seeds))
+        with closing(sqlite3.connect(self.path)) as db:
+            # A publisher's planned date triggers a fresh availability check.
+            # Include currently playing films even if they disappear from the charts.
+            due = db.execute("""SELECT DISTINCT s.content_id FROM movie_signal s
+                LEFT JOIN movie_release_check c ON c.content_id=s.content_id
+                WHERE (s.kind='cinema' AND s.valid_until>=date('now')
+                    OR s.kind='scheduled' AND s.day BETWEEN date('now','-7 days') AND date('now'))
+                AND coalesce(c.next_check,0)<=unixepoch() ORDER BY coalesce(c.next_check,0),s.content_id LIMIT 100""")
+            priorities = [row[0] for row in due]
+            due_dates = db.execute("""SELECT coalesce(imdb_id,'tmdb:'||tmdb_id) AS uid FROM movie_release
+                LEFT JOIN movie_release_check ON content_id=coalesce(imdb_id,'tmdb:'||tmdb_id)
+                WHERE coalesce(home_checked_on,'')<home_date AND home_date BETWEEN date('now','-7 days') AND date('now')
+                  AND coalesce(next_check,0)<=unixepoch() ORDER BY home_date LIMIT 100""")
+            priorities.extend(row[0] for row in due_dates)
+        return deque(dict.fromkeys(priorities + seeds))
 
     def _worker(self):
         seeds = deque()
         next_seed = 0
+        served = 0
         while True:
             with self.condition:
                 if not self.running:
                     return
-                if self.queue:
+                if time.monotonic() >= next_seed:
+                    uid = None
+                elif self.queue and (not seeds or served % 4 != 3):
                     uid = self.queue.popleft()
                 elif seeds:
                     uid = seeds.popleft()
+                    if uid in self.pending:
+                        continue
                     self.pending.add(uid)
                 elif time.monotonic() < next_seed:
                     self.condition.wait(timeout=max(0, next_seed - time.monotonic()))
@@ -290,9 +441,16 @@ class MovieReleases:
                     seeds = self._seeds()
                 else:
                     self._refresh(uid)
-            except (sqlite3.Error, OSError):
-                # A replaced catalog, missing feed or temporarily unavailable cache is retried.
-                pass
+                    served += 1
+            except (sqlite3.Error, OSError, HTTPException, ProviderError, d.DiscoveryError,
+                    ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
+                print(f'Movie release refresh failed ({type(error).__name__})', file=sys.stderr)
+                if uid is not None:
+                    try:
+                        with closing(sqlite3.connect(self.path)) as db, db:
+                            db.execute('INSERT OR REPLACE INTO movie_release_check VALUES (?,?)', (uid, int(time.time())+900))
+                    except sqlite3.Error:
+                        pass
             finally:
                 if uid is not None:
                     with self.condition:

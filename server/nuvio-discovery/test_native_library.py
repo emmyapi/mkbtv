@@ -60,6 +60,15 @@ class NativeLibraryTest(unittest.TestCase):
         self.assertEqual({WATCH_LATER: 10, key: 23}, item['playlistAddedAt'])
         self.assertEqual({'items': [], 'playlists': []}, self.post(profile=2)['snapshot'])
 
+    def test_legacy_playlist_dates_stay_separate_from_observed_and_planned_dates(self):
+        def save(dates):
+            item = dict(self.item, movieDistributionDates=dates)
+            return self.post(op('seedItem', item=item, add={WATCH_LATER: 1}))['snapshot']['items'][0]
+        save({'homeDate':'2019-09-01', 'plannedHomeDate':'2019-09-01'})
+        item = save({'plannedHomeDate':'2999-01-01'})
+        self.assertEqual({'homeDate':'2019-09-01', 'plannedHomeDate':'2999-01-01'}, item['movieDistributionDates'])
+        self.assertEqual('2020-03-03', save({'confirmedHomeDate':'2020-03-03'})['movieDistributionDates']['confirmedHomeDate'])
+
     def test_late_import_and_stale_offline_device_do_not_resurrect_deletions(self):
         key, other, new = playlist(), playlist(), playlist()
         self.post(op('create', key=key, name='A'), op('create', key=other, name='B'),

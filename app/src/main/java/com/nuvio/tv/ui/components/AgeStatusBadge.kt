@@ -26,10 +26,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.MovieRelease
+import com.nuvio.tv.data.repository.movieReleaseFromDates
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.theme.NuvioTheme
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -101,7 +103,23 @@ internal fun CardAgeStatusBadge(
 }
 
 @Composable
-internal fun MovieRelease?.phaseLabel(): String? = when (this?.status) {
+internal fun currentMovieReleaseDay(): LocalDate {
+    // TV screens can stay open overnight, beyond the last confirmed performance.
+    val today = LocalDate.now(ZoneOffset.UTC)
+    val day = produceState(today, today) {
+        val midnight = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+        delay((midnight - System.currentTimeMillis()).coerceAtLeast(1))
+        value = LocalDate.now(ZoneOffset.UTC)
+    }.value
+    return maxOf(today, day)
+}
+
+@Composable
+private fun MovieRelease?.displayPhase(): String? = if (this?.status == "cinema")
+    movieReleaseFromDates(null, this, currentMovieReleaseDay()).status else this?.status
+
+@Composable
+internal fun MovieRelease?.phaseLabel(): String? = when (displayPhase()) {
     "upcoming" -> stringResource(R.string.movie_release_upcoming)
     "cinema" -> stringResource(R.string.movie_release_cinema)
     "home" -> stringResource(R.string.movie_release_home)
@@ -113,13 +131,14 @@ private val fullDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH
 
 @Composable
 internal fun MovieRelease?.nextDateLabel(): String? {
-    if (this == null || (status != "upcoming" && status != "cinema")) return null
+    val phase = displayPhase()
+    if (this == null || (phase != "upcoming" && phase != "cinema")) return null
     val today = LocalDate.now(ZoneOffset.UTC)
-    val next = remember(this, today) {
+    val next = remember(this, today, phase) {
         fun future(raw: String?) = raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.takeIf { it > today }
         val home = future(homeDate)
-        val cinema = future(cinemaDate)?.takeIf { status == "upcoming" }
+        val cinema = future(cinemaDate)?.takeIf { phase == "upcoming" }
         when {
             cinema != null && (home == null || cinema < home) -> R.string.movie_release_cinema_date to cinema
             home != null -> R.string.movie_release_home_date to home

@@ -411,7 +411,7 @@ class SearchViewModelPaginationTest {
         viewModel.onEvent(SearchEvent.SelectSearchReleaseWindow(ReleaseWindow.HOME))
         assertTrue(viewModel.uiState.value.searchReleasePending)
         assertEquals(movies, viewModel.uiState.value.catalogRows.single().items)
-        gate.complete(MovieReleaseReply(mapOf("tt1" to MovieRelease("home"), "tmdb:2" to MovieRelease("cinema"),
+        gate.complete(MovieReleaseReply(mapOf("tt1" to MovieRelease("home"), "tmdb:2" to MovieRelease("cinema", cinemaUntil = "2099-01-01"),
             "tt3" to MovieRelease("unknown")), false))
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.searchReleasePending)
@@ -530,7 +530,7 @@ class SearchViewModelPaginationTest {
             advanceUntilIdle()
             val state = viewModel.uiState.value
             assertEquals("home", state.movieRelease(state.discoverResults.first())?.status)
-            assertEquals(MovieRelease("home"), state.movieRelease(state.discoverResults.last()))
+            assertEquals(MovieRelease("home", homeConfirmed = false), state.movieRelease(state.discoverResults.last()))
             viewModel.requestDiscoverMovieReleases(state.discoverResults)
             advanceUntilIdle()
             assertTrue(calls.isEmpty())

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.ui.components.currentMovieReleaseDay
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.MovieRelease
+import com.nuvio.tv.data.repository.mergeUpdate
 import com.nuvio.tv.data.repository.discoverLibraryId
 import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.PosterShape
@@ -89,6 +91,10 @@ fun LibraryScreen(
     onNavigateToDetail: (String, String, String?) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    if (uiState.savedFilters.release != ReleaseWindow.ANY) {
+        val today = currentMovieReleaseDay()
+        LaunchedEffect(viewModel, today) { viewModel.refreshReleaseWindow(today) }
+    }
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
     val primaryFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
@@ -141,7 +147,7 @@ fun LibraryScreen(
     val badgeProfile by viewModel.movieBadgeProfile.collectAsState(initial = null)
     val profile = uiState.dataProfile?.takeIf { it == badgeProfile }
     val liveBadges = remember(profile) { mutableStateMapOf<String, MovieRelease>() }
-    val publicLookup = uiState.savedFilters.watch == DiscoverWatch.ANY && uiState.savedFilters.release == ReleaseWindow.ANY
+    val lookupVisibleBadges = uiState.savedFilters.watch == DiscoverWatch.ANY && uiState.savedFilters.release == ReleaseWindow.ANY
     val movieIds by rememberUpdatedState(remember(uiState.visibleItems) {
         buildMap {
             for (entry in uiState.visibleItems) {
@@ -152,9 +158,11 @@ fun LibraryScreen(
             }
         }
     })
-    LaunchedEffect(viewModel, profile, publicLookup, gridState) {
-        if (profile == null || !publicLookup) return@LaunchedEffect
-        val loader = MovieReleaseLoader(this, viewModel::lookupMovieBadges, publish = { _, updates -> liveBadges.putAll(updates) })
+    LaunchedEffect(viewModel, profile, lookupVisibleBadges, gridState) {
+        if (profile == null || !lookupVisibleBadges) return@LaunchedEffect
+        val loader = MovieReleaseLoader(this, viewModel::lookupMovieBadges, publish = { _, updates ->
+            for ((id, update) in updates) liveBadges[id] = liveBadges[id]?.mergeUpdate(update) ?: update
+        })
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.mapNotNull { movieIds[it.key as? String] } }
             .collect { ids -> loader.request(profile, ids.asSequence()) }
     }
@@ -296,7 +304,7 @@ fun LibraryScreen(
                 posterCardStyle = posterCardStyle,
                 isWatched = focusKey in uiState.savedWatchedKeys,
                 movieRelease = item.movieRelease(uiState.savedFacts[item],
-                    if (publicLookup) liveBadges[movieIds[focusKey]] else null),
+                    if (lookupVisibleBadges) liveBadges[movieIds[focusKey]] else null),
                 showSeriesBadge = true,
                 resolveSeriesBadge = if (uiState.savedFilters.watch == DiscoverWatch.ANY) viewModel::resolveSeriesBadge else null,
                 focusRequester = posterFocusRequesters[focusKey],

@@ -17,7 +17,8 @@ import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.computeAirDateBadgeText
 import com.nuvio.tv.ui.util.formatHeroRuntime
 import com.nuvio.tv.data.repository.MovieRelease
-import com.nuvio.tv.data.repository.movieRelease
+import com.nuvio.tv.data.repository.movieReleaseId
+import com.nuvio.tv.domain.model.MovieDistributionDates
 import com.nuvio.tv.data.repository.movieReleaseFromDates
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.R
@@ -42,6 +43,20 @@ internal val MODERN_LANDSCAPE_LOGO_GRADIENT = Brush.verticalGradient(
         1.0f to Color.Black.copy(alpha = 0.75f)
     )
 )
+
+@Immutable
+data class HeroMovie(
+    val id: String?,
+    val dates: MovieDistributionDates? = null,
+    val released: String? = null,
+    val releaseInfo: String? = null
+) {
+    fun release(household: MovieRelease?) =
+        movieReleaseFromDates(dates, household, released = released, releaseInfo = releaseInfo)
+}
+
+internal fun MetaPreview.heroMovie() = if (type == ContentType.MOVIE)
+    HeroMovie(movieReleaseId, movieDistributionDates, released, releaseInfo) else null
 
 @Immutable
 data class HeroPreview(
@@ -70,7 +85,7 @@ data class HeroPreview(
     val frozenBackdropUrl: String? = null,
     /** Same idea for the logo URL. */
     val frozenLogoUrl: String? = null,
-    val movieRelease: MovieRelease? = null
+    val movie: HeroMovie? = null
 )
 
 @Immutable
@@ -348,8 +363,8 @@ internal fun buildContinueWatchingItem(
                 description = item.episodeDescription ?: item.progress.episodeTitle?.localizeEpisodeTitle(context),
                 contentTypeText = episodeLabel,
                 isSeries = isSeries,
-                movieRelease = if (item.progress.contentType.equals("movie", ignoreCase = true)) {
-                    movieReleaseFromDates(null, releaseInfo = item.releaseInfo)
+                movie = if (item.progress.contentType.equals("movie", ignoreCase = true)) {
+                    HeroMovie(movieReleaseId(ContentType.MOVIE, item.progress.contentId, null), releaseInfo = item.releaseInfo)
                 } else null,
                 yearText = extractYearOrRange(item.releaseInfo),
                 secondaryHighlightText = secondaryHighlightText,
@@ -503,7 +518,7 @@ internal fun buildCatalogItem(
             ?.let { String.format("%.1f", it) },
         ageRatingText = item.ageRating,
         statusText = item.status.takeUnless { item.type == ContentType.MOVIE },
-        movieRelease = item.movieRelease(),
+        movie = item.heroMovie(),
         countryText = item.country,
         languageText = item.language?.uppercase(),
         genres = item.genres.take(3).asStable(),

@@ -14,17 +14,31 @@ import sqlite3
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import discovery as d
 
 AWARDS = 'https://raw.githubusercontent.com/DLu/oscar_data/master/oscars.csv'
 DAY = 86400
 IMDB_TITLES = 'https://v3.sg.media-imdb.com/suggestion/t/'
+RELEASE_FEEDS = {
+    'https://www.nfbio.dk/?city=storkobenhavn',
+    'https://www.blu-ray.com/rss/newreleasesfeed.xml',
+}
+RELEASE_CALENDAR = re.compile(r'https://www\.dvdsreleasedates\.com/(?:digital-releases|releases)/'
+                              r'20[0-9]{2}/[0-9]{1,2}/[a-z0-9-]+')
 
 
 class ProviderError(Exception):
     """The current supply is unknown. Preserve useful previous results and retry."""
+
+
+class ReleaseFeedRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if (urlsplit(req.full_url).netloc != urlsplit(newurl).netloc
+                or (newurl not in RELEASE_FEEDS and not RELEASE_CALENDAR.fullmatch(newurl))):
+            raise ProviderError('unexpected release feed redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def day_value(value):
@@ -180,7 +194,8 @@ class PublicProvider:
 
     def request(self, url, parse, ttl, payload=None, *, cache_version=None):
         host = urlsplit(url).hostname
-        if host not in d.ALLOWED and url != AWARDS and not url.startswith(IMDB_TITLES):
+        release_feed = url in RELEASE_FEEDS or RELEASE_CALENDAR.fullmatch(url)
+        if host not in d.ALLOWED and url != AWARDS and not url.startswith(IMDB_TITLES) and not release_feed:
             raise ProviderError('invalid provider')
         encoded = urlencode(payload).encode() if payload else None
         key = url + ('?' + encoded.decode() if encoded else '')
@@ -199,7 +214,8 @@ class PublicProvider:
         self.last_request = time.monotonic()
         req = Request(url, data=encoded, headers={'User-Agent': 'mkbtv-discovery/1'})
         try:
-            with urlopen(req, timeout=6) as response:
+            open_request = build_opener(ReleaseFeedRedirect()).open if release_feed else urlopen
+            with open_request(req, timeout=6) as response:
                 if urlsplit(response.url).hostname != host and urlsplit(response.url).hostname not in d.ALLOWED:
                     raise ProviderError('provider redirect')
                 body = response.read(d.MAX_BYTES + 1)

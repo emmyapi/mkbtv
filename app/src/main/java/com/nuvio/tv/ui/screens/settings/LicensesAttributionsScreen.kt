@@ -68,6 +68,9 @@ import com.nuvio.tv.ui.util.rememberRawSvgPainter
 
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioTV"
 private const val TmdbUrl = "https://www.themoviedb.org"
+private const val WatchmodeUrl = "https://www.watchmode.com/"
+private const val MovieOfTheNightUrl = "https://www.movieofthenight.com/about/api"
+private const val JustWatchUrl = "https://www.justwatch.com"
 private const val TraktUrl = "https://trakt.tv"
 private const val SimklUrl = "https://simkl.com"
 private const val PremiumizeUrl = "https://www.premiumize.me"
@@ -363,6 +366,21 @@ private fun dataAttributionItems() = listOf(
         body = stringResource(R.string.licenses_attributions_tmdb_body),
         url = TmdbUrl,
         logo = LicenseLogo.Drawable(R.drawable.rating_tmdb)
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_justwatch_title),
+        body = stringResource(R.string.licenses_attributions_justwatch_body),
+        url = JustWatchUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_movie_of_the_night_title),
+        body = stringResource(R.string.licenses_attributions_movie_of_the_night_body),
+        url = MovieOfTheNightUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_watchmode_title),
+        body = stringResource(R.string.licenses_attributions_watchmode_body),
+        url = WatchmodeUrl
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_trakt_title),

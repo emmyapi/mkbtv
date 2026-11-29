@@ -13,6 +13,8 @@ from threading import BoundedSemaphore
 import time
 import unicodedata
 
+from release_facts import cached_releases, facts_cte
+
 
 DATA = Path(os.environ.get('MKBTV_CATALOG_DIR', Path(os.environ.get('MKBTV_STATE_DIR', Path.home() / '.local/share/mkbtv')) / 'catalog'))
 PLATFORMS = {"disney-plus", "netflix", "hbo", "prime-video", "hulu"}
@@ -81,14 +83,11 @@ EXTRA_GENRES = {"war & politics", "kids", "soap"}
 CONTENT_ID = re.compile(r"(?:tt[0-9]{1,12}|(?:tmdb|watchmode):[0-9]{1,12})\Z")
 WORKERS = BoundedSemaphore(3)
 RELEASE_CANDIDATES = 24
-# Match release_card's precedence at the same UTC day boundary. A future home
-# date alone can announce a direct-to-streaming title.
-# For Released, store the smaller set of exclusions (dated, but not home yet).
+# For Released, store only the exceptions from its catalog-wide default.
 RELEASE_WINDOWS = {
-    "upcoming": "((theatrical_date>? AND (home_date IS NULL OR home_date>?)) "
-                "OR (theatrical_date IS NULL AND home_date>?))",
-    "cinema": "theatrical_date<=? AND (home_date IS NULL OR home_date>?)",
-    "home": "(home_date>? OR (home_date IS NULL AND theatrical_date IS NOT NULL))",
+    "upcoming": "status='upcoming'",
+    "cinema": "status='cinema'",
+    "home": "status IN ('upcoming','cinema')",
 }
 
 
@@ -401,6 +400,8 @@ def filter_releases(db, opt, clauses, path, today):
     """Record exceptions for Released and matches for the smaller cinema/upcoming windows."""
     db.execute("ATTACH ? AS releases", (uri(path),))
     db.execute("CREATE TEMP TABLE release_ids(id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TEMP TABLE release_phases AS " + facts_cte(attached=True) +
+               "SELECT imdb_id,tmdb_id,status FROM classified WHERE status!='unknown'", (today.isoformat(),))
     window = RELEASE_WINDOWS[opt.release_window]
     result_clauses = []
     for pool, content_id, terms, args in clauses:
@@ -409,18 +410,19 @@ def filter_releases(db, opt, clauses, path, today):
             identities = "SELECT cast(substr(imdb_id,3) AS INTEGER) FROM dated WHERE imdb_id IS NOT NULL"
         else:
             key = content_id
-            identities = "SELECT imdb_id FROM dated WHERE imdb_id IS NOT NULL UNION ALL SELECT 'tmdb:'||tmdb_id FROM dated"
+            identities = ("SELECT imdb_id FROM dated WHERE imdb_id IS NOT NULL UNION ALL "
+                          "SELECT 'tmdb:'||tmdb_id FROM dated WHERE tmdb_id IS NOT NULL")
         movies = [*terms, "t.type='movie'"]
         if opt.kind != "series":
             # Keep the full catalog out of the temporary table. Most titles have no cached dates.
             select = " INSERT INTO release_ids SELECT t.id FROM " + pool + " t"
-            known = "WITH dated AS (SELECT imdb_id,tmdb_id FROM releases.movie_release WHERE "
+            known = "WITH dated AS (SELECT imdb_id,tmdb_id FROM release_phases WHERE "
             db.execute(known + window + ")" + select + filtered([*movies, key + " IN (" + identities + ")"]),
-                       [*([today.isoformat()] * window.count("?")), *args])
+                       args)
             if opt.release_window in ("upcoming", "home"):
                 # A future general release year is evidence of an announcement when neither
                 # distribution date is known. Use the same rule for source-native catalog IDs.
-                db.execute(known + "theatrical_date IS NOT NULL OR home_date IS NOT NULL)" + select +
+                db.execute(known + "1)" + select +
                            filtered([*movies, "t.year>?", key + " NOT IN (" + identities + ")"]),
                            [*args, today.year])
         if opt.release_window == "home":
@@ -661,7 +663,13 @@ def query_page(request, *, profile, directory=DATA, resolve=None, releases=None)
                 "next_offset": end if end < total else None,
                 "snapshot": snapshot,
             }
+            if opt.release_window != "any":
+                ids = [meta["id"] for meta in metas]
+                cards = cached_releases(db, ids, today.isoformat(), attached=True)
+                result["movieReleases"] = {uid: cards[uid][1] for uid in ids if uid in cards}
             notes = []
+            if opt.release_window != "any":
+                notes.append("Movie release dates from TMDB. Streaming availability from JustWatch via TMDB.")
             displayed = (
                 PLATFORMS.intersection(versions)
                 if opt.catalog == "all"
@@ -692,7 +700,7 @@ def query_page(request, *, profile, directory=DATA, resolve=None, releases=None)
                     result["releasePending"] = releases.lookup(candidates)["pending"]
                 except (OSError, sqlite3.Error):
                     pass  # A busy preparation queue cannot invalidate the completed page.
-        if opt.watch != "any" and releases is not None:
+        if opt.release_window == "any" and opt.watch != "any" and releases is not None:
             # The client doesn't send a separate enrichment request for pages
             # based on private watched history. Only read already known facts.
             movie_ids = [meta["id"] for meta in metas if meta["type"] == "movie"]

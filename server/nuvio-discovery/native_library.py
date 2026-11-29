@@ -91,7 +91,8 @@ def validate_item(item):
     require(item.get('imdbRating') is None or type(item['imdbRating']) in (int, float))
     dates = item.get('movieDistributionDates')
     require(dates is None or isinstance(dates, dict) and
-            all(dates.get(k) is None or isinstance(dates[k], str) for k in ('cinemaDate', 'homeDate')))
+            all(dates.get(k) is None or isinstance(dates[k], str) for k in
+                ('cinemaDate', 'homeDate', 'confirmedHomeDate', 'plannedHomeDate')))
 
 
 def merge_metadata(saved, incoming):
@@ -101,8 +102,15 @@ def merge_metadata(saved, incoming):
             saved[key] = value
     dates = dict(saved.get('movieDistributionDates') or {})
     for key, value in (incoming.get('movieDistributionDates') or {}).items():
-        if value:
-            dates[key] = min(dates.get(key) or value, value)
+        if key not in ('cinemaDate', 'homeDate', 'confirmedHomeDate', 'plannedHomeDate') or not value:
+            continue
+        prior = dates.get(key)
+        if key == 'plannedHomeDate' and prior:
+            today = datetime.now(timezone.utc).date().isoformat()
+            future = [day for day in (prior, value) if day > today]
+            dates[key] = min(future) if future else max(prior, value)
+        else:
+            dates[key] = min(prior or value, value)
     if dates:
         saved['movieDistributionDates'] = dates
     saved['addedAt'] = first_date(saved.get('addedAt', 0), incoming.get('addedAt', 0))

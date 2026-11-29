@@ -21,6 +21,7 @@ import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.repository.DiscoverSearchApi
 import com.nuvio.tv.data.repository.movieReleaseId
+import com.nuvio.tv.data.repository.mergeUpdate
 import com.nuvio.tv.ui.screens.search.MovieReleaseLoader
 import com.nuvio.tv.data.repository.CinemetaRelatedService
 import com.nuvio.tv.data.repository.ImdbEpisodeRatingsRepository
@@ -216,7 +217,10 @@ class MetaDetailsViewModel @Inject constructor(
         viewModelScope.launch {
             val loader = MovieReleaseLoader(this, discoverSearch::movieReleases, { profile, releases ->
                 if (profile == profileManager.activeProfileId.value) {
-                    _uiState.update { state -> state.copy(movieRelease = releases[state.meta?.movieReleaseId]) }
+                    _uiState.update { state ->
+                        val update = releases[state.meta?.movieReleaseId] ?: return@update state
+                        state.copy(movieRelease = state.movieRelease?.mergeUpdate(update) ?: update)
+                    }
                 }
             })
             combine(discoverSearch.movieReleaseProfile, _uiState.map { it.meta?.movieReleaseId }.distinctUntilChanged()) {

@@ -7,9 +7,13 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import java.time.ZoneOffset
 
-internal fun savedReleaseInfo(type: ContentType, released: String?, releaseInfo: String?): String? =
-    if (type == ContentType.MOVIE) parseEpisodeReleaseLocalDate(released, ZoneOffset.UTC)?.toString() ?: releaseInfo
-    else releaseInfo
+internal fun savedReleaseInfo(type: ContentType, released: String?, releaseInfo: String?): String? {
+    if (type != ContentType.MOVIE) return releaseInfo
+    val date = parseEpisodeReleaseLocalDate(released, ZoneOffset.UTC) ?: return releaseInfo
+    // Preserve the original year when the catalog date describes a much later edition.
+    val year = extractYear(releaseInfo)
+    return if (year != null && year < date.year - 1) releaseInfo else date.toString()
+}
 
 internal fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?, originalId: String = id): LibraryEntryInput {
     val parsedIds = parseContentIds(id)

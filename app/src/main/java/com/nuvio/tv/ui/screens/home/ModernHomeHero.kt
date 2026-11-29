@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.data.repository.MovieRelease
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -297,6 +300,7 @@ internal fun ModernHeroGradientLayer(
 
 @Composable
 internal fun HeroTitleBlock(
+    observeMovieRelease: ((String) -> Flow<MovieRelease?>)? = null,
     previewProvider: () -> HeroPreview?,
     enrichmentActive: () -> Boolean = { false },
     portraitMode: Boolean,
@@ -331,6 +335,11 @@ internal fun HeroTitleBlock(
 
     val displayPreview = if (!isEnriching && currentPreview != null) currentPreview else stablePreview
     if (displayPreview == null) return
+    val movie = displayPreview.movie
+    val id = movie?.id
+    val household = if (id != null && observeMovieRelease != null) key(id, observeMovieRelease) {
+        remember(id, observeMovieRelease) { observeMovieRelease(id) }.collectAsState(initial = null).value
+    } else null
     
     Box(
         modifier = modifier,
@@ -338,6 +347,7 @@ internal fun HeroTitleBlock(
     ) {
         HeroTitleContent(
             previewProvider = { displayPreview },
+            movieRelease = movie?.release(household),
             portraitMode = portraitMode,
             showImdbRatings = showImdbRatings,
             mdbListShowOnHero = mdbListShowOnHero,
@@ -350,6 +360,7 @@ internal fun HeroTitleBlock(
 
 @Composable
 private fun HeroTitleContent(
+    movieRelease: MovieRelease?,
     previewProvider: () -> HeroPreview?,
     portraitMode: Boolean,
     showImdbRatings: Boolean,
@@ -448,8 +459,8 @@ private fun HeroTitleContent(
         }
 
         val secondaryHighlightText = secondaryMeta.highlightText
-        val ageRatingBadge = secondaryMeta.ageRating
-        val statusBadge = preview.movieRelease.phaseLabel()
+        val ageRatingBadge = secondaryMeta.ageRating ?: movieRelease?.ageRating
+        val statusBadge = movieRelease.phaseLabel()
             ?: catalogStatusLabel(preview.statusText, preview.isSeries)
         val secondaryDetails = secondaryMeta.details
         val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null

@@ -69,7 +69,7 @@ class DiscoverQueries(unittest.TestCase):
     def test_saved_library_only_returns_requested_typed_titles_with_discover_evidence(self):
         releases = MovieReleases(self.data)
         with sqlite3.connect(releases.path) as db:
-            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,home_date) VALUES ('880','tt0000003','2019-02-01')")
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,home_date,home_checked_on) VALUES ('880','tt0000003','2019-02-01','2020-01-01')")
         with sqlite3.connect(self.data / "catalog.sqlite3") as db:
             db.execute("UPDATE title_search SET surface='spiderman2' || char(10) || 'edderkoppen' WHERE rowid=2")
             db.execute("INSERT INTO title(id,imdb_id,type,year,rating,votes) VALUES(6,'tt0000006','movie',2020,7,12)")
@@ -95,7 +95,7 @@ class DiscoverQueries(unittest.TestCase):
         film = facts[movie, "tmdb:880"]
         self.assertEqual(("tt0000003", 2017, 9.1, 4), (film["imdbId"], film["year"], film["rating"], film["votes"]))
         self.assertEqual({"hulu": 1, "popular": 2, "trending": 1}, film["ranks"])
-        self.assertEqual({"status": "home", "homeDate": "2019-02-01"}, film["release"])
+        self.assertEqual({"status": "home", "homeConfirmed": True, "homeDate": "2019-02-01"}, film["release"])
         self.assertEqual(film["ranks"], facts[movie, "watchmode:13"]["ranks"])
         self.assertEqual({"hulu": 2}, facts[series, "tmdb:77"]["ranks"])
         self.assertNotIn("release", facts[series, "tmdb:77"])
@@ -199,6 +199,8 @@ class DiscoverQueries(unittest.TestCase):
                 ("5", "tt0000005", "2999-01-02", None),
                 ("99", None, today, None),
             ])
+            db.executemany("INSERT INTO movie_signal VALUES (?,'shows','cinema',?,?)",
+                           [(uid, today, today) for uid in ('tt0000002', 'tmdb:99')])
         with sqlite3.connect(self.data / "feeds.sqlite3") as db:
             db.execute("INSERT INTO member VALUES ('hulu','movie',NULL,3,'watchmode:99','Native',2024,99,'movie')")
         params = dict(releases=releases, releaseWindow="home", limit=1)
@@ -217,7 +219,7 @@ class DiscoverQueries(unittest.TestCase):
                                       watched_movies=["tt0000002"])["total"])
         with sqlite3.connect(releases.path) as db:
             db.execute("UPDATE movie_release SET home_date=NULL WHERE tmdb_id='1'")
-            db.execute("UPDATE movie_release SET home_date=? WHERE tmdb_id='2'", (today,))
+            db.execute("UPDATE movie_release SET home_date=?,home_checked_on=? WHERE tmdb_id='2'", (today,today))
         with self.assertRaises(dq.QueryError) as changed:
             self.call(**params, offset=1, snapshot=first["snapshot"])
         self.assertEqual(409, changed.exception.status)
@@ -244,9 +246,28 @@ class DiscoverQueries(unittest.TestCase):
         self.assertFalse(self.call(releases=releases, releaseWindow="cinema")["metas"])
         with sqlite3.connect(releases.path) as db:
             db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES ('2','tt0000002','2001-01-01')")
-        with self.assertRaises(dq.QueryError) as changed:
-            self.call(**params, offset=2, snapshot=first["snapshot"])
-        self.assertEqual(409, changed.exception.status)
+        unchanged = self.call(**params, offset=2, snapshot=first["snapshot"])
+        self.assertEqual(second["snapshot"], unchanged["snapshot"])
+
+    def test_first_run_and_home_override_match_search_filter_and_saved_library_before_date_lookup(self):
+        releases = MovieReleases(self.data)
+        today = datetime.now(timezone.utc).date().isoformat()
+        uid = "tt0000002"
+        with sqlite3.connect(releases.path) as db:
+            db.execute("INSERT INTO movie_signal VALUES (?,'shows','cinema',?,?)", (uid, today, today))
+        query = dict(releases=releases, releaseWindow="cinema", type="movie")
+        page = self.call(**query)
+        self.assertEqual([uid], [m["id"] for m in page["metas"]])
+        expected = {"status": "cinema", "homeConfirmed": False, "cinemaUntil": today}
+        self.assertEqual(expected, page["movieReleases"][uid])
+        request = {"titles": [{"type": "movie", "id": uid}]}
+        self.assertEqual(expected, library_facts(request, self.data, releases)["facts"][0]["release"])
+        with sqlite3.connect(releases.path) as db:
+            db.execute("INSERT INTO movie_signal VALUES (?,'foreign-store','home',?,NULL)", (uid, today))
+        self.assertEqual(0, self.call(**query)["total"])
+        self.assertEqual({"status":"home", "homeConfirmed":True}, releases.lookup([uid])["releases"][uid])
+        released = self.call(releases=releases, releaseWindow="home", type="movie")
+        self.assertIn(uid, [m["id"] for m in released["metas"]])
 
     def test_announced_matches_only_known_future_windows_before_paging(self):
         releases = MovieReleases(self.data)
@@ -308,7 +329,8 @@ class DiscoverQueries(unittest.TestCase):
             result = self.call(releases=releases, releaseWindow="home", keyword="Spider", watch="watched",
                                watched_movies=["tt0000002", "tt0000999"])
             self.assertEqual((1, False), (result["total"], result["releasePending"]))
-            lookup.assert_called_once_with(["tt0000002"], enqueue=False)
+            self.assertEqual({}, result["movieReleases"])
+            lookup.assert_not_called()  # Badges read the same SQLite snapshot as the filter.
             lookup.reset_mock()
             self.assertEqual(6, self.call(releases=releases)["total"])
             self.assertFalse(self.call(releases=releases, releaseWindow="home", type="series")["releasePending"])
@@ -329,7 +351,7 @@ class DiscoverQueries(unittest.TestCase):
     def test_watch_filtered_page_labels_read_only_its_visible_movies_from_cache(self):
         releases = MovieReleases(self.data)
         with sqlite3.connect(releases.path) as db:
-            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,home_date) VALUES ('2','tt0000002','2020-01-01')")
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,home_date,home_checked_on) VALUES ('2','tt0000002','2020-01-01','2020-01-02')")
         request = dict(watch="watched", watched_movies=["tt0000002", "tt0000003"],
                        watched_series=["tt0000004"], sort="title", limit=1)
         with patch.object(releases, "lookup", wraps=releases.lookup) as lookup:
@@ -338,7 +360,7 @@ class DiscoverQueries(unittest.TestCase):
             lookup.assert_not_called()
             movie_page = self.call(releases=releases, offset=1, snapshot=series_page["snapshot"], **request)
             lookup.assert_called_once_with(["tt0000002"], enqueue=False)
-            self.assertEqual({"tt0000002": {"status": "home", "homeDate": "2020-01-01"}},
+            self.assertEqual({"tt0000002": {"status": "home", "homeConfirmed": True, "homeDate": "2020-01-01"}},
                              movie_page["movieReleases"])
         with patch.object(releases, "lookup", side_effect=sqlite3.OperationalError("cache busy")) as lookup:
             result = self.call(releases=releases, watch="unwatched", watched_movies=["tt0000002"])
@@ -503,8 +525,8 @@ class DiscoverQueries(unittest.TestCase):
         (self.data / "config.json").write_text(json.dumps({"tokens": {"1": "unitA", "2": "unitB"}}))
         releases = MovieReleases(self.data)
         with sqlite3.connect(releases.path) as db:
-            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date,home_date)"
-                       " VALUES ('42','tt0000042','1998-01-01','1998-08-01')")
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date,home_date,home_checked_on)"
+                       " VALUES ('42','tt0000042','1998-01-01','1998-08-01','1998-08-02')")
         server = ThreadingHTTPServer(("127.0.0.1", 0), discovery.handler_for(self.data, self.data, releases=releases))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -538,7 +560,7 @@ class DiscoverQueries(unittest.TestCase):
                 self.assertEqual(400, post("unitA", bad, **release_url)[0])
             status, body = post("unitA", {"ids": ["tt0000042", "tmdb:42", "tt0000001"]}, **release_url)
             self.assertEqual(200, status)
-            self.assertEqual({"status": "home", "homeDate": "1998-08-01", "cinemaDate": "1998-01-01"},
+            self.assertEqual({"status": "home", "homeConfirmed": True, "homeDate": "1998-08-01", "cinemaDate": "1998-01-01"},
                              body["releases"]["tt0000042"])
             self.assertEqual(body["releases"]["tt0000042"], body["releases"]["tmdb:42"])
             self.assertEqual({"status": "unknown"}, body["releases"]["tt0000001"])

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
 import com.nuvio.tv.data.mapper.toDomainOrNull
+import com.nuvio.tv.ui.screens.home.heroMovie
 import com.nuvio.tv.ui.components.showsCardBadge
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
 import com.nuvio.tv.data.repository.MovieRelease
@@ -28,13 +29,16 @@ class SearchPresentationRulesTest {
     @Test
     fun `movie poster matches normal search evidence and the active Discover page`() {
         val movie = requireNotNull(MetaPreviewDto(id = "tt1", name = "Movie").toDomainOrNull("movie"))
-            .copy(movieDistributionDates = MovieDistributionDates(null, "2001-01-01"))
-        val state = SearchUiState(movieReleases = mapOf("tt1" to MovieRelease("cinema", ageRating = "PG")))
-        assertEquals("home", state.movieRelease(movie)?.status)
-        assertEquals("home", state.discoverMovieRelease(movie)?.status)
-        assertEquals(MovieRelease("cinema", ageRating = "PG"),
-            state.copy(discoverReleaseWindow = ReleaseWindow.CINEMA).discoverMovieRelease(movie))
-        assertEquals("upcoming", SearchUiState(discoverReleaseWindow = ReleaseWindow.UPCOMING).discoverMovieRelease(movie)?.status)
+            .copy(movieDistributionDates = MovieDistributionDates(null, "2001-01-01", confirmedHomeDate = "2001-01-01"))
+        val current = MovieRelease("cinema", cinemaUntil = "2099-01-01", ageRating = "PG")
+        val state = SearchUiState(movieReleases = mapOf("tt1" to current))
+        for (window in ReleaseWindow.entries) {
+            assertEquals("home", state.copy(discoverReleaseWindow = window).movieRelease(movie)?.status)
+        }
+        assertEquals(state.movieRelease(movie), movie.heroMovie()?.release(current))
+        val bare = movie.copy(movieDistributionDates = null)
+        assertEquals("cinema", state.movieRelease(bare)?.status)
+        assertEquals("home", SearchUiState(discoverReleaseWindow = ReleaseWindow.CINEMA).movieRelease(bare)?.status)
     }
 
     @Test

@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from movie_releases import MovieReleases, ProviderError, fetch_dates, typed_dates
+from movie_releases import MovieReleases, ProviderError, fetch_dates, typed_dates, write_signals
 
 
 def page(number='12', entries=()):
@@ -36,6 +36,15 @@ class OfficialDates(unittest.TestCase):
             typed_dates(page('12'), '12')
         with self.assertRaises(ProviderError):
             typed_dates(page(entries=[*entries, ('GB', 'Digital', 'broken')]), '12')
+
+    def test_public_dates_are_fetched_again_after_utc_midnight(self):
+        provider = Mock()
+        provider.request.return_value = [None, '2026-12-03', None]
+        with patch('movie_releases.movie_identity', return_value=('12', 'tt1')), \
+                patch('movie_releases.official_dates', side_effect=ProviderError('unavailable')), \
+                patch('movie_releases.time.time', return_value=utc('2026-12-03') + 30):
+            fetch_dates(provider, 'tt1')
+        self.assertEqual(30, provider.request.call_args.args[2])
 
     def test_original_us_theatrical_certificate_uses_the_same_page_as_worldwide_dates(self):
         entries = [('DK', 'Theatrical', '06/01/2024', '15'), ('US', 'Digital', '08/29/2024', 'R'),
@@ -80,6 +89,9 @@ class ReleaseCache(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        providers = patch('movie_releases.title_evidence', return_value=[])
+        providers.start()
+        self.addCleanup(providers.stop)
         self.cache = MovieReleases(self.root, catalog_dir=self.root)
         self.addCleanup(self.cache.stop)
 
@@ -94,32 +106,96 @@ class ReleaseCache(unittest.TestCase):
                     INSERT INTO movie_release_check VALUES ('tt1',9999999999);
                 """)
             migrated = MovieReleases(root)
-            self.assertEqual('cinema', migrated.lookup(['tt1'], enqueue=False)['releases']['tt1']['status'])
+            self.assertEqual({'cinemaDate': '2020-01-01', 'status': 'home', 'homeConfirmed': False},
+                             migrated.lookup(['tt1'], enqueue=False)['releases']['tt1'])
             with patch('movie_releases.fetch_dates', return_value=('12', 'tt1', '2020-01-01', None, 'PG')):
                 migrated._refresh('tt1')
             self.assertEqual('PG', migrated.lookup(['tt1'])['releases']['tt1']['ageRating'])
 
-    def test_future_changes_on_the_day_across_restart_without_refresh(self):
+    def test_preupgrade_home_date_cannot_end_a_current_run_without_a_fresh_observation(self):
+        with TemporaryDirectory() as other:
+            root = Path(other)
+            with closing(sqlite3.connect(root / 'movie-releases.sqlite3')) as db:
+                db.executescript("""
+                    CREATE TABLE movie_release(tmdb_id TEXT PRIMARY KEY,imdb_id TEXT UNIQUE,
+                                               theatrical_date TEXT,home_date TEXT);
+                    INSERT INTO movie_release VALUES ('12','tt1','2026-11-20','2026-11-27');
+                """)
+            cache = MovieReleases(root)
+            with sqlite3.connect(cache.path) as db:
+                write_signals(db, 'showings', [('tt1', 'cinema', '2026-11-20', '2026-12-04')], '2026-11-29')
+            with patch('movie_releases.time.time', return_value=utc('2026-11-29')):
+                card = cache.lookup(['tt1'], enqueue=False)['releases']['tt1']
+                self.assertEqual(('cinema', False), (card['status'], card['homeConfirmed']))
+                self.assertNotIn('homeDate', card)
+                with patch('movie_releases.fetch_dates', return_value=('12','tt1','2026-11-20','2026-11-27',None)):
+                    cache._refresh('tt1')
+                self.assertTrue(cache.lookup(['tt1'], enqueue=False)['releases']['tt1']['homeConfirmed'])
+
+    def test_day_boundaries_use_showings_until_home_is_confirmed_after_the_scheduled_date(self):
         facts = ('12', 'tt1', '2026-11-20', '2026-12-03', 'PG-13')
         with patch('movie_releases.fetch_dates', return_value=facts) as fetch:
             with patch('movie_releases.time.time', return_value=utc('2026-11-01')):
                 self.cache._refresh('tt1')
                 self.cache._refresh('tmdb:12')
                 self.assertEqual(1, fetch.call_count)
+            with sqlite3.connect(self.cache.path) as db:
+                write_signals(db, 'bookings', [('tt1', 'cinema', '2026-11-20', '2026-12-04')],
+                              '2026-11-20')
             cache = MovieReleases(self.root)
-            for day, status in [('2026-11-19', 'upcoming'), ('2026-11-20', 'cinema'), ('2026-12-03', 'home')]:
+            for day, status in [('2026-11-19', 'upcoming'), ('2026-11-20', 'cinema'), ('2026-12-03', 'cinema'),
+                                ('2026-12-05', 'home')]:
                 with patch('movie_releases.time.time', return_value=utc(day)):
-                    result = cache.lookup(['tt1', 'tmdb:12', 'tt2'])
-                    item = {'cinemaDate': facts[2], 'homeDate': facts[3], 'ageRating': 'PG-13', 'status': status}
-                    self.assertEqual({'releases': {'tt1': item, 'tmdb:12': item, 'tt2': {'status': 'unknown'}},
-                                      'pending': False}, result)
+                    cards = cache.lookup(['tt1', 'tmdb:12', 'tt2'])['releases']
+                    self.assertEqual(cards['tt1'], cards['tmdb:12'])
+                    self.assertEqual((status, False), (cards['tt1']['status'], cards['tt1']['homeConfirmed']))
+                    self.assertEqual('PG-13', cards['tt1']['ageRating'])
+                    self.assertEqual({'status': 'unknown'}, cards['tt2'])
+            with patch('movie_releases.time.time', return_value=utc('2026-12-03')):
+                self.cache._refresh('tt1')
+                self.assertEqual({'status':'home','homeConfirmed':True,'cinemaDate':facts[2],
+                                  'homeDate':facts[3],'ageRating':'PG-13'},
+                                 self.cache.lookup(['tt1'])['releases']['tt1'])
+
+    def test_offer_overrides_first_run_across_aliases_without_inventing_first_home_date(self):
+        with sqlite3.connect(self.cache.path) as db:
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES('12','tt1','2026-11-20')")
+            write_signals(db, 'showings', [('tt1','cinema','2026-11-20','2026-12-04')], '2026-11-29')
+            write_signals(db, 'store', [('tmdb:12','home','2026-11-28',None)], '2026-11-29')
+            write_signals(db, 'calendar', [('tt2','scheduled','2026-11-25',None)], '2026-11-29')
+        with patch('movie_releases.time.time', return_value=utc('2026-11-29')):
+            cards = self.cache.lookup(['tt1','tmdb:12','tt2'])['releases']
+        self.assertEqual(cards['tt1'], cards['tmdb:12'])
+        self.assertEqual({'status':'home','cinemaDate':'2026-11-20','homeConfirmed':True}, cards['tt1'])
+        self.assertEqual({'status':'unknown'}, cards['tt2'])
+
+    def test_expired_offer_cannot_reopen_the_same_or_later_theatrical_run(self):
+        opening = '2026-11-20'
+        with sqlite3.connect(self.cache.path) as db:
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES('12','tt1',?)", (opening,))
+            write_signals(db, 'showings', [('tt1', 'cinema', opening, '2026-12-04')], '2026-11-29')
+            write_signals(db, 'subscription', [(uid, 'home', '2026-11-05', '2026-12-04')
+                                               for uid in ('tmdb:12','tt2','tt3')], '2026-11-29')
+            write_signals(db, 'showings', [('tt3', 'cinema', opening, '2026-12-04')], '2026-11-29')
+        with patch('movie_releases.collect_calendars', return_value=[
+                ('showings', [('tt1', 'cinema', opening, '2026-12-12'), ('tt2', 'cinema', '2026-12-05','2026-12-12'),
+                              ('tt3', 'cinema', opening, '2026-12-12')])]):
+            self.cache.refresh_calendars(None, date(2026,12,5))
+        with patch('movie_releases.time.time', return_value=utc('2026-12-05')):
+            cards = self.cache.lookup(['tt1','tmdb:12','tt2','tt3'], enqueue=False)['releases']
+            self.assertEqual(cards['tt1'], cards['tmdb:12'])
+            for uid in ('tt2', 'tt3'):
+                self.assertEqual({'status':'home', 'homeConfirmed':False}, cards[uid])
+            self.assertEqual({'status':'home', 'homeConfirmed':False, 'cinemaDate':opening}, cards['tt1'])
+        with sqlite3.connect(self.cache.path) as db:
+            self.assertEqual([], db.execute("SELECT * FROM movie_signal WHERE source='subscription'").fetchall())
 
     def test_failure_retains_evidence_and_successful_correction_replaces_it(self):
         facts = ('12', 'tt1', '2020-01-01', None, None)
         with patch('movie_releases.fetch_dates', side_effect=[facts, ProviderError('down'),
                                                              facts, ('12', 'tt1', None, '2019-11-01', None)]) as fetch:
-            for day, expected in [('2026-11-01', 'cinema'), ('2026-11-02', 'cinema'),
-                                  ('2026-11-03', 'cinema'), ('2026-11-04', 'home')]:
+            for day, expected in [('2026-11-01', 'home'), ('2026-11-02', 'home'),
+                                  ('2026-11-03', 'home'), ('2026-11-04', 'home')]:
                 with patch('movie_releases.time.time', return_value=utc(day)):
                     self.cache._refresh('tt1')
                     self.cache._refresh('tt1')
@@ -172,6 +248,22 @@ class ReleaseCache(unittest.TestCase):
             self.assertEqual('home', self.cache.lookup(['tt2'])['releases']['tt2']['status'])
             self.cache.stop()
             self.assertEqual(2, fetch.call_count)
+
+    def test_malformed_title_does_not_stop_other_queued_titles(self):
+        observed = threading.Event()
+        def refresh(uid):
+            if uid == 'tt1':
+                raise AttributeError('unexpected upstream field')
+            with sqlite3.connect(self.cache.path) as db:
+                db.execute('INSERT INTO movie_release_check VALUES (?,?)', (uid, int(time.time())+900))
+            observed.set()
+        with patch.object(self.cache, '_refresh', side_effect=refresh), patch('sys.stderr'):
+            self.cache.start()
+            self.cache.lookup(['tt1','tt2'])
+            self.assertTrue(observed.wait(2))
+            self.assertFalse(self.cache.lookup(['tt1','tt2'])['pending'])
+            self.assertTrue(self.cache.thread.is_alive())
+            self.cache.stop()
 
     def test_prewarms_only_public_movie_chart_ids_and_catalog_leaders(self):
         with closing(sqlite3.connect(self.root / 'feeds.sqlite3')) as db:

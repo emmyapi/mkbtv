@@ -88,6 +88,7 @@ class HomeViewModel @Inject constructor(
     internal val profileManager: com.nuvio.tv.core.profile.ProfileManager,
     internal val tvRecommendationManager: TvRecommendationManager,
     internal val serverCatalog: ServerCatalog,
+    internal val discoverSearch: com.nuvio.tv.data.repository.DiscoverSearchApi,
     internal val householdRecommendations: com.nuvio.tv.data.repository.HouseholdRecommendations,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,

@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS release_theatrical ON movie_release(theatrical_date, 
 CREATE INDEX IF NOT EXISTS release_home ON movie_release(home_date);
 CREATE TABLE IF NOT EXISTS movie_release_check (content_id TEXT PRIMARY KEY, next_check INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS movie_signal (
-    content_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, valid_until TEXT,
+    content_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, valid_until TEXT, expires_at INTEGER,
     PRIMARY KEY(content_id, source, kind)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS signal_dates ON movie_signal(kind,day);
@@ -156,14 +156,20 @@ def fetch_dates(provider, uid):
 def write_signals(db, source, signals, today, *, snapshot=False):
     """Publish one parsed source atomically. A failed fetch never replaces other evidence."""
     entries = {}
-    for uid, kind, day, until in signals:
+    for signal in signals:
+        uid, kind, day, until = signal[:4]
+        expires_at = signal[4] if len(signal) == 5 else None
+        if (len(signal) not in (4, 5) or (source.startswith('scenef-') and expires_at is None)
+                or (expires_at is not None and (kind != 'cinema' or type(expires_at) is not int
+                    or datetime.fromtimestamp(expires_at, timezone.utc).date().isoformat() != until))):
+            raise ValueError('invalid release signal expiry')
         if not MOVIE_ID.fullmatch(uid) or kind not in ('scheduled', 'home', 'cinema'):
             raise ValueError('invalid release signal')
         if (date.fromisoformat(day).isoformat() != day
                 or (until and date.fromisoformat(until).isoformat() != until)
                 or (kind == 'cinema' and not until) or (kind != 'scheduled' and day > today)):
             raise ValueError('invalid release signal dates')
-        entries[(uid, kind)] = (uid, source, kind, day, until)
+        entries[(uid, kind)] = (uid, source, kind, day, until, expires_at)
     before = db.total_changes
     if snapshot:
         # Calendar dates can move and bookings can be cancelled. A new edition
@@ -171,15 +177,16 @@ def write_signals(db, source, signals, today, *, snapshot=False):
         db.execute("""DELETE FROM movie_signal WHERE source=? AND kind IN ('cinema','scheduled')
                       AND content_id NOT IN (SELECT value FROM json_each(?))""",
                    (source, json.dumps([uid for uid, _ in entries])))
-    db.executemany("""INSERT INTO movie_signal VALUES (?,?,?,?,?) ON CONFLICT(content_id,source,kind)
-                      DO UPDATE SET day=excluded.day,valid_until=excluded.valid_until
-                      WHERE day<>excluded.day OR valid_until IS NOT excluded.valid_until""", entries.values())
+    db.executemany("""INSERT INTO movie_signal(content_id,source,kind,day,valid_until,expires_at)
+                      VALUES (?,?,?,?,?,?) ON CONFLICT(content_id,source,kind)
+                      DO UPDATE SET day=excluded.day,valid_until=excluded.valid_until,expires_at=excluded.expires_at
+                      WHERE day<>excluded.day OR valid_until IS NOT excluded.valid_until OR expires_at IS NOT excluded.expires_at""", entries.values())
     # Released is the last stage of the movie's own lifecycle. Remember the
     # transition even when the storefront vanishes before a later theatrical run.
     # Keep only our title identifier. Current availability, dates and source
     # records have their own retention and are never reconstructed from this flag.
     db.executemany('INSERT OR IGNORE INTO movie_release_final VALUES (?)',
-                   [(uid,) for uid, _, kind, day, until in entries.values()
+                   [(uid,) for uid, _, kind, day, until, _ in entries.values()
                     if kind == 'home' and (not until or until >= today)])
     return before != db.total_changes
 
@@ -199,12 +206,16 @@ class MovieReleases:
         self.queue = deque()
         self.pending = set()
         self.running = False
+        self.refresh_seeds = False
         self.thread = None
         with closing(sqlite3.connect(self.path)) as db:
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript(SCHEMA)
             with db:
                 db.execute('BEGIN IMMEDIATE')
+                if 'expires_at' not in {col[1] for col in db.execute('PRAGMA table_info(movie_signal)')}:
+                    db.execute('ALTER TABLE movie_signal ADD COLUMN expires_at INTEGER')
+                db.execute('CREATE INDEX IF NOT EXISTS signal_expiry ON movie_signal(expires_at) WHERE expires_at IS NOT NULL')
                 columns = {row[1] for row in db.execute('PRAGMA table_info(movie_release)')}
                 if 'age_rating' not in columns:
                     db.execute('ALTER TABLE movie_release ADD COLUMN age_rating TEXT')
@@ -240,10 +251,9 @@ class MovieReleases:
         wanted = list(dict.fromkeys(uid for uid in islice(ids, MAX_BATCH)
                                     if isinstance(uid, str) and MOVIE_ID.fullmatch(uid)))
         now = time.time()
-        today = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
         with closing(sqlite3.connect(self.path, timeout=0.15)) as db:
             db.execute('BEGIN')
-            known = cached_releases(db, wanted, today)
+            known = cached_releases(db, wanted, now)
             fresh = {row[0] for row in db.execute("""SELECT content_id FROM movie_release_check
                 WHERE content_id IN (SELECT value FROM json_each(?)) AND next_check>?""", (json.dumps(wanted), now))}
         releases = {uid: known[uid][1] if uid in known else {'status': 'unknown'} for uid in wanted}
@@ -356,18 +366,28 @@ class MovieReleases:
                                [(key, now + ttl) for key in aliases])
 
     def refresh_calendars(self, provider, today):
+        screenings_changed = False
         with closing(sqlite3.connect(self.path)) as db:
             for source, signals in collect_calendars(provider, self.catalog_dir, today):
                 with db:
                     db.execute('BEGIN IMMEDIATE')
                     if write_signals(db, source, signals, today.isoformat(), snapshot=True):
                         bump_revision(db)
+                        if any(signal[1] == 'cinema' for signal in signals):
+                            screenings_changed = True
             with db:
                 count = db.execute("""DELETE FROM movie_signal WHERE valid_until<? OR
                                       (kind='scheduled' AND day<?)""",
                                    (today.isoformat(), (today - timedelta(days=35)).isoformat())).rowcount
                 if count:
                     bump_revision(db)
+
+        if screenings_changed:
+            # Check the new program even if the hourly seed scan ran before the
+            # first listings arrived. All network calls stay on the title worker.
+            with self.condition:
+                self.refresh_seeds = True
+                self.condition.notify()
 
     def calendar_worker(self, stop):
         # A slow publisher must never block a visible title's enrichment queue.
@@ -421,7 +441,8 @@ class MovieReleases:
             with self.condition:
                 if not self.running:
                     return
-                if time.monotonic() >= next_seed:
+                if self.refresh_seeds or time.monotonic() >= next_seed:
+                    self.refresh_seeds = False
                     uid = None
                 elif self.queue and (not seeds or served % 4 != 3):
                     uid = self.queue.popleft()

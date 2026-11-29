@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.io.IOException
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -103,6 +104,28 @@ class DiscoverSearchApiTest {
         assertEquals(rescheduled, scheduled?.merge(rescheduled, nextDay))
         val reread = MovieDistributionDates.fromTypedDates(sequenceOf(4 to "2026-11-29"), nextDay)
         assertEquals(true, release(scheduled?.merge(reread, nextDay), open, nextDay).homeConfirmed)
+    }
+
+    @Test fun cachedCinemaEndsAtTheExactShowtimeAcrossUtcMidnight() {
+        val adapter = moshi.adapter(MovieRelease::class.java)
+        val listing = requireNotNull(adapter.fromJson(
+            """{"status":"cinema","cinemaDate":"2026-11-29","cinemaUntil":"2026-11-29","cinemaExpiresAt":"2026-11-30T07:15:00Z"}"""
+        ))
+        val deadline = Instant.parse("2026-11-30T07:15:00Z")
+        val day = LocalDate.parse("2026-11-30")
+        fun phase(release: MovieRelease, now: Instant) = movieReleaseFromDates(null, release, day, now = now)
+        assertEquals(listing, adapter.fromJson(adapter.toJson(listing)))
+        val active = phase(listing, deadline.minusNanos(1))
+        assertEquals("cinema", active.status)
+        assertEquals(deadline, active.cinemaDeadline)
+        assertEquals("home", phase(active, deadline).status)
+        assertEquals(null, phase(active, deadline).cinemaExpiresAt)
+        assertEquals("home", phase(listing, deadline.plusNanos(1)).status)
+        val dateOnly = listing.copy(cinemaUntil = day.toString(), cinemaExpiresAt = null)
+        assertEquals("cinema", phase(dateOnly, deadline).status)
+        assertEquals("home", phase(dateOnly.copy(cinemaExpiresAt = "bad timestamp"), deadline).status)
+        assertEquals(null, listing.mergeUpdate(MovieRelease("home", homeConfirmed = true), day).cinemaExpiresAt)
+        assertEquals(deadline, listing.mergeUpdate(MovieRelease("unknown"), day).cinemaDeadline)
     }
 
     @Test fun defaultsMoviesToReleasedUnlessThereIsFutureEvidence() {

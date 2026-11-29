@@ -25,13 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.data.repository.cinemaDeadline
 import com.nuvio.tv.data.repository.MovieRelease
 import com.nuvio.tv.data.repository.movieReleaseFromDates
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.theme.NuvioTheme
 import java.time.LocalDate
-import kotlinx.coroutines.delay
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -103,20 +103,12 @@ internal fun CardAgeStatusBadge(
 }
 
 @Composable
-internal fun currentMovieReleaseDay(): LocalDate {
-    // TV screens can stay open overnight, beyond the last confirmed performance.
-    val today = LocalDate.now(ZoneOffset.UTC)
-    val day = produceState(today, today) {
-        val midnight = today.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
-        delay((midnight - System.currentTimeMillis()).coerceAtLeast(1))
-        value = LocalDate.now(ZoneOffset.UTC)
-    }.value
-    return maxOf(today, day)
+private fun MovieRelease?.displayPhase(): String? {
+    if (this?.status != "cinema") return this?.status
+    val deadlines = remember(cinemaExpiresAt) { listOfNotNull(cinemaDeadline) }
+    val boundary = currentMovieReleaseBoundary(deadlines)
+    return movieReleaseFromDates(null, this, boundary.atOffset(ZoneOffset.UTC).toLocalDate(), now = boundary).status
 }
-
-@Composable
-private fun MovieRelease?.displayPhase(): String? = if (this?.status == "cinema")
-    movieReleaseFromDates(null, this, currentMovieReleaseDay()).status else this?.status
 
 @Composable
 internal fun MovieRelease?.phaseLabel(): String? = when (displayPhase()) {

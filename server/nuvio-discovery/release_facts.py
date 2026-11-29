@@ -3,6 +3,9 @@
 import json
 
 
+FIRST_RUN_DAYS = 90
+
+
 def facts_cte(*, attached=False, selected=False):
     prefix = "releases." if attached else ""
     dates = prefix + "movie_release"
@@ -15,7 +18,7 @@ def facts_cte(*, attached=False, selected=False):
                     "(SELECT substr(uid,6) FROM wanted WHERE uid LIKE 'tmdb:%')") if selected else ""
     signal_filter = " AND content_id IN wanted" if selected else ""
     final_filter = " WHERE content_id IN wanted" if selected else ""
-    return f"""WITH clock(day) AS (VALUES (?)){wanted},
+    return f"""WITH clock(day,instant) AS (SELECT date(ts,'unixepoch'),ts FROM (SELECT ? AS ts)){wanted},
         records AS (
             SELECT tmdb_id,imdb_id,theatrical_date,home_date,age_rating,home_checked_on,original_year
             FROM {dates}{dated_filter}
@@ -36,14 +39,21 @@ def facts_cte(*, attached=False, selected=False):
                        AS home_confirmed,
                    EXISTS (SELECT 1 FROM {finished} WHERE content_id IN (r.imdb_id,'tmdb:'||r.tmdb_id))
                        AS release_final,
-                   (SELECT max(valid_until) FROM {signals} s
+                   (SELECT max(coalesce(s.expires_at,unixepoch(s.valid_until,'+1 day'))) FROM {signals} s
                     WHERE content_id IN (r.imdb_id,'tmdb:'||r.tmdb_id) AND kind='cinema'
-                      AND day<=clock.day AND valid_until>=clock.day) AS cinema_until
+                      AND s.day<=clock.day AND s.valid_until>=clock.day
+                      AND (s.expires_at IS NULL OR s.expires_at>clock.instant)
+                      -- Unlike the Nordisk Film program, a US screening carries
+                      -- no premiere date. Check the film's independent opening,
+                      -- including at the local midnight boundary and for reissues.
+                      AND (s.source NOT GLOB 'scenef-*' OR
+                           r.theatrical_date BETWEEN date(s.day,'-{FIRST_RUN_DAYS} days') AND s.day)
+                   ) AS cinema_end
             FROM records r CROSS JOIN clock
         ), classified AS (
             SELECT *, CASE WHEN home_confirmed OR release_final THEN 'home'
                            WHEN original_year<CAST(substr(day,1,4) AS INTEGER)-1 THEN 'home'
-                           WHEN cinema_until IS NOT NULL AND
+                           WHEN cinema_end IS NOT NULL AND
                                 (theatrical_date IS NULL OR theatrical_date>=date(day,'-180 days'))
                                 THEN 'cinema'
                            WHEN theatrical_date<=day OR home_date<=day THEN 'home'
@@ -53,17 +63,19 @@ def facts_cte(*, attached=False, selected=False):
         ) """
 
 
-def cached_releases(db, ids, day, *, attached=False):
+def cached_releases(db, ids, instant, *, attached=False):
     if not ids:
         return {}
     query = facts_cte(attached=attached, selected=True) + """
         SELECT imdb_id,tmdb_id,theatrical_date,
                CASE WHEN (home_date>day AND NOT release_final AND NOT coalesce(home_confirmed,0)) OR
                          (home_date<=day AND home_checked_on>=home_date) THEN home_date END,
-               age_rating,home_confirmed,cinema_until,status FROM classified
+               age_rating,home_confirmed,date(cinema_end-1,'unixepoch'),
+               CASE WHEN cinema_end%86400<>0 THEN strftime('%Y-%m-%dT%H:%M:%SZ',cinema_end,'unixepoch') END,
+               status FROM classified
     """
     records = {}
-    for imdb, tmdb, cinema, home, age, confirmed, until, status in db.execute(query, (day, json.dumps(list(ids)))):
+    for imdb, tmdb, cinema, home, age, confirmed, until, expires_at, status in db.execute(query, (instant, json.dumps(list(ids)))):
         card = {'status': status}
         if status != 'unknown':
             card['homeConfirmed'] = bool(confirmed)
@@ -73,6 +85,8 @@ def cached_releases(db, ids, day, *, attached=False):
             card['homeDate'] = home
         if status == 'cinema':
             card['cinemaUntil'] = until
+            if expires_at:
+                card['cinemaExpiresAt'] = expires_at
         if age:
             card['ageRating'] = age
         if imdb:

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import androidx.lifecycle.ViewModel
@@ -748,11 +749,11 @@ class LibraryViewModel @Inject constructor(
         _uiState.update { it.copy(savedFilters = filters).withVisibleItems() }
     }
 
-    private var releaseDay = LocalDate.now(ZoneOffset.UTC)
+    private var lastReleaseBoundary = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC)
 
-    internal fun refreshReleaseWindow(today: LocalDate) {
-        if (today == releaseDay) return
-        releaseDay = today
+    internal fun refreshReleaseWindow(boundary: Instant) {
+        if (boundary <= lastReleaseBoundary) return
+        lastReleaseBoundary = boundary
         _uiState.update { it.withVisibleItems() }
         retrySavedIndex()
     }

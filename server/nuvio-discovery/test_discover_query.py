@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 import discover_query as dq
-from movie_releases import MovieReleases
+from movie_releases import MovieReleases, write_signals
 from library_facts import library_facts
 
 
@@ -199,7 +199,7 @@ class DiscoverQueries(unittest.TestCase):
                 ("5", "tt0000005", "2999-01-02", None),
                 ("99", None, today, None),
             ])
-            db.executemany("INSERT INTO movie_signal VALUES (?,'shows','cinema',?,?)",
+            db.executemany("INSERT INTO movie_signal(content_id,source,kind,day,valid_until) VALUES (?,'shows','cinema',?,?)",
                            [(uid, today, today) for uid in ('tt0000002', 'tmdb:99')])
         with sqlite3.connect(self.data / "feeds.sqlite3") as db:
             db.execute("INSERT INTO member VALUES ('hulu','movie',NULL,3,'watchmode:99','Native',2024,99,'movie')")
@@ -254,7 +254,7 @@ class DiscoverQueries(unittest.TestCase):
         today = datetime.now(timezone.utc).date().isoformat()
         uid = "tt0000002"
         with sqlite3.connect(releases.path) as db:
-            db.execute("INSERT INTO movie_signal VALUES (?,'shows','cinema',?,?)", (uid, today, today))
+            db.execute("INSERT INTO movie_signal(content_id,source,kind,day,valid_until) VALUES (?,'shows','cinema',?,?)", (uid, today, today))
         query = dict(releases=releases, releaseWindow="cinema", type="movie")
         page = self.call(**query)
         self.assertEqual([uid], [m["id"] for m in page["metas"]])
@@ -263,11 +263,42 @@ class DiscoverQueries(unittest.TestCase):
         request = {"titles": [{"type": "movie", "id": uid}]}
         self.assertEqual(expected, library_facts(request, self.data, releases)["facts"][0]["release"])
         with sqlite3.connect(releases.path) as db:
-            db.execute("INSERT INTO movie_signal VALUES (?,'foreign-store','home',?,NULL)", (uid, today))
+            db.execute("INSERT INTO movie_signal(content_id,source,kind,day,valid_until) VALUES (?,'foreign-store','home',?,NULL)", (uid, today))
         self.assertEqual(0, self.call(**query)["total"])
         self.assertEqual({"status":"home", "homeConfirmed":True}, releases.lookup([uid])["releases"][uid])
         released = self.call(releases=releases, releaseWindow="home", type="movie")
         self.assertIn(uid, [m["id"] for m in released["metas"]])
+
+    def test_us_last_performance_expires_in_search_and_library_without_a_source_refresh(self):
+        releases = MovieReleases(self.data)
+        uid = 'tt0000002'
+        cutoff = datetime(2026, 11, 29, 7, 15, tzinfo=timezone.utc)
+        stamp = int(cutoff.timestamp())
+        with sqlite3.connect(releases.path) as db:
+            # California is still on November 28, exactly 90 local days after opening.
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES ('2',?,'2026-08-30')", (uid,))
+            write_signals(db, 'scenef-la-central', [(uid,'cinema','2026-11-28','2026-11-29',stamp)], '2026-11-29')
+        library_request = {'titles':[{'type':'movie','id':uid}]}
+        snapshots = []
+        for moment, status in ((stamp-1, 'cinema'), (stamp, 'home'), (stamp+2700, 'home')):
+            now = datetime.fromtimestamp(moment, timezone.utc)
+            with patch('discover_query.datetime', wraps=datetime) as dc, patch('library_facts.datetime', wraps=datetime) as lc, \
+                    patch('movie_releases.time.time', return_value=moment):
+                dc.now.return_value = lc.now.return_value = now
+                cinema = self.call(releases=releases, releaseWindow='cinema', type='movie')
+                self.assertEqual(status == 'cinema', uid in [m['id'] for m in cinema['metas']])
+                library = library_facts(library_request, self.data, releases)
+                card = library['facts'][0]['release']
+                self.assertEqual(card, releases.lookup([uid], enqueue=False)['releases'][uid])
+                self.assertEqual(status, card['status'])
+                if status == 'cinema':
+                    self.assertEqual('2026-11-29T07:15:00Z', card['cinemaExpiresAt'])
+                    self.assertEqual(card, cinema['movieReleases'][uid])
+                else:
+                    self.assertNotIn('cinemaExpiresAt', card)
+                snapshots.append(library['snapshot'])
+        self.assertNotEqual(snapshots[0], snapshots[1])
+        self.assertEqual(snapshots[1], snapshots[2])
 
     def test_announced_matches_only_known_future_windows_before_paging(self):
         releases = MovieReleases(self.data)

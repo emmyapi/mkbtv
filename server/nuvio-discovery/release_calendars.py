@@ -14,13 +14,14 @@ import sqlite3
 from xml.etree import ElementTree
 
 import discovery as d
+from release_facts import FIRST_RUN_DAYS
 from seasonal_provider import DAY, ProviderError
+from us_cinemas import collect_us_cinemas
 
 
 NFBIO = 'https://www.nfbio.dk/?city=storkobenhavn'
 BLURAY = 'https://www.blu-ray.com/rss/newreleasesfeed.xml'
 DVD = 'https://www.dvdsreleasedates.com/'
-FIRST_RUN_DAYS = 90
 IMDB = re.compile(r'tt[0-9]{7,10}')
 REISSUE = re.compile(r'\b(?:re-?release|repremiere|re-issue|reissue|restored|restaureret|klassiker)\b', re.I)
 MULTI_DISC_TITLE = re.compile(
@@ -285,6 +286,7 @@ def collect_calendars(provider, catalog_dir, today):
             logging.getLogger(__name__).warning('%s unavailable (%s)', source, type(exc).__name__)
             continue
         yield source, signals
+    yield from collect_us_cinemas(provider, catalog_dir, today)
     current = today.replace(day=1)
     previous = (current - timedelta(days=1)).replace(day=1)
     following = (current + timedelta(days=32)).replace(day=1)

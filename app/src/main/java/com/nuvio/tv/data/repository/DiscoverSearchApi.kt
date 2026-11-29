@@ -21,6 +21,7 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import java.io.IOException
 import java.net.Proxy
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
@@ -132,8 +133,12 @@ data class MovieRelease(
     val cinemaDate: String? = null,
     val ageRating: String? = null,
     val cinemaUntil: String? = null,
-    val homeConfirmed: Boolean? = null
+    val homeConfirmed: Boolean? = null,
+    val cinemaExpiresAt: String? = null
 )
+
+internal val MovieRelease.cinemaDeadline: Instant?
+    get() = cinemaExpiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 private val releaseYear = Regex("""\b\d{4}\b""")
 
@@ -149,7 +154,8 @@ internal fun movieReleaseFromDates(
     household: MovieRelease? = null,
     today: LocalDate = LocalDate.now(ZoneOffset.UTC),
     released: String? = null,
-    releaseInfo: String? = null
+    releaseInfo: String? = null,
+    now: Instant = Instant.now()
 ): MovieRelease {
     fun date(raw: String?) = raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val cinema = listOfNotNull(date(local?.cinemaDate), date(household?.cinemaDate)).minOrNull()
@@ -161,13 +167,18 @@ internal fun movieReleaseFromDates(
     val plannedDate = listOfNotNull(localHome, date(local?.plannedHomeDate), remoteHome).filter { it > today }.minOrNull()
     val confirmedHome = confirmedDate != null || (household?.status == "home" && household.homeConfirmed == true)
     val cinemaUntil = date(household?.cinemaUntil)
+    val cinemaOpen = if (household?.cinemaExpiresAt != null) {
+        household.cinemaDeadline?.isAfter(now) == true
+    } else {
+        cinemaUntil != null && cinemaUntil >= today
+    }
     val earlierOriginal = listOfNotNull(released, releaseInfo).any {
         val year = releaseYear.find(it)?.value?.toIntOrNull()
         year != null && year < today.year - 1
     }
     val phase = when {
         confirmedHome || earlierOriginal -> "home"
-        household?.status == "cinema" && cinemaUntil != null && cinemaUntil >= today &&
+        household?.status == "cinema" && cinemaOpen &&
             (cinema == null || cinema >= today.minusDays(180)) -> "cinema"
         household?.status == "home" || legacyHome != null || cinema != null && cinema <= today -> "home"
         cinema != null || plannedDate != null -> "upcoming"
@@ -180,7 +191,8 @@ internal fun movieReleaseFromDates(
         homeDate = (confirmedDate ?: legacyHome?.takeIf { phase == "home" } ?: plannedDate)?.toString(),
         cinemaDate = cinema?.toString(),
         ageRating = household?.ageRating,
-        cinemaUntil = if (phase == "cinema") cinemaUntil.toString() else null,
+        cinemaUntil = cinemaUntil?.takeIf { phase == "cinema" }?.toString(),
+        cinemaExpiresAt = household?.cinemaExpiresAt?.takeIf { phase == "cinema" },
         homeConfirmed = confirmedHome
     )
 }
@@ -196,7 +208,7 @@ internal fun MovieRelease.mergeUpdate(update: MovieRelease, today: LocalDate = L
         status == "home" && homeConfirmed == true || update.status == "home" && update.homeConfirmed == true
     val stage = if (update.status == "unknown") this else update
     val age = update.ageRating?.takeIf { it.isNotBlank() } ?: ageRating
-    return if (confirmed) stage.copy(status = "home", homeConfirmed = true, cinemaUntil = null,
+    return if (confirmed) stage.copy(status = "home", homeConfirmed = true, cinemaUntil = null, cinemaExpiresAt = null,
         homeDate = listOfNotNull(previousDate, updatedDate).minOrNull()?.toString(), ageRating = age)
     else stage.copy(ageRating = age)
 }

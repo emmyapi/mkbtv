@@ -34,6 +34,7 @@ import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.core.util.filterReleasedItems
 import com.nuvio.tv.domain.repository.AddonRepository
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import com.nuvio.tv.domain.model.ContentType
@@ -1014,11 +1015,11 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(catalogRows = visible, searchReleasePending = pending) }
     }
 
-    private var releaseDay = LocalDate.now(ZoneOffset.UTC)
+    private var lastReleaseBoundary = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC)
 
-    internal fun refreshReleaseWindows(today: LocalDate) {
-        if (today == releaseDay) return
-        releaseDay = today
+    internal fun refreshReleaseWindows(boundary: Instant) {
+        if (boundary <= lastReleaseBoundary) return
+        lastReleaseBoundary = boundary
         val state = _uiState.value
         movieReleaseLoader.reset()
         if (state.searchReleaseWindow != ReleaseWindow.ANY) updateCatalogRowsNow()

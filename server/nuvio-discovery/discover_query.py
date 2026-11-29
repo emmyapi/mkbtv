@@ -396,12 +396,13 @@ def filtered(terms):
     return " WHERE " + " AND ".join(terms) if terms else ""
 
 
-def filter_releases(db, opt, clauses, path, today):
+def filter_releases(db, opt, clauses, path, observed):
     """Record exceptions for Released and matches for the smaller cinema/upcoming windows."""
+    today = observed.date()
     db.execute("ATTACH ? AS releases", (uri(path),))
     db.execute("CREATE TEMP TABLE release_ids(id INTEGER PRIMARY KEY)")
     db.execute("CREATE TEMP TABLE release_phases AS " + facts_cte(attached=True) +
-               "SELECT imdb_id,tmdb_id,status FROM classified WHERE status!='unknown'", (today.isoformat(),))
+               "SELECT imdb_id,tmdb_id,status FROM classified WHERE status!='unknown'", (observed.timestamp(),))
     window = RELEASE_WINDOWS[opt.release_window]
     result_clauses = []
     for pool, content_id, terms, args in clauses:
@@ -551,13 +552,13 @@ def query_page(request, *, profile, directory=DATA, resolve=None, releases=None)
             if opt.release_window != "any":
                 if releases is None:
                     raise QueryError(503, "release_unavailable")
-                today = datetime.now(timezone.utc).date()
-                clauses, members = filter_releases(db, opt, clauses, releases.path, today)
+                observed = datetime.now(timezone.utc)
+                clauses, members = filter_releases(db, opt, clauses, releases.path, observed)
                 snapshot = hashlib.sha256((snapshot + opt.release_window + members).encode()).hexdigest()
                 if opt.expected is not None and snapshot != opt.expected:
                     raise QueryError(409, "snapshot_changed")
                 if opt.watch == "any":
-                    candidates = release_candidates(db, opt, pools, today)
+                    candidates = release_candidates(db, opt, pools, observed.date())
 
             def count(extra=()):
                 return sum(
@@ -665,11 +666,13 @@ def query_page(request, *, profile, directory=DATA, resolve=None, releases=None)
             }
             if opt.release_window != "any":
                 ids = [meta["id"] for meta in metas]
-                cards = cached_releases(db, ids, today.isoformat(), attached=True)
+                cards = cached_releases(db, ids, observed.timestamp(), attached=True)
                 result["movieReleases"] = {uid: cards[uid][1] for uid in ids if uid in cards}
             notes = []
             if opt.release_window != "any":
                 notes.append("Movie release dates from TMDB. Streaming availability from JustWatch via TMDB.")
+                if opt.release_window == "cinema":
+                    notes.append("Danish screenings from Nordisk Film Biografer. US showtimes via SceneF.com.")
             displayed = (
                 PLATFORMS.intersection(versions)
                 if opt.catalog == "all"

@@ -71,6 +71,7 @@ private const val TmdbUrl = "https://www.themoviedb.org"
 private const val WatchmodeUrl = "https://www.watchmode.com/"
 private const val MovieOfTheNightUrl = "https://www.movieofthenight.com/about/api"
 private const val JustWatchUrl = "https://www.justwatch.com"
+private const val SceneFUrl = "https://scenef.com/"
 private const val TraktUrl = "https://trakt.tv"
 private const val SimklUrl = "https://simkl.com"
 private const val PremiumizeUrl = "https://www.premiumize.me"
@@ -371,6 +372,11 @@ private fun dataAttributionItems() = listOf(
         title = stringResource(R.string.licenses_attributions_justwatch_title),
         body = stringResource(R.string.licenses_attributions_justwatch_body),
         url = JustWatchUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_scenef_title),
+        body = stringResource(R.string.licenses_attributions_scenef_body),
+        url = SceneFUrl
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_movie_of_the_night_title),

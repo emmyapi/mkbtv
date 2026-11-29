@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.library
 
-import com.nuvio.tv.ui.components.currentMovieReleaseDay
+import com.nuvio.tv.ui.components.currentMovieReleaseBoundary
+import com.nuvio.tv.data.repository.cinemaDeadline
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -92,8 +93,11 @@ fun LibraryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     if (uiState.savedFilters.release != ReleaseWindow.ANY) {
-        val today = currentMovieReleaseDay()
-        LaunchedEffect(viewModel, today) { viewModel.refreshReleaseWindow(today) }
+        val deadlines = remember(uiState.allItems, uiState.savedFacts) {
+            uiState.allItems.mapNotNull { uiState.savedFacts[it]?.release?.cinemaDeadline }
+        }
+        val boundary = currentMovieReleaseBoundary(deadlines)
+        LaunchedEffect(viewModel, boundary) { viewModel.refreshReleaseWindow(boundary) }
     }
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
     val primaryFocusRequester = remember { FocusRequester() }

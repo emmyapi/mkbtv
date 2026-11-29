@@ -2,17 +2,31 @@ package com.nuvio.tv.ui.screens.search
 
 import com.nuvio.tv.data.mapper.toDomainOrNull
 import com.nuvio.tv.ui.screens.home.heroMovie
+import com.nuvio.tv.ui.components.movieReleaseBoundaries
 import com.nuvio.tv.ui.components.showsCardBadge
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
 import com.nuvio.tv.data.repository.MovieRelease
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.MovieDistributionDates
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchPresentationRulesTest {
+
+    @Test
+    fun `filtered screens wake once at the next active deadline or UTC midnight`() {
+        val midnight = Instant.parse("2026-11-30T00:00:00Z")
+        val first = midnight.plusSeconds(30)
+        val second = first.plusSeconds(60)
+        val deadlines = listOf(second, midnight.minusSeconds(5), first, first)
+        assertEquals(midnight to first, movieReleaseBoundaries(midnight, deadlines))
+        assertEquals(first to second, movieReleaseBoundaries(first, deadlines))
+        assertEquals(second to midnight.plusSeconds(86400), movieReleaseBoundaries(second, deadlines))
+        assertEquals(midnight to midnight.plusSeconds(86400), movieReleaseBoundaries(first, emptyList()))
+    }
 
     @Test
     fun `series search badge is independent of the movie release filter`() {

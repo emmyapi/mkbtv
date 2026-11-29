@@ -448,6 +448,8 @@
     <string name="licenses_attributions_tmdb_body">TMDB provides movie and TV metadata, release dates, artwork, trailers, cast, production details, collections, and recommendations. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="licenses_attributions_justwatch_title">JustWatch</string>
     <string name="licenses_attributions_justwatch_body">Streaming, rental, and purchase availability data is provided by JustWatch through TMDB.</string>
+    <string name="licenses_attributions_scenef_title">Showtimes via SceneF.com</string>
+    <string name="licenses_attributions_scenef_body">Showtimes from selected U.S. cinemas help identify which movies are in theaters.</string>
     <string name="licenses_attributions_movie_of_the_night_title">Movie of the Night</string>
     <string name="licenses_attributions_movie_of_the_night_body">Additional streaming availability information is provided by the Streaming Availability API by Movie of the Night.</string>
     <string name="licenses_attributions_watchmode_title">Watchmode</string>

@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -95,6 +95,60 @@ class ReleaseCache(unittest.TestCase):
         self.cache = MovieReleases(self.root, catalog_dir=self.root)
         self.addCleanup(self.cache.stop)
 
+    def test_us_showing_requires_an_independent_recent_first_opening_and_accepts_either_market(self):
+        day = date(2026, 11, 29)
+        stamp = day.isoformat()
+        evening = int(utc(stamp)) + 23*3600
+        with closing(sqlite3.connect(self.cache.path)) as db, db:
+            for number, opening in enumerate((None, stamp, '2026-12-18', '1998-01-01',
+                                               (day - timedelta(days=90)).isoformat(),
+                                               (day - timedelta(days=91)).isoformat()), 1):
+                db.execute('INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES(?,?,?)',
+                           (str(number), 'tt' + str(number), opening))
+            write_signals(db, 'scenef-la-central',
+                          [('tt'+str(i),'cinema',stamp,stamp,evening) for i in range(1,7)], stamp)
+            # UTC Sunday is still Saturday night in Honolulu.
+            write_signals(db, 'scenef-oahu', [('tt2','cinema','2026-11-28',stamp,evening)], stamp)
+            write_signals(db, 'nfbio-current', [('tt7','cinema',stamp,stamp)], stamp)
+        with patch('movie_releases.time.time', return_value=utc(stamp)):
+            ids = ['tt'+str(i) for i in range(1,8)]
+            cards = self.cache.lookup(ids, enqueue=False)['releases']
+            self.assertEqual(['unknown','cinema','upcoming','home','cinema','home','cinema'],
+                             [cards[i]['status'] for i in ids])
+            with closing(sqlite3.connect(self.cache.path)) as db, db:
+                # Removing one board cannot release a presale on a different local date.
+                write_signals(db, 'scenef-la-central', [], stamp, snapshot=True)
+                write_signals(db, 'nfbio-current', [('tt1','cinema',stamp,stamp)], stamp, snapshot=True)
+            self.assertEqual('home', self.cache.lookup(['tt2'], enqueue=False)['releases']['tt2']['status'])
+            self.assertEqual('cinema', self.cache.lookup(['tt1'], enqueue=False)['releases']['tt1']['status'])
+            with closing(sqlite3.connect(self.cache.path)) as db, db:
+                write_signals(db, 'store', [('tt1','home',stamp,None)], stamp)
+            self.assertEqual('home', self.cache.lookup(['tmdb:1'], enqueue=False)['releases']['tmdb:1']['status'])
+
+    def test_new_us_program_wakes_the_metadata_worker_without_a_search(self):
+        day = datetime.now(timezone.utc).date()
+        stamp = day.isoformat()
+        idle, refreshed = threading.Event(), threading.Event()
+        scan = self.cache._seeds
+
+        def seeds():
+            result = scan()
+            idle.set()
+            return result
+
+        def refresh(uid):
+            self.assertEqual('tt22', uid)
+            refreshed.set()
+
+        with patch.object(self.cache, '_seeds', side_effect=seeds), patch.object(self.cache, '_refresh', side_effect=refresh):
+            self.cache.start()
+            self.assertTrue(idle.wait(2))
+            with patch('movie_releases.collect_calendars', return_value=[
+                    ('scenef-newyork', [('tt22','cinema',stamp,stamp,int(utc(stamp))+86399)])]):
+                self.cache.refresh_calendars(None, day)
+            self.assertTrue(refreshed.wait(2))
+            self.cache.stop()
+
     def test_migration_keeps_existing_dates_and_schedules_certification_refresh(self):
         with TemporaryDirectory() as other:
             root = Path(other)
@@ -111,6 +165,20 @@ class ReleaseCache(unittest.TestCase):
             with patch('movie_releases.fetch_dates', return_value=('12', 'tt1', '2020-01-01', None, 'PG')):
                 migrated._refresh('tt1')
             self.assertEqual('PG', migrated.lookup(['tt1'])['releases']['tt1']['ageRating'])
+
+    def test_upgrade_preserves_existing_date_only_cinema_evidence(self):
+        with TemporaryDirectory() as other:
+            root = Path(other)
+            with closing(sqlite3.connect(root / 'movie-releases.sqlite3')) as db, db:
+                db.execute("""CREATE TABLE movie_signal(content_id TEXT,source TEXT,kind TEXT,day TEXT,valid_until TEXT,
+                              PRIMARY KEY(content_id,source,kind)) WITHOUT ROWID""")
+                db.execute("INSERT INTO movie_signal VALUES ('tt123','nfbio-current','cinema','2026-11-27','2026-11-30')")
+            upgraded = MovieReleases(root)
+            with patch('movie_releases.time.time', return_value=utc('2026-11-30') + 86399):
+                self.assertEqual({'status':'cinema','homeConfirmed':False,'cinemaUntil':'2026-11-30'},
+                                 upgraded.lookup(['tt123'], enqueue=False)['releases']['tt123'])
+            with patch('movie_releases.time.time', return_value=utc('2026-12-01')):
+                self.assertEqual({'status':'unknown'}, upgraded.lookup(['tt123'], enqueue=False)['releases']['tt123'])
 
     def test_preupgrade_home_date_cannot_end_a_current_run_without_a_fresh_observation(self):
         with TemporaryDirectory() as other:

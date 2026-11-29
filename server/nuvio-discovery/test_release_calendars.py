@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import release_calendars as c
 
@@ -159,8 +160,10 @@ class CalendarSignalsTest(unittest.TestCase):
         digital = c.DVD + 'digital-releases/2027/1/digital-hd-releases-january-2027'
         page = calendar('New Digital Releases January 2027', calendar_day('Tuesday January 5, 2027', rating(UID)))
         provider = FixtureProvider({c.BLURAY: feed([disc_item('Cinema Movie')]), digital: page})
-        with self.assertLogs(c.__name__, 'WARNING'):
+        us = [('scenef-newyork', [('tt1234567', 'cinema', '2026-12-31', '2026-12-31', 1798754400)])]
+        with self.assertLogs(c.__name__, 'WARNING'), patch.object(c, 'collect_us_cinemas', return_value=us) as collect:
             result = dict(c.collect_calendars(provider, self.root, '2026-12-31'))
-        self.assertEqual({'bluray-new-releases': [(UID, 'home', '2026-11-24', None)],
+        collect.assert_called_once_with(provider, self.root, date(2026, 12, 31))
+        self.assertEqual({**dict(us), 'bluray-new-releases': [(UID, 'home', '2026-11-24', None)],
                           'dvd-digital-2027-01': [(UID, 'scheduled', '2027-01-05', None)]}, result)
         self.assertEqual(8, len(set(provider.urls)))

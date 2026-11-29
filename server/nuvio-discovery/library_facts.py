@@ -186,8 +186,8 @@ def matching_genres(genres, ranks, subtype, adult):
     return sorted(key.title() if key != "tv movie" else "TV Movie" for key in keys)
 
 
-def cached_movie_releases(db, ids, day):
-    return cached_releases(db, ids, day, attached=True)
+def cached_movie_releases(db, ids, instant):
+    return cached_releases(db, ids, instant, attached=True)
 
 
 def library_facts(request, directory, releases=None, cached_imdb=None):
@@ -204,7 +204,8 @@ def library_facts(request, directory, releases=None, cached_imdb=None):
             versions = active_feeds(db, directory)
             prior = rating_prior(db, (directory, version[0]))
             facts, release_keys = {}, {}
-            day = datetime.now(timezone.utc).date().isoformat()
+            observed = datetime.now(timezone.utc)
+            day = observed.date().isoformat()
             known = {}
             available = releases is not None
             movie_titles = [item for item in titles if item["type"] == "movie"]
@@ -212,14 +213,15 @@ def library_facts(request, directory, releases=None, cached_imdb=None):
             if available:
                 try:
                     db.execute("ATTACH ? AS releases", (uri(releases.path),))
-                    revision = db.execute("SELECT revision FROM releases.movie_release_revision WHERE id=1").fetchone()
+                    revision = db.execute('''SELECT revision, (SELECT max(expires_at) FROM releases.movie_signal
+                        WHERE expires_at<=?) FROM releases.movie_release_revision WHERE id=1''', (observed.timestamp(),)).fetchone()
                     if not revision:
                         raise sqlite3.DatabaseError("missing release revision")
-                    release_revision = revision[0]
+                    release_revision = revision
                     ids = {item["id"] for item in movie_titles}
                     ids.update(f"tmdb:{item['tmdbId']}" for item in movie_titles if "tmdbId" in item)
                     if ids:
-                        known = cached_movie_releases(db, ids, day)
+                        known = cached_movie_releases(db, ids, observed.timestamp())
                 except sqlite3.Error:
                     available = False
 
@@ -262,7 +264,7 @@ def library_facts(request, directory, releases=None, cached_imdb=None):
                 try:
                     missing = {uid for keys in release_keys.values() for uid in keys if uid not in known}
                     if missing:
-                        known.update(cached_movie_releases(db, missing, day))
+                        known.update(cached_movie_releases(db, missing, observed.timestamp()))
                 except sqlite3.Error:
                     available = False
                 if available:

@@ -42,6 +42,19 @@ data class DiscoverLibraryFact(
     val aliases: List<String> = emptyList()
 )
 
+internal fun LibraryEntry.movieRelease(fact: DiscoverLibraryFact?, latest: MovieRelease? = null): MovieRelease? {
+    if (!type.equals("movie", ignoreCase = true)) return null
+    val indexed = fact?.release
+    val evidence = when (latest?.status) {
+        "upcoming", "cinema", "home" -> latest
+        else -> indexed ?: latest
+    }
+    val release = movieReleaseFromDates(movieDistributionDates, evidence,
+        released = releaseInfo, releaseInfo = fact?.year?.toString())
+    val age = latest?.ageRating?.takeIf { it.isNotBlank() } ?: indexed?.ageRating
+    return if (release.ageRating == age) release else release.copy(ageRating = age)
+}
+
 @JsonClass(generateAdapter = true)
 internal data class DiscoverLibraryRequest(val titles: List<DiscoverLibraryId>, val keyword: String)
 

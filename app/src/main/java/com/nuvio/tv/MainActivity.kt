@@ -280,6 +280,11 @@ open class MainActivity : ComponentActivity() {
     private var recommendationsJob: Job? = null
 
     @Inject
+    lateinit var householdLibrarySync: com.nuvio.tv.core.sync.HouseholdLibrarySync
+
+    private var librarySyncJob: Job? = null
+
+    @Inject
     lateinit var themeDataStore: ThemeDataStore
 
     @Inject
@@ -894,12 +899,18 @@ open class MainActivity : ComponentActivity() {
 
                     val discoverAvailable = layoutChosen && !needsExperienceSelection &&
                         discoverLocation != null && discoverLocation != DiscoverLocation.OFF && actualRoute != null
-                    DisposableEffect(discoverAvailable) {
-                        discoverSearchReady = discoverAvailable
+                    val libraryVoiceAvailable = layoutChosen && !needsExperienceSelection && actualRoute == Screen.Library.route
+                    DisposableEffect(discoverAvailable, libraryVoiceAvailable) {
+                        discoverSearchReady = discoverAvailable || libraryVoiceAvailable
                         onDispose { discoverSearchReady = false }
                     }
-                    LaunchedEffect(navController, discoverAvailable, discoverLocation, pendingDiscoverVoice) {
+                    LaunchedEffect(navController, discoverAvailable, libraryVoiceAvailable, discoverLocation, pendingDiscoverVoice) {
                         val phrase = pendingDiscoverVoice ?: return@LaunchedEffect
+                        if (libraryVoiceAvailable) {
+                            navController.currentBackStackEntry?.savedStateHandle?.set(Screen.Library.VOICE_REQUEST, phrase)
+                            pendingDiscoverVoice = null
+                            return@LaunchedEffect
+                        }
                         if (discoverLocation == DiscoverLocation.OFF) pendingDiscoverVoice = null
                         if (!discoverAvailable) return@LaunchedEffect
                         val target = Screen.Discover.route
@@ -1188,7 +1199,7 @@ open class MainActivity : ComponentActivity() {
                                 if (modernSidebarEnabled) {
                                     ModernSidebarScaffold(
                                         longPressBackHeld = longPressBackHeld,
-                                        openDiscoverRequested = discoverAvailable && pendingDiscoverVoice != null,
+                                        openDiscoverRequested = discoverAvailable && !libraryVoiceAvailable && pendingDiscoverVoice != null,
                                         navController = navController,
                                         startDestination = startDestination,
                                         currentRoute = currentRoute,
@@ -1210,7 +1221,7 @@ open class MainActivity : ComponentActivity() {
                                 } else {
                                     LegacySidebarScaffold(
                                         longPressBackHeld = longPressBackHeld,
-                                        openDiscoverRequested = discoverAvailable && pendingDiscoverVoice != null,
+                                        openDiscoverRequested = discoverAvailable && !libraryVoiceAvailable && pendingDiscoverVoice != null,
                                         navController = navController,
                                         startDestination = startDestination,
                                         currentRoute = currentRoute,
@@ -1425,6 +1436,7 @@ open class MainActivity : ComponentActivity() {
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
+        librarySyncJob = lifecycleScope.launch { householdLibrarySync.observeForeground() }
         recommendationsJob = lifecycleScope.launch { householdRecommendations.observeVisit() }
         startupSyncService.startPeriodicSurfacePulls()
         androidTvChannelSyncService.onForegroundChanged(true)
@@ -1433,6 +1445,7 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
+        librarySyncJob?.cancel()
         recommendationsJob?.cancel()
         if (!isChangingConfigurations) householdRecommendations.endVisit()
         startupSyncService.stopPeriodicSurfacePulls()

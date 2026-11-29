@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,11 +30,25 @@ data class LibraryRemoteSyncResult(
 @Singleton
 class LibrarySyncService @Inject constructor(
     private val remoteDataSource: LibrarySyncRemoteDataSource,
-    private val localStore: LibrarySyncLocalStore
+    private val localStore: LibrarySyncLocalStore,
+    private val household: HouseholdLibrarySync? = null
 ) {
     private val syncMutex = Mutex()
+    val usesHouseholdLibrary: Boolean get() = household?.enabled == true
+
+    private suspend fun syncHousehold(profileId: Int): Result<LibraryRemoteSyncResult> {
+        return try {
+            Result.success(checkNotNull(household).synchronize(profileId))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Callers log failures. HTTP exceptions can include the profile's bearer URL.
+            Result.failure(IOException("Private playlist service is unavailable"))
+        }
+    }
 
     suspend fun pushToRemote(profileId: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        if (usesHouseholdLibrary) return@withContext syncHousehold(profileId).map { Unit }
         syncMutex.withLock {
             try {
                 var state = localStore.getSyncState(profileId)
@@ -54,6 +69,7 @@ class LibrarySyncService @Inject constructor(
     suspend fun syncFromRemote(
         profileId: Int
     ): Result<LibraryRemoteSyncResult> = withContext(Dispatchers.IO) {
+        if (usesHouseholdLibrary) return@withContext syncHousehold(profileId)
         syncMutex.withLock {
             try {
                 var state = localStore.getSyncState(profileId)

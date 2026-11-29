@@ -132,6 +132,8 @@ class LibraryRepositoryImpl @Inject constructor(
                 listedAt = saved.addedAt,
                 listAddedAt = memberships,
                 rawPosterUrl = saved.poster,
+                ageRating = saved.ageRating,
+                status = saved.status,
                 movieDistributionDates = saved.movieDistributionDates
             )
         }
@@ -163,6 +165,31 @@ class LibraryRepositoryImpl @Inject constructor(
             }
         }
     ) { tabs -> tabs.flatMap { it } }.distinctUntilChanged()
+
+    override fun observeLocalMembership(item: LibraryEntryInput): Flow<Set<String>> =
+        libraryPreferences.observeMembership(item.itemId, item.itemType, item.imdbId, item.tmdbId)
+
+    override suspend fun getLocalMembershipSnapshot(item: LibraryEntryInput): ListMembershipSnapshot {
+        val profile = profileManager.activeProfileId.value
+        val selected = libraryPreferences.membershipSnapshot(item.itemId, item.itemType, profile, item.imdbId, item.tmdbId)
+        check(profileManager.activeProfileId.value == profile) { "Profile changed" }
+        return ListMembershipSnapshot(listMembership = selected)
+    }
+
+    override suspend fun applyLocalMembershipChanges(item: LibraryEntryInput, changes: ListMembershipChanges) {
+        val profile = profileManager.activeProfileId.value
+        require(changes.desiredMembership.keys.all { it == LOCAL_LIBRARY_LIST_KEY || it.startsWith(LocalPlaylist.KEY_PREFIX) })
+        val syncNeeded = libraryPreferences.editMemberships(item.toSavedLibraryItem(), profile) { changes.desiredMembership }
+        if (syncNeeded) triggerRemoteSync(profile)
+    }
+
+    override suspend fun toggleLocalWatchLater(item: LibraryEntryInput) {
+        val profile = profileManager.activeProfileId.value
+        val syncNeeded = libraryPreferences.editMemberships(item.toSavedLibraryItem(), profile) { selected ->
+            mapOf(LOCAL_LIBRARY_LIST_KEY to (LOCAL_LIBRARY_LIST_KEY !in selected))
+        }
+        if (syncNeeded) triggerRemoteSync(profile)
+    }
 
     override fun isInLibrary(itemId: String, itemType: String): Flow<Boolean> =
         isInLibrary(LibraryEntryInput(itemId, itemType, title = ""))
@@ -320,6 +347,9 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun createLocalPlaylist(name: String): LibraryListTab =
         libraryPreferences.createPlaylist(name, profileManager.activeProfileId.value).toTab()
 
+    override suspend fun createLocalPlaylistForItem(name: String, item: LibraryEntryInput): LibraryListTab =
+        libraryPreferences.createPlaylist(name, profileManager.activeProfileId.value, item.toSavedLibraryItem()).toTab()
+
     override suspend fun createPersonalList(name: String, description: String?, privacy: LibraryListPrivacy, source: LibrarySourceMode) {
         if (source == LibrarySourceMode.LOCAL) createLocalPlaylist(name)
         else selectedListManager(source).createList(name, description, privacy)
@@ -361,9 +391,13 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refreshNow() {
-        sourceMode.first().providerId
-            ?.let(trackingProviders::provider)
-            ?.refresh(TrackingRefreshIntent.USER_INITIATED)
+        val profile = profileManager.activeProfileId.value
+        val provider = sourceMode.first().providerId?.let(trackingProviders::provider)
+        if (provider != null) {
+            provider.refresh(TrackingRefreshIntent.USER_INITIATED)
+        } else if (librarySyncService.usesHouseholdLibrary) {
+            librarySyncService.syncFromRemote(profile).getOrThrow()
+        }
     }
 
 
@@ -383,6 +417,8 @@ class LibraryRepositoryImpl @Inject constructor(
             logo = logo,
             imdbId = imdbId,
             tmdbId = tmdbId,
+            ageRating = ageRating,
+            status = status,
             movieDistributionDates = movieDistributionDates
         )
     }

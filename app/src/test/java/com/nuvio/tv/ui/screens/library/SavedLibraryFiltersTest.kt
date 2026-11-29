@@ -5,6 +5,8 @@ import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.data.repository.DiscoverLibraryFact
 import com.nuvio.tv.data.repository.DiscoverLibraryId
 import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
+import com.nuvio.tv.data.repository.MovieRelease
+import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.LibrarySourceMode
@@ -46,17 +48,47 @@ class SavedLibraryFiltersTest {
         assertEquals(listOf(series, second, first), SavedLibraryFilters().results())
         assertEquals(listOf(first, second), SavedLibraryFilters(playlist = family).results())
         assertEquals(listOf(series, first), SavedLibraryFilters(playlist = later).results())
+        assertEquals(listOf(first, second, series), SavedLibraryFilters(sort = SavedLibrarySort.ADDED_ASC).results())
+        assertEquals(listOf(second, first), SavedLibraryFilters(playlist = family, sort = SavedLibrarySort.ADDED_ASC).results())
         assertFalse(SavedLibraryFilters().needsIndex)
+    }
+
+    @Test fun voiceRefinesTheActivePlaylistAndRetainsAnExplicitAddedOrder() {
+        val start = SavedLibraryFilters(playlist = family, sort = SavedLibrarySort.ADDED_ASC)
+        val filtered = start.withVoice("vis mig gyserfilm")
+        assertEquals(start.copy(type = "movie", genre = "Horror"), filtered)
+        assertEquals(filtered.copy(sort = SavedLibrarySort.TRENDING), filtered.withVoice("sort by trending"))
+        assertEquals(filtered.copy(sort = SavedLibrarySort.ADDED_DESC), filtered.withVoice("sortér efter senest tilføjet"))
+        assertEquals(filtered, filtered.copy(sort = SavedLibrarySort.TOP_RATED).withVoice("sort by date added ascending"))
+        assertEquals(SavedLibraryFilters(playlist = family), filtered.withVoice("nulstil filtre"))
+        assertEquals("American Horror Story", filtered.withVoice("title American Horror Story").keyword)
     }
 
     @Test fun movieFiltersComposeAndUseTypedHomeReleaseDatesOffline() {
         val filters = SavedLibraryFilters(playlist = family, type = "movie", genre = "Drama",
             minRating = 8, period = DiscoverPeriod.DECADE_2020, release = ReleaseWindow.HOME, watch = DiscoverWatch.WATCHED)
         assertEquals(listOf(first), filters.results())
+        val released = SavedLibraryFilters(release = ReleaseWindow.HOME)
+        assertEquals(listOf(second, first), released.results())
+        val cinema = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = MovieRelease("cinema"))
+        assertEquals(listOf(first), released.results(DiscoverLibrarySnapshot(listOf(cinema), emptySet(), true)))
+        val future = cinema.copy(year = 2099, release = null)
+        val undated = second.copy(releaseInfo = null)
+        val upcoming = SavedLibraryFilters(release = ReleaseWindow.UPCOMING)
+        assertEquals(listOf(undated), upcoming.apply(listOf(undated, series),
+            DiscoverLibrarySnapshot(listOf(future), emptySet(), true), null, emptySet(), emptySet()))
         assertTrue(filters.copy(watch = DiscoverWatch.UNWATCHED).results().isEmpty())
         assertEquals(ReleaseWindow.ANY, filters.withType("series").release)
         assertEquals(listOf(series), SavedLibraryFilters(type = "series", watch = DiscoverWatch.WATCHED).results())
         assertTrue(SavedLibraryFilters(release = ReleaseWindow.CINEMA).results().isEmpty())
+    }
+
+    @Test fun movieBadgeKeepsTheKnownStageAndCertificateAcrossPartialUpdates() {
+        val indexed = DiscoverLibraryFact(DiscoverLibraryId("movie", "tt02"), release = MovieRelease("cinema", ageRating = "PG"))
+        assertEquals(indexed.release, second.movieRelease(indexed, MovieRelease("unknown")))
+        assertEquals(MovieRelease("home", ageRating = "PG"), second.movieRelease(indexed, MovieRelease("home")))
+        assertEquals(MovieRelease("cinema", ageRating = "R"), second.movieRelease(indexed, MovieRelease("unknown", ageRating = "R")))
+        assertEquals(null, series.movieRelease(indexed, MovieRelease("unknown")))
     }
 
     @Test fun keywordMatchesCurrentCastOrLocalTitleAndCatalogAndRatingIntersect() {

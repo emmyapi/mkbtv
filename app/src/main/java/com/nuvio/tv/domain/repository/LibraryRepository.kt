@@ -20,6 +20,11 @@ interface LibraryRepository {
     val listTabs: Flow<List<LibraryListTab>>
     val membershipListTabs: Flow<List<LibraryListTab>>
 
+    fun observeLocalMembership(item: LibraryEntryInput): Flow<Set<String>>
+    suspend fun toggleLocalWatchLater(item: LibraryEntryInput)
+    suspend fun getLocalMembershipSnapshot(item: LibraryEntryInput): ListMembershipSnapshot
+    suspend fun applyLocalMembershipChanges(item: LibraryEntryInput, changes: ListMembershipChanges)
+
     fun isInLibrary(itemId: String, itemType: String): Flow<Boolean>
     fun isInLibrary(item: LibraryEntryInput): Flow<Boolean>
     fun isInWatchlist(itemId: String, itemType: String): Flow<Boolean>
@@ -36,6 +41,7 @@ interface LibraryRepository {
     ): TrackingMembershipApplyResult
 
     suspend fun createLocalPlaylist(name: String): LibraryListTab
+    suspend fun createLocalPlaylistForItem(name: String, item: LibraryEntryInput): LibraryListTab
 
     suspend fun createPersonalList(
         name: String,

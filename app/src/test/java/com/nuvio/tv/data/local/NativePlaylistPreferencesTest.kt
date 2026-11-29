@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.gson.Gson
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
+import com.nuvio.tv.domain.model.NativeLibraryReply
+import com.nuvio.tv.domain.model.NativeLibrarySnapshot
 import com.nuvio.tv.domain.model.MovieDistributionDates
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SavedLibraryItem
@@ -39,7 +41,7 @@ class NativePlaylistPreferencesTest {
     fun legacyRowsAndCustomMembershipsSurviveReopeningRenamingAndProfileSwitches() = runTest {
         backingStores.first().edit { it[stringSetPreferencesKey("library_items")] = setOf(Gson().toJson(legacy)) }
 
-        val store = LibraryPreferences(factory, profiles)
+        val store = LibraryPreferences(factory, profiles, household = false)
         assertEquals(mapOf(LOCAL_LIBRARY_LIST_KEY to 17L), store.libraryItems.first().single().memberships)
         val playlist = store.createPlaylist("  Family  ", 1)
         assertEquals("Family", playlist.name)
@@ -49,7 +51,7 @@ class NativePlaylistPreferencesTest {
         store.editMemberships(customOnly, 1) { mapOf(playlist.key to true) }
         store.renamePlaylist(playlist.key, "Weekend", 1)
 
-        val reopened = LibraryPreferences(factory, profiles)
+        val reopened = LibraryPreferences(factory, profiles, household = false)
         assertEquals("Weekend", reopened.playlists.first().single().name)
         assertEquals(2, reopened.libraryItems.first().size)
         assertEquals(knownDates, reopened.getAllItems().single { it.id == legacy.id }.movieDistributionDates)
@@ -68,7 +70,7 @@ class NativePlaylistPreferencesTest {
 
     @Test
     fun localReorderRequiresTheCurrentPermutationAndOnlyWritesListOrder() = runTest {
-        val store = LibraryPreferences(factory, profiles)
+        val store = LibraryPreferences(factory, profiles, household = false)
         val family = store.createPlaylist("Family", 1)
         val movies = store.createPlaylist("Films", 1)
         val other = store.createPlaylist("Other profile", 2)
@@ -84,7 +86,7 @@ class NativePlaylistPreferencesTest {
         for (keys in invalid) {
             assertTrue(runCatching { store.reorderPlaylists(keys, 1) }.exceptionOrNull() is IllegalArgumentException)
         }
-        assertEquals(reordered, LibraryPreferences(factory, profiles).playlists.first())
+        assertEquals(reordered, LibraryPreferences(factory, profiles, household = false).playlists.first())
         assertEquals(saved, store.getSyncState(1))
         active.value = 2
         assertEquals(listOf(other), store.playlists.first())
@@ -92,7 +94,7 @@ class NativePlaylistPreferencesTest {
 
     @Test
     fun bothPublicIdsAddressTheSameMembershipAndTheOriginalCloudDeleteKey() = runTest {
-        val store = LibraryPreferences(factory, profiles)
+        val store = LibraryPreferences(factory, profiles, household = false)
         val family = store.createPlaylist("Family", 1)
         val tmdb = legacy.copy(id = "tmdb:42")
         val imdb = legacy.copy(id = "imdb:tt0001", tmdbId = 42)
@@ -119,7 +121,7 @@ class NativePlaylistPreferencesTest {
 
     @Test
     fun serverCopiesAndAmbiguousPublicAliasesNeverEditAnotherSourceRow() = runTest {
-        val store = LibraryPreferences(factory, profiles)
+        val store = LibraryPreferences(factory, profiles, household = false)
         val server1 = legacy.copy(id = "srv1:home:1", imdbId = "tt0001")
         val server2 = legacy.copy(id = "srv1:work:1", imdbId = "tt0001")
         store.addItem(server1, 1)
@@ -143,6 +145,104 @@ class NativePlaylistPreferencesTest {
         assertEquals(twins[1].id, store.getAllItems().single().id)
         assertEquals(setOf(LOCAL_LIBRARY_LIST_KEY), store.observeMembership(ambiguous.id, "movie").first())
         assertTrue(store.observeMembership(ambiguous.id, "movie", tmdbId = 99).first().isEmpty())
+    }
+
+    @Test
+    fun householdUpgradeJournalsExistingRowsAndEveryNativeEditAtomicallyAcrossRestarts() = runTest {
+        val old = LibraryPreferences(factory, profiles, household = false)
+        old.addItem(legacy, 1)
+        val oldList = old.createPlaylist("Family", 1)
+        old.editMemberships(legacy, 1) { mapOf(oldList.key to true) }
+        val original = old.getAllItems().single()
+        val store = LibraryPreferences(factory, profiles, household = true)
+        val created = store.createPlaylist("New", 1)
+        store.renamePlaylist(oldList.key, "Updated", 1)
+        store.reorderPlaylists(listOf(created.key, oldList.key), 1)
+        store.editMemberships(legacy, 1) { mapOf(created.key to true, LOCAL_LIBRARY_LIST_KEY to false) }
+        store.deletePlaylist(oldList.key, 1)
+
+        val request = store.nativeRequest(1)
+        assertEquals(listOf("seedList", "seedItem", "create", "rename", "reorder", "editItem", "delete"),
+            request.operations.map { it.kind })
+        assertEquals(original, request.operations[1].item)
+        assertEquals(original.memberships, request.operations[1].add)
+        assertEquals(setOf(created.key), request.operations[5].add?.keys)
+        assertEquals(listOf(LOCAL_LIBRARY_LIST_KEY), request.operations[5].remove)
+        assertTrue(request.includeSnapshot)
+        assertFalse(store.getSyncState(1).hasPendingMutations)
+        assertEquals(request, LibraryPreferences(factory, profiles, household = true).nativeRequest(1))
+        assertTrue(store.nativeRequest(2).operations.isEmpty())
+
+        val acknowledged = request.operations.map { it.id }
+        val oldReply = NativeLibraryReply(1, "r1", acknowledged, NativeLibrarySnapshot(listOf(created), store.getAllItems()))
+        assertTrue(runCatching { store.acceptNativeReply(request, oldReply.copy(profile = 2)) }.isFailure)
+        assertEquals(request, store.nativeRequest(1))
+        val concurrent = store.createPlaylist("While HTTP was running", 1)
+        assertFalse(store.acceptNativeReply(request, oldReply))
+        assertEquals(listOf(created, concurrent), store.playlists.first())
+        val next = store.nativeRequest(1)
+        assertEquals(listOf(concurrent.key), next.operations.map { it.key })
+        val fromOtherTV = created.copy(name = "Edited elsewhere")
+        val reply = NativeLibraryReply(1, "r2", next.operations.map { it.id },
+            NativeLibrarySnapshot(listOf(concurrent, fromOtherTV), listOf(original.copy(playlistAddedAt = mapOf(created.key to 12L)))))
+        assertTrue(store.acceptNativeReply(next, reply))
+        val reopened = LibraryPreferences(factory, profiles, household = true)
+        assertEquals("r2", reopened.nativeRequest(1).revision)
+        assertTrue(reopened.nativeRequest(1).operations.isEmpty())
+        assertEquals(reply.snapshot!!.playlists, reopened.playlists.first())
+        assertEquals(reply.snapshot.items, reopened.getAllItems())
+    }
+
+    @Test
+    fun freshDeviceRestoresEmptyPlaylistsMembershipDatesAndOriginalCardFromProfileSnapshot() = runTest {
+        val store = LibraryPreferences(factory, profiles, household = true)
+        val request = store.nativeRequest(2)
+        val list = com.nuvio.tv.domain.model.LocalPlaylist("local:playlist:example", "Weekend")
+        val empty = list.copy(key = "local:playlist:second", name = "Empty")
+        val dated = legacy.copy(playlistAddedAt = mapOf(LOCAL_LIBRARY_LIST_KEY to 17L, list.key to 99L),
+            poster = "original-poster", logo = "original-logo", imdbId = "tt0001", tmdbId = 42,
+            movieDistributionDates = MovieDistributionDates("2025-05-01", "2025-06-09"))
+        val snapshot = NativeLibrarySnapshot(listOf(list, empty), listOf(dated))
+        assertTrue(store.acceptNativeReply(request, NativeLibraryReply(2, "r1", emptyList(), snapshot)))
+        assertTrue(store.playlists.first().isEmpty())
+        assertTrue(store.libraryItems.first().isEmpty())
+        active.value = 2
+        assertEquals(snapshot.playlists, store.playlists.first())
+        assertEquals(listOf(dated), store.libraryItems.first())
+        val poll = store.nativeRequest(2)
+        assertTrue(store.acceptNativeReply(poll, NativeLibraryReply(2, "r1", emptyList(), null)))
+        assertEquals(listOf(dated), store.libraryItems.first())
+    }
+
+    @Test
+    fun creatingPlaylistForTitleCommitsBothOrNeitherToTheSameProfile() = runTest {
+        val store = LibraryPreferences(factory, profiles, household = true)
+        val invalid = runCatching { store.createPlaylist("Invalid", 1, legacy.copy(id = "")) }
+        assertTrue(invalid.isFailure)
+        assertTrue(store.playlists.first().isEmpty())
+        assertTrue(store.nativeRequest(1).operations.isEmpty())
+        val list = store.createPlaylist("Weekend", 2, legacy)
+        val op = store.nativeRequest(2).operations.single()
+        assertEquals("createWithItem", op.kind)
+        assertEquals(list.key, op.key)
+        assertEquals(mapOf(list.key to 17L), op.add)
+        assertTrue(store.playlists.first().isEmpty())
+        active.value = 2
+        assertEquals(listOf(list), store.playlists.first())
+        assertEquals(mapOf(list.key to 17L), store.libraryItems.first().single().memberships)
+    }
+
+    @Test
+    fun lateSnapshotCannotRestoreIntoClearedOrReusedProfile() = runTest {
+        val store = LibraryPreferences(factory, profiles, household = true)
+        val old = store.nativeRequest(2)
+        backingStores[1].edit { it.clear() }
+        val fresh = store.nativeRequest(2)
+        assertFalse(old.localSession == fresh.localSession)
+        val oldReply = NativeLibraryReply(2, "old", emptyList(), NativeLibrarySnapshot(emptyList(), listOf(legacy)))
+        assertTrue(runCatching { store.acceptNativeReply(old, oldReply) }.isFailure)
+        assertTrue(store.getAllItems(2).isEmpty())
+        assertTrue(store.acceptNativeReply(fresh, NativeLibraryReply(2, "new", emptyList(), NativeLibrarySnapshot(emptyList(), emptyList()))))
     }
 
     private class MemoryPreferences : DataStore<Preferences> {

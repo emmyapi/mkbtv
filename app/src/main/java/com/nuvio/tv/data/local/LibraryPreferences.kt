@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.nuvio.tv.BuildConfig
 import com.google.gson.Gson
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
@@ -19,10 +20,14 @@ import com.nuvio.tv.domain.model.LibrarySyncReducer
 import com.nuvio.tv.domain.model.LibrarySyncState
 import com.nuvio.tv.domain.model.LocalPlaylist
 import com.nuvio.tv.domain.model.SavedLibraryItem
+import com.nuvio.tv.domain.model.NativeLibraryOperation
+import com.nuvio.tv.domain.model.NativeLibraryRequest
+import com.nuvio.tv.domain.model.NativeLibraryReply
 import com.nuvio.tv.domain.model.NativeLibraryIdentity
 import com.nuvio.tv.domain.model.nativeIdentity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -32,10 +37,19 @@ import javax.inject.Singleton
 
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
-class LibraryPreferences @Inject constructor(
+class LibraryPreferences internal constructor(
     private val factory: ProfileDataStoreFactory,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    private val household: Boolean
 ) : LibrarySyncLocalStore {
+    @Inject constructor(factory: ProfileDataStoreFactory, profileManager: ProfileManager) :
+        this(factory, profileManager, BuildConfig.MKBTV_DISCOVERY_ORIGIN.isNotBlank())
+
+    private val nativeSessionKey = stringPreferencesKey("native_library_journal_session")
+    private val nativeJournalKey = stringPreferencesKey("native_library_pending_operations")
+    private val nativeRevisionKey = stringPreferencesKey("native_library_server_revision")
+    private val nativeEditKey = longPreferencesKey("native_library_local_edit")
+
     private val gson = Gson()
     private val libraryItemsKey = stringSetPreferencesKey("library_items")
     private val playlistsKey = stringPreferencesKey("native_playlists")
@@ -71,11 +85,96 @@ class LibraryPreferences @Inject constructor(
     private fun Preferences.readPlaylists(): List<LocalPlaylist> =
         this[playlistsKey]?.let { gson.fromJson(it, Array<LocalPlaylist>::class.java).toList() }.orEmpty()
 
-    suspend fun createPlaylist(name: String, profileId: Int): LocalPlaylist {
+    private fun Preferences.nativeJournal(): List<NativeLibraryOperation> =
+        this[nativeJournalKey]?.let { gson.fromJson(it, Array<NativeLibraryOperation>::class.java).toList() }.orEmpty()
+
+    private fun MutablePreferences.initializeNativeJournal() {
+        if (!household || this[nativeSessionKey] != null) return
+        val state = toLibrarySyncState()
+        val imports = buildList {
+            for (list in readPlaylists()) add(NativeLibraryOperation("seedList", key = list.key, name = list.name))
+            for (item in state.items) add(NativeLibraryOperation("seedItem", item = item, add = item.memberships))
+            for (delete in state.pendingDeleteKeys) {
+                add(NativeLibraryOperation("editItem", contentId = delete.contentId, contentType = delete.contentType,
+                    remove = listOf(LOCAL_LIBRARY_LIST_KEY)))
+            }
+        }
+        this[nativeJournalKey] = gson.toJson(imports)
+        this[nativeSessionKey] = UUID.randomUUID().toString()
+        remove(pendingUpsertKeysKey)
+        remove(pendingDeleteKeysKey)
+    }
+
+    private fun MutablePreferences.enqueue(operation: NativeLibraryOperation) {
+        if (!household) return
+        this[nativeJournalKey] = gson.toJson(nativeJournal() + operation)
+        this[nativeEditKey] = (this[nativeEditKey] ?: 0L) + 1L
+    }
+
+    internal fun nativeEdits(profileId: Int): Flow<Long> =
+        store(profileId).data.map { it[nativeEditKey] ?: 0L }.distinctUntilChanged()
+
+    internal suspend fun nativeRequest(profileId: Int): NativeLibraryRequest {
+        val prefs = store(profileId).edit { it.initializeNativeJournal() }
+        val pending = prefs.nativeJournal()
+        // Keep large first-upgrade imports below the request limit without splitting an individual edit.
+        var bytes = 0
+        val batch = pending.take(50).takeWhile { operation ->
+            val size = gson.toJson(operation).toByteArray(Charsets.UTF_8).size
+            val fits = bytes == 0 || bytes + size < 4 * 1024 * 1024
+            bytes += size
+            fits
+        }
+        return NativeLibraryRequest(profileId, prefs[nativeRevisionKey], batch, batch.size == pending.size,
+            checkNotNull(prefs[nativeSessionKey]))
+    }
+
+    /** A concurrent edit remains visible until the server has acknowledged it too. */
+    internal suspend fun acceptNativeReply(request: NativeLibraryRequest, reply: NativeLibraryReply): Boolean {
+        val sent = request.operations.map { it.id }
+        require(reply.profile == request.profile && reply.acknowledged == sent && reply.revision.isNotBlank())
+        require(!request.includeSnapshot || reply.snapshot != null || request.revision == reply.revision)
+        val prefs = store(request.profile).edit { prefs ->
+            // Sign-out or profile deletion can clear/recreate this numbered store while HTTP is in flight.
+            check(prefs[nativeSessionKey] == request.localSession) { "Library profile changed" }
+            val pending = prefs.nativeJournal()
+            check(pending.take(sent.size).map { it.id } == sent)
+            val remaining = pending.drop(sent.size)
+            if (sent.isNotEmpty()) prefs[nativeJournalKey] = gson.toJson(remaining)
+            if (remaining.isEmpty() && request.includeSnapshot) {
+                reply.snapshot?.let { snapshot ->
+                    val keys = snapshot.playlists.map { it.key }.toSet() + LOCAL_LIBRARY_LIST_KEY
+                    require(snapshot.items.all { item ->
+                        item.id.isNotBlank() && item.type.isNotBlank() && item.memberships.isNotEmpty() &&
+                            keys.containsAll(item.memberships.keys)
+                    })
+                    prefs[playlistsKey] = gson.toJson(snapshot.playlists)
+                    prefs.writeLibrarySyncState(LibrarySyncState(items = snapshot.items))
+                }
+                prefs[nativeRevisionKey] = reply.revision
+            }
+        }
+        return prefs.nativeJournal().isEmpty()
+    }
+
+    suspend fun createPlaylist(name: String, profileId: Int, firstItem: SavedLibraryItem? = null): LocalPlaylist {
         val title = name.trim().also { require(it.isNotEmpty()) { "Enter a playlist name" } }
         val playlist = LocalPlaylist(LocalPlaylist.KEY_PREFIX + UUID.randomUUID().toString(), title)
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             preferences[playlistsKey] = gson.toJson(preferences.readPlaylists() + playlist)
+            if (firstItem == null) {
+                preferences.enqueue(NativeLibraryOperation("create", key = playlist.key, name = title))
+            } else {
+                val state = preferences.toLibrarySyncState()
+                val source = firstItem.nativeIdentity().find(state.items, forEdit = true) ?: firstItem
+                val updated = LibrarySyncReducer.changeMemberships(state, firstItem, mapOf(playlist.key to true), System.currentTimeMillis())
+                val saved = updated.items.single { it.id == source.id && it.type == source.type }
+                val at = saved.memberships.getValue(playlist.key)
+                preferences.writeLibrarySyncState(updated)
+                preferences.enqueue(NativeLibraryOperation("createWithItem", key = playlist.key, name = title, item = saved,
+                    add = mapOf(playlist.key to at)))
+            }
         }
         return playlist
     }
@@ -83,27 +182,33 @@ class LibraryPreferences @Inject constructor(
     suspend fun renamePlaylist(key: String, name: String, profileId: Int) {
         val title = name.trim().also { require(it.isNotEmpty()) { "Enter a playlist name" } }
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             val lists = preferences.readPlaylists()
             require(lists.any { it.key == key }) { "Playlist no longer exists" }
             preferences[playlistsKey] = gson.toJson(lists.map { if (it.key == key) it.copy(name = title) else it })
+            preferences.enqueue(NativeLibraryOperation("rename", key = key, name = title))
         }
     }
 
     suspend fun reorderPlaylists(orderedKeys: List<String>, profileId: Int) {
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             val lists = preferences.readPlaylists().associateBy { it.key }
             require(orderedKeys.size == lists.size && orderedKeys.toSet() == lists.keys) {
                 "The playlists changed. Reopen the playlist manager and try again."
             }
             preferences[playlistsKey] = gson.toJson(orderedKeys.map(lists::getValue))
+            preferences.enqueue(NativeLibraryOperation("reorder", order = orderedKeys))
         }
     }
 
     suspend fun deletePlaylist(key: String, profileId: Int) {
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             val lists = preferences.readPlaylists()
             require(lists.any { it.key == key }) { "Playlist no longer exists" }
             preferences[playlistsKey] = gson.toJson(lists.filterNot { it.key == key })
+            preferences.enqueue(NativeLibraryOperation("delete", key = key))
             val state = preferences.toLibrarySyncState()
             preferences.writeLibrarySyncState(state.copy(items = state.items.mapNotNull { it.withoutPlaylist(key) }))
         }
@@ -163,14 +268,23 @@ class LibraryPreferences @Inject constructor(
     ): Boolean {
         var syncNeeded = false
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             val state = preferences.toLibrarySyncState()
-            val selected = item.nativeIdentity().find(state.items, forEdit = true)?.memberships.orEmpty().keys
+            val before = item.nativeIdentity().find(state.items, forEdit = true)
+            val selected = before?.memberships.orEmpty().keys
             val desired = changes(selected)
             val listKeys = preferences.readPlaylists().map { it.key }.toSet() + LOCAL_LIBRARY_LIST_KEY
             require(desired.none { (key, enabled) -> enabled && key !in listKeys }) { "Playlist no longer exists" }
             val updated = LibrarySyncReducer.changeMemberships(state, item, desired, System.currentTimeMillis())
-            if (updated != state) preferences.writeLibrarySyncState(updated)
-            syncNeeded = updated.mutationRevision != state.mutationRevision
+            if (updated != state) {
+                val source = before ?: item
+                val after = updated.items.firstOrNull { it.id == source.id && it.type == source.type }
+                val memberships = after?.memberships.orEmpty()
+                preferences.enqueue(NativeLibraryOperation("editItem", item = after ?: source,
+                    add = memberships.filterKeys { it !in selected }, remove = (selected - memberships.keys).toList()))
+                preferences.writeLibrarySyncState(updated)
+            }
+            syncNeeded = !household && updated.mutationRevision != state.mutationRevision
         }
         return syncNeeded
     }
@@ -192,10 +306,13 @@ class LibraryPreferences @Inject constructor(
         profileId: Int = profileManager.activeProfileId.value
     ) {
         store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
             val state = preferences.toLibrarySyncState()
             val updatedItems = state.items.map { item ->
-                if (item.id == id && item.type.equals(type, ignoreCase = true)) {
-                    item.copy(logo = logo)
+                if (item.id == id && item.type.equals(type, ignoreCase = true) && item.logo != logo) {
+                    item.copy(logo = logo).also {
+                        preferences.enqueue(NativeLibraryOperation("editItem", item = it))
+                    }
                 } else {
                     item
                 }
@@ -287,8 +404,13 @@ class LibraryPreferences @Inject constructor(
         this[libraryItemsKey] = sanitized.items.map(gson::toJson).toSet()
         this[deltaCursorKey] = sanitized.deltaCursorEventId
         this[deltaInitializedKey] = sanitized.deltaInitialized
-        this[pendingUpsertKeysKey] = sanitized.pendingUpsertKeys.map(gson::toJson).toSet()
-        this[pendingDeleteKeysKey] = sanitized.pendingDeleteKeys.map(gson::toJson).toSet()
+        if (household) {
+            remove(pendingUpsertKeysKey)
+            remove(pendingDeleteKeysKey)
+        } else {
+            this[pendingUpsertKeysKey] = sanitized.pendingUpsertKeys.map(gson::toJson).toSet()
+            this[pendingDeleteKeysKey] = sanitized.pendingDeleteKeys.map(gson::toJson).toSet()
+        }
         this[mutationRevisionKey] = sanitized.mutationRevision
     }
 

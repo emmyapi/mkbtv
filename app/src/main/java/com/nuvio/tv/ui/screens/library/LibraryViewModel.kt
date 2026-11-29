@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.data.repository.NuvioCatalogArtwork
 import com.nuvio.tv.data.repository.DiscoverSearchApi
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.screens.search.DiscoverWatch
@@ -117,6 +119,7 @@ data class LibraryUiState(
     val sourceMode: LibrarySourceMode = LibrarySourceMode.LOCAL,
     val configuredSource: LibrarySourceMode = LibrarySourceMode.LOCAL,
     val dataProfile: Int? = null,
+    val savedFacts: DiscoverLibrarySnapshot = DiscoverLibrarySnapshot.EMPTY,
     val savedFilters: SavedLibraryFilters = SavedLibraryFilters(),
     val indexLoading: Boolean = false,
     val indexUnavailable: Boolean = false,
@@ -171,6 +174,7 @@ data class LibraryUiState(
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val discover: DiscoverSearchApi,
+    private val artwork: NuvioCatalogArtwork,
     private val cloudLibraryRepository: CloudLibraryRepository,
     private val cloudPlaybackSessionStore: CloudLibraryPlaybackSessionStore,
     private val externalPlaybackTracker: ExternalPlaybackTracker,
@@ -744,6 +748,21 @@ class LibraryViewModel @Inject constructor(
 
     fun retrySavedIndex() { indexRetry.value++ }
 
+    fun applyVoiceQuery(phrase: String) {
+        _uiState.update { it.copy(savedFilters = it.savedFilters.withVoice(phrase)).withVisibleItems() }
+    }
+
+    internal val movieBadgeProfile = discover.movieReleaseProfile
+    internal suspend fun lookupMovieBadges(profile: Int, ids: List<String>) = discover.movieReleases(profile, ids)
+
+    internal suspend fun resolveSeriesBadge(item: MetaPreview): MetaPreview? = try {
+        artwork.resolve(item, fillSeriesBadge = true)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
     private data class IndexRequest(
         val profile: Int, val items: List<LibraryEntry>, val keyword: String, val retry: Int,
         val watchedMovies: Set<String>, val watchedSeries: Set<String>
@@ -972,6 +991,7 @@ class LibraryViewModel @Inject constructor(
             val missingHistory = savedFilters.watch != DiscoverWatch.ANY &&
                 (facts.missingWatchedIds("movie", watchedMovieIds) || facts.missingWatchedIds("series", watchedSeriesIds))
             return copy(
+                savedFacts = facts,
                 incompleteCatalog = indexProfile != null && indexProfile == dataProfile && (savedFilters.missingCatalog(facts) || missingHistory),
                 savedWatchedKeys = visible.filter { it.isSavedWatched(facts[it], movies, series) }.mapTo(mutableSetOf()) { "${it.type}:${it.id}" },
                 visibleItems = visible.withCustomPosterUrls(

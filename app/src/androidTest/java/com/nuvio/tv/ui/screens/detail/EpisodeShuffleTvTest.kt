@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -23,12 +25,16 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.nuvio.tv.R
+import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
+import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.EpisodeShuffleSettings
@@ -36,6 +42,7 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.components.ContinueWatchingCard
+import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.NextUpInfo
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -298,13 +305,50 @@ class EpisodeShuffleTvTest {
     }
 
     @Test
+    fun shortOkTogglesWatchLaterAndHoldingOkOpensPickerWithoutSelectingTheFocusedRow() {
+        var inWatchLater by mutableStateOf(false)
+        var open by mutableStateOf(false)
+        var modalEdits = 0
+        var shortPresses = 0
+        val label = instrumentation.targetContext.getString(R.string.library_picker_watch_later)
+        val tab = LibraryListTab(LOCAL_LIBRARY_LIST_KEY, label, LibraryListTab.Type.WATCHLIST)
+        setContent {
+            HeroContentSection(meta, null, null, onPlayClick = {}, isInWatchLater = inWatchLater,
+                onToggleWatchLater = { shortPresses++; inWatchLater = !inWatchLater },
+                onOpenPlaylists = { open = true }, isMovieWatched = false,
+                isMovieWatchedPending = false, onToggleMovieWatched = {})
+            if (open) PosterListPickerDialog(
+                title = "Playlists", tabs = listOf(tab), membership = mapOf(tab.key to inWatchLater),
+                error = null, onToggle = { modalEdits++ }, onDismiss = { open = false }, onCreate = {}
+            )
+        }
+        compose.onNodeWithContentDescription(label)
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }.assertIsOff()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(label).assertIsOn()
+        val down = SystemClock.uptimeMillis()
+        instrumentation.sendKeySync(KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1))
+        compose.onNodeWithText(label).assertIsFocused().assertIsOn()
+        instrumentation.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        compose.runOnIdle {
+            assertEquals(1, shortPresses)
+            assertEquals(0, modalEdits)
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithContentDescription(label).assertIsFocused()
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(label).assertIsOff()
+    }
+
+    @Test
     fun theSameButtonStopsShuffleAndThenOffersShuffleAgain() {
         var settings by mutableStateOf(EpisodeShuffleSettings(true, false))
         var stops = 0
         var opens = 0
         setContent {
-            HeroContentSection(meta, null, null, onPlayClick = {}, isInLibrary = false,
-                onToggleLibrary = {}, onLibraryLongPress = {}, isMovieWatched = false,
+            HeroContentSection(meta, null, null, onPlayClick = {}, isInWatchLater = false,
+                onToggleWatchLater = {}, onOpenPlaylists = {}, isMovieWatched = false,
                 isMovieWatchedPending = false, onToggleMovieWatched = {}, showRandomEpisodeButton = true,
                 episodeShuffle = settings, onRandomEpisodeClick = {
                     if (settings.enabled) { settings = settings.copy(enabled = false); stops++ } else opens++

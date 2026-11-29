@@ -1,9 +1,15 @@
 package com.nuvio.tv.data.repository
 
+import com.google.gson.Gson
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.domain.model.NativeLibraryReply
+import com.nuvio.tv.domain.model.NativeLibraryRequest
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import com.nuvio.tv.data.mapper.toDomainOrNull
+import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
+import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.LibraryEntry
@@ -29,11 +35,16 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import retrofit2.http.GET
 import retrofit2.http.Body
 import retrofit2.http.POST
 import retrofit2.http.Url
@@ -118,21 +129,40 @@ data class MovieRelease(
     val ageRating: String? = null
 )
 
+private val releaseYear = Regex("""\b\d{4}\b""")
+
+private fun generalReleaseIsFuture(raw: String?, today: LocalDate): Boolean? {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    value.toIntOrNull()?.takeIf { value.length == 4 }?.let { return it > today.year }
+    parseEpisodeReleaseLocalDate(value, ZoneOffset.UTC)?.let { return it > today }
+    return releaseYear.find(value)?.value?.toIntOrNull()?.let { it > today.year }
+}
+
 internal fun movieReleaseFromDates(
     local: MovieDistributionDates?,
     household: MovieRelease? = null,
-    today: LocalDate? = null
-): MovieRelease? {
-    if (local == null || (local.cinemaDate == null && local.homeDate == null)) return household
-    val dates = local.merge(household?.let { MovieDistributionDates(it.cinemaDate, it.homeDate) })
-    val asOf = (today ?: LocalDate.now(ZoneOffset.UTC)).toString()
+    today: LocalDate = LocalDate.now(ZoneOffset.UTC),
+    released: String? = null,
+    releaseInfo: String? = null
+): MovieRelease {
+    val remoteDates = household?.let { MovieDistributionDates(it.cinemaDate, it.homeDate) }
+    val dates = local?.merge(remoteDates) ?: remoteDates
+    val home = dates?.homeDate
+    val cinema = dates?.cinemaDate
+    val asOf = today.toString()
     val phase = when {
-        household?.status == "home" || dates.homeDate?.let { it <= asOf } == true -> "home"
-        household?.status == "cinema" || dates.cinemaDate?.let { it <= asOf } == true -> "cinema"
-        else -> "upcoming"
+        household?.status == "home" || home != null && home <= asOf -> "home"
+        household?.status == "cinema" || cinema != null && cinema <= asOf -> "cinema"
+        household?.status == "upcoming" || home != null || cinema != null -> "upcoming"
+        generalReleaseIsFuture(released, today) ?: generalReleaseIsFuture(releaseInfo, today) ?: false -> "upcoming"
+        else -> "home"
     }
-    return MovieRelease(phase, dates.homeDate, dates.cinemaDate, household?.ageRating)
+    return MovieRelease(phase, home, cinema, household?.ageRating)
 }
+
+internal fun MetaPreview.movieRelease(household: MovieRelease? = null): MovieRelease? =
+    if (type == ContentType.MOVIE) movieReleaseFromDates(movieDistributionDates, household,
+        released = released, releaseInfo = releaseInfo) else null
 
 @JsonClass(generateAdapter = true)
 internal data class MovieReleaseRequest(val ids: List<String>)
@@ -141,6 +171,8 @@ internal data class MovieReleaseRequest(val ids: List<String>)
 internal data class MovieReleaseReply(val releases: Map<String, MovieRelease>, val pending: Boolean)
 
 private interface PrivateDiscoverEndpoint {
+    @GET suspend fun profileManifest(@Url url: HttpUrl): Response<AddonManifestDto>
+    @POST suspend fun nativeLibrary(@Url url: HttpUrl, @Body request: RequestBody): Response<ResponseBody>
     @POST suspend fun libraryFacts(@Url url: HttpUrl, @Body request: DiscoverLibraryRequest): Response<DiscoverLibraryReply>
     @POST suspend fun releases(@Url url: HttpUrl, @Body request: MovieReleaseRequest): Response<MovieReleaseReply>
     @POST suspend fun page(@Url url: HttpUrl, @Body request: DiscoverRequestBody): Response<DiscoverReply>
@@ -218,6 +250,18 @@ class DiscoverSearchApi @Inject constructor(
             profile.takeIf { ready && installed.any { it.enabled && discoverSearchUrl(profile, it.id, it.baseUrl) != null } }
         }.distinctUntilChanged()
 
+    // The addon's enable switch controls recommendation rows. Its installed, profile-owned
+    // credential also authorizes native playlist storage for a signed-out TV.
+    private fun libraryConnections(profile: Int, installed: List<Addon>): List<Addon> = installed.filter { addon ->
+        isHouseholdDiscoveryBase(addon.baseUrl) &&
+            (addon.id == "dk.mkb.nuvio.discovery.p$profile" || addon.id == addon.baseUrl)
+    }
+
+    internal val nativeLibraryProfile: Flow<Int?>
+        get() = combine(profiles.activeProfileId, profiles.activeProfileReady, addons.getInstalledAddons()) { profile, ready, installed ->
+            profile.takeIf { ready && libraryConnections(profile, installed).isNotEmpty() }
+        }.distinctUntilChanged()
+
     private fun verifyProfile(profile: Int) {
         if (profiles.activeProfileId.value != profile || !profiles.activeProfileReady.value)
             throw IOException("Discover profile changed")
@@ -238,6 +282,35 @@ class DiscoverSearchApi @Inject constructor(
         } ?: throw IOException("Private Discover service is unavailable")
         verifyProfile(profile)
         return url
+    }
+
+    private val libraryJson = Gson()
+
+    internal suspend fun nativeLibrary(request: NativeLibraryRequest): NativeLibraryReply {
+        val profile = request.profile
+        if (withTimeoutOrNull(5_000) { profiles.activeProfileReady.first { it } } != true)
+            throw IOException("Private library profile unavailable")
+        verifyProfile(profile)
+        val connections = withTimeoutOrNull(5_000) {
+            addons.getInstalledAddons().map { libraryConnections(profile, it) }.first { it.isNotEmpty() }
+        }.orEmpty()
+        val base = connections.firstOrNull { it.id != it.baseUrl }?.baseUrl ?: connections.firstOrNull { addon ->
+            // A freshly restored disabled addon has just its URL. Verify its manifest before sending any library data.
+            val response = endpoint.profileManifest("${addon.baseUrl}/manifest.json".toHttpUrl())
+            response.errorBody()?.close()
+            response.isSuccessful && response.body()?.id == "dk.mkb.nuvio.discovery.p$profile"
+        }?.baseUrl ?: throw IOException("Private library profile unavailable")
+        verifyProfile(profile)
+        val url = "$base/native-library.json".toHttpUrl()
+        val body = libraryJson.toJson(request).toRequestBody("application/json".toMediaType())
+        val response = endpoint.nativeLibrary(url, body)
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            throw IOException("Private library sync failed (HTTP ${response.code()})")
+        }
+        verifyProfile(request.profile)
+        return response.body()?.use { libraryJson.fromJson(it.charStream(), NativeLibraryReply::class.java) }
+            ?: throw IOException("Empty private library response")
     }
 
     internal suspend fun movieReleases(profile: Int, ids: List<String>): MovieReleaseReply {

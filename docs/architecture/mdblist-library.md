@@ -1,8 +1,8 @@
 # MDBList Library support
 
-MDBList can be selected independently as the Library Source in Settings → Trackers. Library displays the connected account’s watchlist and owned static movie/show lists. The shared membership picker can add or remove a title from MDBList alongside local, Trakt and Simkl destinations. Each remote destination shows its provider name so two watchlists or identically named lists remain distinguishable.
+The household Library and its playlist picker use the active profile’s Appforge playlists. This document records the MDBList integration inherited from Nuvio and the capabilities of its tracking repository. The household playlist controls are described in the [Library instructions](../../README.md#library-playlists).
 
-## Supported behavior
+## Provider capabilities
 
 - Browse and filter watchlist and owned static lists with the existing Library controls.
 - Add/remove movies and shows, including series supplied by anime metadata sources when an external ID is available.

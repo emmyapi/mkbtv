@@ -2,6 +2,19 @@ package com.nuvio.tv.ui.screens.search
 
 import java.util.Locale
 
+internal data class DiscoverVoiceFilters(
+    val selectedDiscoverType: String = DISCOVER_TYPE_ANY,
+    val selectedDiscoverCatalogKey: String = DiscoverCatalogOption.ALL.key,
+    val selectedDiscoverGenre: String? = null,
+    val discoverKeyword: String = "",
+    val discoverPeriod: DiscoverPeriod = DiscoverPeriod.ANY,
+    val discoverMinRating: Int? = null,
+    val discoverWatch: DiscoverWatch = DiscoverWatch.ANY,
+    val discoverSort: DiscoverSort? = null,
+    val discoverReleaseWindow: ReleaseWindow = ReleaseWindow.ANY,
+    val oldestAddedFirst: Boolean? = null
+)
+
 /** Apply one utterance as a single edit to the same criteria used by the Discover controls. */
 internal object DiscoverVoiceQuery {
     private val command = regex("""^(?:(?:can you|could you|kan du|vil du) )?(?:please )?(?:search for|look for|finde?|show me|show|søg(?:e)? (?:efter|på)|vis(?:e)?(?: mig)?|jeg vil gerne se|I'd like to see) +""")
@@ -23,7 +36,8 @@ internal object DiscoverVoiceQuery {
         pattern: String,
         private val position: Position,
         private val preserveSubtitle: Boolean,
-        val apply: SearchUiState.(MatchResult) -> SearchUiState
+        val libraryOnly: Boolean,
+        val apply: DiscoverVoiceFilters.(MatchResult) -> DiscoverVoiceFilters
     ) {
         private val start = regex("^(?:$pattern)(?=$|[ ,])")
         private val end = regex("(?<![^ ,])(?:$pattern)$")
@@ -111,9 +125,9 @@ internal object DiscoverVoiceQuery {
     private const val WATCHED = "(?:watched|seen|sete|(?:(?:that |which )?I(?:['’]ve| have)? (?:already )?(?:seen|watched)|(?:(?:som|der) )?jeg (?:allerede )?har set))"
 
     private val rules = buildList {
-        fun rule(pattern: String, position: Position = Position.EITHER_EDGE, preserveSubtitle: Boolean = false,
-            apply: SearchUiState.(MatchResult) -> SearchUiState) {
-            add(Rule(pattern, position, preserveSubtitle, apply))
+        fun rule(pattern: String, position: Position = Position.EITHER_EDGE, preserveSubtitle: Boolean = false, libraryOnly: Boolean = false,
+            apply: DiscoverVoiceFilters.(MatchResult) -> DiscoverVoiceFilters) {
+            add(Rule(pattern, position, preserveSubtitle, libraryOnly, apply))
         }
         val type = "(${types.pattern})"
         val sort = "(${sorts.pattern})"
@@ -121,6 +135,12 @@ internal object DiscoverVoiceQuery {
         val service = "(${services.pattern})"
         val period = "(${periods.pattern})"
 
+        rule("$SORT_PREFIX (?:first added|oldest added first|date added ascending|først tilføjet|ældst tilføjet)", libraryOnly = true) {
+            copy(discoverSort = null, oldestAddedFirst = true)
+        }
+        rule("$SORT_PREFIX (?:recently added|newest added first|date added(?: descending)?|senest tilføjet|nyligt tilføjede)", libraryOnly = true) {
+            copy(discoverSort = null, oldestAddedFirst = false)
+        }
         rule("$SORT_PREFIX (?:the |den )?$sort") { copy(discoverSort = sorts[it.groupValues[1]]) }
         rule(sort, Position.WHOLE) { copy(discoverSort = sorts[it.value]) }
         rule("(?:highest[- ]rated|top[- ]rated|best[- ]rated|newest first|oldest first|bedst bedømte|højest bedømte|ældste først|nyeste først)", Position.END) {
@@ -166,14 +186,34 @@ internal object DiscoverVoiceQuery {
     }
 
     fun apply(raw: String, current: SearchUiState): SearchUiState {
+        val next = apply(raw, DiscoverVoiceFilters(
+            selectedDiscoverType = current.selectedDiscoverType,
+            selectedDiscoverCatalogKey = current.selectedDiscoverCatalogKey,
+            selectedDiscoverGenre = current.selectedDiscoverGenre,
+            discoverKeyword = current.discoverKeyword,
+            discoverPeriod = current.discoverPeriod,
+            discoverMinRating = current.discoverMinRating,
+            discoverWatch = current.discoverWatch,
+            discoverSort = current.discoverSort,
+            discoverReleaseWindow = current.discoverReleaseWindow
+        ))
+        return current.copy(
+            selectedDiscoverType = next.selectedDiscoverType,
+            selectedDiscoverCatalogKey = next.selectedDiscoverCatalogKey,
+            selectedDiscoverGenre = next.selectedDiscoverGenre,
+            discoverKeyword = next.discoverKeyword,
+            discoverPeriod = next.discoverPeriod,
+            discoverMinRating = next.discoverMinRating,
+            discoverWatch = next.discoverWatch,
+            discoverSort = next.discoverSort ?: DiscoverSort.TRENDING,
+            discoverReleaseWindow = next.discoverReleaseWindow
+        )
+    }
+
+    fun apply(raw: String, current: DiscoverVoiceFilters): DiscoverVoiceFilters {
         val phrase = raw.trim().replace(whitespace, " ")
         if (phrase.isEmpty()) return current
-        if (reset.matches(phrase)) return current.copy(
-            selectedDiscoverType = DISCOVER_TYPE_ANY, selectedDiscoverCatalogKey = DiscoverCatalogOption.ALL.key,
-            selectedDiscoverGenre = null, discoverKeyword = "", discoverPeriod = DiscoverPeriod.ANY,
-            discoverMinRating = null, discoverWatch = DiscoverWatch.ANY, discoverSort = DiscoverSort.TRENDING,
-            discoverReleaseWindow = ReleaseWindow.ANY
-        )
+        if (reset.matches(phrase)) return DiscoverVoiceFilters(oldestAddedFirst = current.oldestAddedFirst?.let { false })
         if (clearKeyword.matches(phrase)) return current.copy(discoverKeyword = "")
 
         val searchCommand = command.find(phrase)
@@ -185,6 +225,7 @@ internal object DiscoverVoiceQuery {
             val clause = remaining.trimEnd('.', '!', '?')
             var matched = false
             for (rule in rules) {
+                if (rule.libraryOnly && current.oldestAddedFirst == null) continue
                 val match = rule.match(clause) ?: continue
                 criteria = rule.apply(criteria, match)
                 remaining = when {

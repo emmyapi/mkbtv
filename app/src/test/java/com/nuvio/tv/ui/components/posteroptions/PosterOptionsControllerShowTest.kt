@@ -92,7 +92,7 @@ class PosterOptionsControllerShowTest {
     @Test
     fun `successive show calls leave state with the latest item only`() = runTest {
         val libraryRepository = mockk<LibraryRepository>(relaxed = true) {
-            every { isInLibrary(any()) } returns flowOf(false)
+            every { observeLocalMembership(any()) } returns flowOf(emptySet())
         }
         val watchProgressRepository = mockk<WatchProgressRepository>(relaxed = true) {
             every { isWatched(any(), any(), any(), any()) } returns flowOf(false)
@@ -133,7 +133,7 @@ class PosterOptionsControllerShowTest {
         val libraryRepository = mockk<LibraryRepository>(relaxed = true) {
             // The item is stored under the canonical IMDB id; a query under the
             // raw TMDB id would miss.
-            every { isInLibrary(match { it.itemId == tmdbId && it.imdbId == imdbId && it.tmdbId == 12345 }) } returns flowOf(true)
+            every { observeLocalMembership(match { it.itemId == tmdbId && it.imdbId == imdbId && it.tmdbId == 12345 }) } returns flowOf(setOf("local:playlist:1"))
         }
         val watchProgressRepository = mockk<WatchProgressRepository>(relaxed = true) {
             every { isWatched(any(), any(), any(), any()) } returns flowOf(false)
@@ -165,7 +165,7 @@ class PosterOptionsControllerShowTest {
 
     private fun newController(isInLibrary: Boolean, isWatched: Boolean): PosterOptionsController {
         val libraryRepository = mockk<LibraryRepository>(relaxed = true) {
-            every { isInLibrary(any()) } returns flowOf(isInLibrary)
+            every { observeLocalMembership(any()) } returns flowOf(if (isInLibrary) setOf("local:playlist:1") else emptySet())
         }
         val watchProgressRepository = mockk<WatchProgressRepository>(relaxed = true) {
             every { isWatched(any(), any(), any(), any()) } returns flowOf(isWatched)

@@ -4,9 +4,12 @@ import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.DiscoverLibraryFact
 import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
 import com.nuvio.tv.data.repository.discoverYearBounds
-import com.nuvio.tv.data.repository.movieReleaseFromDates
+import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.ui.screens.search.DiscoverCatalogOption
+import com.nuvio.tv.ui.screens.search.DiscoverSort
+import com.nuvio.tv.ui.screens.search.DiscoverVoiceFilters
+import com.nuvio.tv.ui.screens.search.DiscoverVoiceQuery
 import com.nuvio.tv.ui.screens.search.DiscoverPeriod
 import com.nuvio.tv.ui.screens.search.DiscoverWatch
 import com.nuvio.tv.ui.screens.search.ReleaseWindow
@@ -14,7 +17,8 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 enum class SavedLibrarySort(val label: Int) {
-    RECENTLY_ADDED(R.string.library_recently_added),
+    ADDED_DESC(R.string.library_sort_added_desc),
+    ADDED_ASC(R.string.library_sort_added_asc),
     TRENDING(R.string.discover_trending),
     POPULAR(R.string.discover_popular),
     TOP_RATED(R.string.discover_top_rated),
@@ -34,7 +38,7 @@ data class SavedLibraryFilters(
     val minRating: Int? = null,
     val watch: DiscoverWatch = DiscoverWatch.ANY,
     val release: ReleaseWindow = ReleaseWindow.ANY,
-    val sort: SavedLibrarySort = SavedLibrarySort.RECENTLY_ADDED
+    val sort: SavedLibrarySort = SavedLibrarySort.ADDED_DESC
 ) {
     internal val needsIndex: Boolean get() =
         catalog != "all" || keyword.isNotBlank() || release != ReleaseWindow.ANY || genre != null ||
@@ -60,6 +64,20 @@ data class SavedLibraryFilters(
         release = if (value == "series") ReleaseWindow.ANY else release
     )
 
+    internal fun withVoice(phrase: String): SavedLibraryFilters {
+        val current = DiscoverVoiceFilters(
+            selectedDiscoverType = type, selectedDiscoverCatalogKey = catalog, selectedDiscoverGenre = genre,
+            discoverKeyword = keyword, discoverPeriod = period, discoverMinRating = minRating, discoverWatch = watch,
+            discoverSort = DiscoverSort.entries.find { it.name == sort.name }, discoverReleaseWindow = release,
+            oldestAddedFirst = sort == SavedLibrarySort.ADDED_ASC
+        )
+        val next = DiscoverVoiceQuery.apply(phrase, current)
+        return copy(type = next.selectedDiscoverType, catalog = next.selectedDiscoverCatalogKey, genre = next.selectedDiscoverGenre,
+            keyword = next.discoverKeyword, period = next.discoverPeriod, minRating = next.discoverMinRating, watch = next.discoverWatch,
+            release = next.discoverReleaseWindow, sort = next.discoverSort?.let { SavedLibrarySort.valueOf(it.name) }
+                ?: if (next.oldestAddedFirst == true) SavedLibrarySort.ADDED_ASC else SavedLibrarySort.ADDED_DESC)
+    }
+
     internal fun apply(
         entries: List<LibraryEntry>,
         index: DiscoverLibrarySnapshot,
@@ -71,7 +89,6 @@ data class SavedLibraryFilters(
         fun year(entry: LibraryEntry) = index[entry]?.year ?: yearPattern.find(entry.releaseInfo.orEmpty())?.value?.toIntOrNull()
         val (firstYear, lastYear) = discoverYearBounds(period.name.lowercase(), currentYear)
         val selected = entries.filter { entry ->
-            val movie = entry.type.equals("movie", ignoreCase = true)
             val kind = when (val raw = entry.type.lowercase()) {
                 "show", "tv" -> "series"
                 else -> raw
@@ -84,15 +101,15 @@ data class SavedLibraryFilters(
                 (period == DiscoverPeriod.ANY || year(entry)?.let { (firstYear == null || it >= firstYear) && (lastYear == null || it <= lastYear) } == true) &&
                 (minRating == null || (fact?.rating ?: entry.imdbRating?.toDouble() ?: -1.0) >= minRating) &&
                 (watch == DiscoverWatch.ANY || entry.isSavedWatched(fact, watchedMovies, watchedSeries) == (watch == DiscoverWatch.WATCHED)) &&
-                (release == ReleaseWindow.ANY || movie && movieReleaseFromDates(entry.movieDistributionDates, fact?.release)?.status == release.name.lowercase()) &&
+                (release == ReleaseWindow.ANY || entry.movieRelease(fact)?.status == release.name.lowercase()) &&
                 (keyword.isBlank() || entry.name.contains(keyword, ignoreCase = true) ||
                     indexedKeyword == keyword && fact?.keywordMatch == true)
         }
         val byTitle = compareBy<LibraryEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.type }.thenBy { it.id }
+        fun added(entry: LibraryEntry): Long = playlist?.let { entry.listAddedAt[it] } ?: entry.listedAt
         val order = when (sort) {
-            SavedLibrarySort.RECENTLY_ADDED -> compareByDescending<LibraryEntry> {
-                playlist?.let { key -> it.listAddedAt[key] } ?: it.listedAt
-            }.then(byTitle)
+            SavedLibrarySort.ADDED_DESC -> compareByDescending(::added).then(byTitle)
+            SavedLibrarySort.ADDED_ASC -> compareBy(::added).then(byTitle)
             SavedLibrarySort.TRENDING, SavedLibrarySort.POPULAR, SavedLibrarySort.TOP_RATED -> index.comparator(sort.name.lowercase())
             SavedLibrarySort.NEWEST -> compareBy<LibraryEntry, Int?>(nullsLast(reverseOrder())) { year(it) }.then(byTitle)
             SavedLibrarySort.OLDEST -> compareBy<LibraryEntry, Int?>(nullsLast()) { year(it) }.then(byTitle)

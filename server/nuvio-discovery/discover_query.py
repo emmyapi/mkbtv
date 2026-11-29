@@ -83,11 +83,12 @@ WORKERS = BoundedSemaphore(3)
 RELEASE_CANDIDATES = 24
 # Match release_card's precedence at the same UTC day boundary. A future home
 # date alone can announce a direct-to-streaming title.
+# For Released, store the smaller set of exclusions (dated, but not home yet).
 RELEASE_WINDOWS = {
     "upcoming": "((theatrical_date>? AND (home_date IS NULL OR home_date>?)) "
                 "OR (theatrical_date IS NULL AND home_date>?))",
     "cinema": "theatrical_date<=? AND (home_date IS NULL OR home_date>?)",
-    "home": "home_date<=?",
+    "home": "(home_date>? OR (home_date IS NULL AND theatrical_date IS NOT NULL))",
 }
 
 
@@ -397,32 +398,41 @@ def filtered(terms):
 
 
 def filter_releases(db, opt, clauses, path, today):
-    """Materialize eligible catalog IDs once for counting, ranking and stable paging."""
+    """Record exceptions for Released and matches for the smaller cinema/upcoming windows."""
     db.execute("ATTACH ? AS releases", (uri(path),))
-    db.execute("CREATE TEMP TABLE release_matches(id INTEGER PRIMARY KEY)")
-    if opt.kind != "series":
-        window = RELEASE_WINDOWS[opt.release_window]
-        dates = [today] * window.count("?")
-        for pool, content_id, terms, args in clauses:
-            if pool == "title":
-                # The full IMDb index has a numeric primary key and a generated IMDb string.
-                key = "t.id"
-                identities = "SELECT cast(substr(imdb_id,3) AS INTEGER) FROM eligible WHERE imdb_id IS NOT NULL"
-            else:
-                key = content_id
-                identities = "SELECT imdb_id FROM eligible UNION ALL SELECT 'tmdb:'||tmdb_id FROM eligible"
-            db.execute(
-                "WITH eligible AS (SELECT imdb_id,tmdb_id FROM releases.movie_release WHERE "
-                + window + ") INSERT INTO release_matches SELECT t.id FROM "
-                + pool + " t" + filtered(terms + ["t.type='movie'", key + " IN (" + identities + ")"]),
-                dates + args,
-            )
-    # An update to a different movie must not invalidate the next page. Pool
-    # identities are stable for the catalog/feeds generations in the snapshot.
+    db.execute("CREATE TEMP TABLE release_ids(id INTEGER PRIMARY KEY)")
+    window = RELEASE_WINDOWS[opt.release_window]
+    result_clauses = []
+    for pool, content_id, terms, args in clauses:
+        if pool == "title":
+            key = "t.id"
+            identities = "SELECT cast(substr(imdb_id,3) AS INTEGER) FROM dated WHERE imdb_id IS NOT NULL"
+        else:
+            key = content_id
+            identities = "SELECT imdb_id FROM dated WHERE imdb_id IS NOT NULL UNION ALL SELECT 'tmdb:'||tmdb_id FROM dated"
+        movies = [*terms, "t.type='movie'"]
+        if opt.kind != "series":
+            # Keep the full catalog out of the temporary table. Most titles have no cached dates.
+            select = " INSERT INTO release_ids SELECT t.id FROM " + pool + " t"
+            known = "WITH dated AS (SELECT imdb_id,tmdb_id FROM releases.movie_release WHERE "
+            db.execute(known + window + ")" + select + filtered([*movies, key + " IN (" + identities + ")"]),
+                       [*([today.isoformat()] * window.count("?")), *args])
+            if opt.release_window in ("upcoming", "home"):
+                # A future general release year is evidence of an announcement when neither
+                # distribution date is known. Use the same rule for source-native catalog IDs.
+                db.execute(known + "theatrical_date IS NOT NULL OR home_date IS NOT NULL)" + select +
+                           filtered([*movies, "t.year>?", key + " NOT IN (" + identities + ")"]),
+                           [*args, today.year])
+        if opt.release_window == "home":
+            result_clauses.append((pool, content_id, [*movies, "t.id NOT IN release_ids"], args))
+        else:
+            result_clauses.append((pool, content_id, ["t.id IN release_ids"], []))
+    # The catalog and feed generations already cover the base population. A release update
+    # invalidates pagination only when it changes membership for this particular query.
     membership = db.execute(
-        "SELECT group_concat(id) FROM (SELECT id FROM release_matches ORDER BY id)"
+        "SELECT group_concat(id) FROM (SELECT id FROM release_ids ORDER BY id)"
     ).fetchone()[0] or ""
-    return membership
+    return result_clauses, membership
 
 
 def release_candidates(db, opt, pools, today):
@@ -540,12 +550,12 @@ def query_page(request, *, profile, directory=DATA, resolve=None, releases=None)
                 if releases is None:
                     raise QueryError(503, "release_unavailable")
                 today = datetime.now(timezone.utc).date()
-                members = filter_releases(db, opt, clauses, releases.path, today.isoformat())
+                clauses, members = filter_releases(db, opt, clauses, releases.path, today)
                 snapshot = hashlib.sha256((snapshot + opt.release_window + members).encode()).hexdigest()
                 if opt.expected is not None and snapshot != opt.expected:
                     raise QueryError(409, "snapshot_changed")
-                clauses = [(p, uid, ["t.id IN release_matches"], []) for p, uid in pools]
-                candidates = release_candidates(db, opt, pools, today)
+                if opt.watch == "any":
+                    candidates = release_candidates(db, opt, pools, today)
 
             def count(extra=()):
                 return sum(

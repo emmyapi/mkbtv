@@ -20,7 +20,9 @@ data class SavedLibraryItem(
     val playlistAddedAt: Map<String, Long>? = null,
     val movieDistributionDates: MovieDistributionDates? = null,
     val imdbId: String? = null,
-    val tmdbId: Int? = null
+    val tmdbId: Int? = null,
+    val ageRating: String? = null,
+    val status: String? = null
 ) {
     val memberships: Map<String, Long>
         get() = playlistAddedAt ?: mapOf(LOCAL_LIBRARY_LIST_KEY to addedAt)
@@ -46,6 +48,9 @@ data class SavedLibraryItem(
             imdbRating = imdbRating,
             genres = genres,
             imdbId = imdbId,
+            sourceAddonBaseUrl = addonBaseUrl,
+            ageRating = ageRating,
+            status = status,
             movieDistributionDates = movieDistributionDates
         )
     }

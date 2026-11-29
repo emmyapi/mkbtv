@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MovieDistributionDates
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.squareup.moshi.Moshi
@@ -63,7 +64,7 @@ class DiscoverSearchApiTest {
     @Test fun usesOnlyDatedDistributionAndCombinesHouseholdAndMetadataEvidence() {
         val today = LocalDate.parse("2026-11-28")
         fun dates(vararg rows: Pair<Int?, String?>) = MovieDistributionDates.fromTypedDates(rows.asSequence())
-        assertNull(movieReleaseFromDates(dates(1 to "2026-05-04", 6 to "2025-02-10",
+        assertEquals(MovieRelease("home"), movieReleaseFromDates(dates(1 to "2026-05-04", 6 to "2025-02-10",
             4 to "2026-02-30", null to "2001-01-01"), today = today))
 
         val announced = dates(3 to "2026-12-10", 2 to "2026-12-01T00:00:00.000Z", 5 to "2027-01-05")
@@ -72,8 +73,24 @@ class DiscoverSearchApiTest {
         assertEquals(cinema.copy(homeDate = "2027-01-05"), movieReleaseFromDates(announced, cinema, today))
         val digital = dates(4 to "2026-11-28")
         assertEquals(cinema.copy(status = "home", homeDate = "2026-11-28"), movieReleaseFromDates(digital, cinema, today))
-        assertEquals("home", movieReleaseFromDates(announced, MovieRelease("home", homeDate = "2026-11-01"), today)?.status)
-        assertEquals("home", movieReleaseFromDates(dates(5 to "2025-12-01"), today = today)?.status)
+        assertEquals("home", movieReleaseFromDates(announced, MovieRelease("home", homeDate = "2026-11-01"), today).status)
+        assertEquals("home", movieReleaseFromDates(dates(5 to "2025-12-01"), today = today).status)
+    }
+
+    @Test fun defaultsMoviesToReleasedUnlessThereIsFutureEvidence() {
+        val today = LocalDate.parse("2026-11-28")
+        assertEquals("2026-12-01", savedReleaseInfo(ContentType.MOVIE, "2026-12-01T00:00:00Z", "2026"))
+        assertEquals("2024–2026", savedReleaseInfo(ContentType.SERIES, "2024-01-01", "2024–2026"))
+        val cold = MovieRelease("unknown", ageRating = "PG")
+        fun phase(released: String?, info: String?) =
+            movieReleaseFromDates(null, cold, today, released, info)
+        assertEquals(MovieRelease("home", ageRating = "PG"), phase(null, null))
+        assertEquals("home", phase(null, "2026").status)
+        assertEquals("upcoming", phase(null, "2027").status)
+        assertEquals("upcoming", phase("2026-11-30T00:00:00Z", "2026").status)
+        assertEquals("home", phase("2026-01-20", "2027").status)
+        assertEquals("cinema", movieReleaseFromDates(null, MovieRelease("cinema"), today, releaseInfo = "2027").status)
+        assertEquals("upcoming", movieReleaseFromDates(null, MovieRelease("upcoming"), today, releaseInfo = "2020").status)
     }
 
     @Test fun keepsOrderedNullableArtworkAndTypedIdsAcrossSnapshotPages() {

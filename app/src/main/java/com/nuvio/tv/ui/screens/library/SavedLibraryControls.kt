@@ -1,6 +1,10 @@
 package com.nuvio.tv.ui.screens.library
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -10,7 +14,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Icon
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +47,11 @@ import com.nuvio.tv.ui.util.localizedGenreLabel
 internal fun SavedLibraryControls(
     state: LibraryUiState,
     onChange: (SavedLibraryFilters) -> Unit,
+    searchFocus: FocusRequester,
+    voiceAvailable: Boolean,
+    voiceListening: Boolean,
+    onVoice: () -> Unit,
+    stopVoice: () -> Unit,
     onCreate: () -> Unit,
     onManage: () -> Unit
 ) {
@@ -51,14 +66,33 @@ internal fun SavedLibraryControls(
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { editingKeyword = true }, modifier = Modifier.weight(1f)) {
+        val buttonScale = ButtonDefaults.scale(focusedScale = 1f)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = { stopVoice(); editingKeyword = true },
+                modifier = Modifier.width(212.dp).focusRequester(searchFocus), scale = buttonScale) {
+                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(filters.keyword.ifBlank { stringResource(R.string.discover_add_keyword) },
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Button(onClick = onCreate) { Text(stringResource(R.string.library_new_playlist)) }
-            Button(onClick = onManage) { Text(stringResource(R.string.library_manage_playlists)) }
-            Button(onClick = { onChange(SavedLibraryFilters(playlist = filters.playlist)) }) {
+            if (voiceAvailable) {
+                Button(onClick = onVoice, scale = buttonScale) {
+                    Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(if (voiceListening) R.string.discover_voice_listening else R.string.cd_voice_search))
+                }
+            }
+            Button(onClick = { stopVoice(); onCreate() }, scale = buttonScale) {
+                Text(stringResource(R.string.library_new_playlist))
+            }
+            Button(onClick = { stopVoice(); onManage() }, scale = buttonScale) {
+                Text(stringResource(R.string.library_manage_playlists))
+            }
+            Button(onClick = { stopVoice(); onChange(SavedLibraryFilters(playlist = filters.playlist)) }, scale = buttonScale) {
                 Text(stringResource(R.string.discover_reset_filters))
             }
         }

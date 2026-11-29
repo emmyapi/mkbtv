@@ -920,7 +920,7 @@ def handler_for(root, history, public_origin=None, releases=None):
             except (OSError, ValueError, KeyError):
                 return self.reply(503, {'error': 'catalog_unavailable'})
             limits = {'discover.json': 4 * 1024**2, 'session.json': 128 * 1024, 'movie-releases.json': 8 * 1024,
-                      'library-facts.json': 16 * 1024}
+                      'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
             if len(parts) != 2 or parts[1] not in limits or profile is None:
                 return self.reply(404, {'error': 'not_found'})
             resource = parts[1]
@@ -932,6 +932,9 @@ def handler_for(root, history, public_origin=None, releases=None):
                 session = json.loads(self.rfile.read(size))
             except (ValueError, UnicodeError, RecursionError):
                 return self.reply(400, invalid)
+            if resource == 'native-library.json':
+                from native_library import native_library_response
+                return self.reply(*native_library_response(root, int(profile), session, history))
             if resource == 'movie-releases.json':
                 return self.reply(*movie_release_response(session, releases))
             if resource == 'library-facts.json':

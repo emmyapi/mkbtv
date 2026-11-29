@@ -1,8 +1,15 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
+import java.time.ZoneOffset
+
+internal fun savedReleaseInfo(type: ContentType, released: String?, releaseInfo: String?): String? =
+    if (type == ContentType.MOVIE) parseEpisodeReleaseLocalDate(released, ZoneOffset.UTC)?.toString() ?: releaseInfo
+    else releaseInfo
 
 internal fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?, originalId: String = id): LibraryEntryInput {
     val parsedIds = parseContentIds(id)
@@ -15,11 +22,12 @@ internal fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?, originalId: 
     val portraitPoster = rawPosterUrl?.takeIf { it.isNotBlank() }
     val savedPoster = if (isLandscapeSource && portraitPoster != null) portraitPoster else poster
     val savedShape = if (isLandscapeSource) PosterShape.POSTER else posterShape
+    val savedRelease = savedReleaseInfo(type, released, releaseInfo)
     return LibraryEntryInput(
         itemId = originalId,
         itemType = apiType,
         title = name,
-        year = extractYear(releaseInfo),
+        year = extractYear(savedRelease),
         traktId = parsedIds.trakt ?: original.trakt,
         simklId = parsedIds.simkl ?: original.simkl,
         imdbId = parsedIds.imdb ?: imdbId ?: original.imdb,
@@ -29,8 +37,10 @@ internal fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?, originalId: 
         background = background,
         logo = logo,
         description = description,
-        releaseInfo = releaseInfo,
+        releaseInfo = savedRelease,
         imdbRating = imdbRating,
+        ageRating = ageRating,
+        status = status,
         movieDistributionDates = movieDistributionDates,
         genres = genres,
         addonBaseUrl = addonBaseUrl

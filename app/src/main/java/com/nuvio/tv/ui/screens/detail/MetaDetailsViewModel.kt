@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.player.StreamAutoPlayPolicy
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.network.NetworkResult
@@ -26,6 +27,8 @@ import com.nuvio.tv.data.repository.ImdbEpisodeRatingsRepository
 import com.nuvio.tv.data.repository.MDBListRepository
 import com.nuvio.tv.data.repository.TraktCommentsService
 import com.nuvio.tv.data.repository.TraktRelatedService
+import com.nuvio.tv.data.repository.extractYear
+import com.nuvio.tv.data.repository.savedReleaseInfo
 import com.nuvio.tv.data.repository.parseContentIds
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.LibraryEntryInput
@@ -375,10 +378,11 @@ class MetaDetailsViewModel @Inject constructor(
             is MetaDetailsEvent.OnCommentsModeSelected -> selectCommentsMode(event.mode)
             is MetaDetailsEvent.OnCommentsEpisodeSelected -> selectCommentsEpisode(event.video)
             MetaDetailsEvent.OnPlayClick -> { /* Start playback */ }
+            MetaDetailsEvent.OnToggleWatchLater -> _uiState.value.meta?.let { meta ->
+                posterOptions.playlistPicker.toggleWatchLater(meta.toLibraryEntryInput())
+            }
             MetaDetailsEvent.OnOpenPlaylists -> _uiState.value.meta?.let { meta ->
-                posterOptions.playlistPicker.open(meta.toLibraryEntryInput()) {
-                    showMessage(localizedContext.getString(R.string.detail_lists_updated))
-                }
+                posterOptions.playlistPicker.open(meta.toLibraryEntryInput())
             }
             MetaDetailsEvent.OnRetry -> loadMeta()
             MetaDetailsEvent.OnRetryComments -> _uiState.value.meta?.let { loadComments(it, forceRefresh = true) }
@@ -417,13 +421,14 @@ class MetaDetailsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.map { it.meta }.distinctUntilChanged()
                 .flatMapLatest { meta ->
-                    if (meta == null) libraryRepository.isInLibrary(itemId, itemType)
-                    else libraryRepository.isInLibrary(meta.toLibraryEntryInput())
+                    val input = meta?.toLibraryEntryInput() ?: LibraryEntryInput(itemId, itemType, title = "")
+                    libraryRepository.observeLocalMembership(input)
                 }
+                .map { LOCAL_LIBRARY_LIST_KEY in it }
                 .distinctUntilChanged()
-                .collectLatest { inLibrary ->
+                .collectLatest { inWatchLater ->
                     _uiState.update { state ->
-                        if (state.isInLibrary == inLibrary) state else state.copy(isInLibrary = inLibrary)
+                        if (state.isInWatchLater == inWatchLater) state else state.copy(isInWatchLater = inWatchLater)
                     }
                 }
         }
@@ -2505,17 +2510,14 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun Meta.toLibraryEntryInput(): LibraryEntryInput {
-        val year = Regex("(\\d{4})").find(releaseInfo ?: "")
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
+        val savedRelease = savedReleaseInfo(type, released, releaseInfo)
         val parsedIds = parseContentIds(id)
         val original = parseContentIds(itemId)
         return LibraryEntryInput(
             itemId = itemId.ifBlank { id },
             itemType = apiType,
             title = name,
-            year = year,
+            year = extractYear(savedRelease),
             traktId = parsedIds.trakt ?: original.trakt,
             simklId = parsedIds.simkl ?: original.simkl,
             imdbId = parsedIds.imdb ?: imdbId ?: original.imdb,
@@ -2525,8 +2527,10 @@ class MetaDetailsViewModel @Inject constructor(
             background = background,
             logo = logo,
             description = description,
-            releaseInfo = releaseInfo,
+            releaseInfo = savedRelease,
             imdbRating = imdbRating,
+            ageRating = ageRating,
+            status = status,
             movieDistributionDates = movieDistributionDates,
             genres = genres,
             addonBaseUrl = preferredAddonBaseUrl

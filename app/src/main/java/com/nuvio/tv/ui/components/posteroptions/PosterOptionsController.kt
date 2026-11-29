@@ -68,7 +68,7 @@ class PosterOptionsController @Inject constructor(
                     flowOf(false to false)
                 } else {
                     val (item, original) = target
-                    val library = libraryRepository.isInLibrary(item.toLibraryEntryInput(null, original))
+                    val library = libraryRepository.observeLocalMembership(item.toLibraryEntryInput(null, original))
                     val isSeries = item.apiType.equals("series", ignoreCase = true) ||
                         item.apiType.equals("tv", ignoreCase = true) ||
                         item.apiType.equals("anime", ignoreCase = true)
@@ -76,12 +76,12 @@ class PosterOptionsController @Inject constructor(
                         combine(
                             library,
                             watchedSeriesStateHolder.fullyWatchedSeriesIds
-                        ) { lib, watchedIds -> lib to (item.id in watchedIds) }
+                        ) { lib, watchedIds -> lib.isNotEmpty() to (item.id in watchedIds) }
                     } else {
                         combine(
                             library,
                             watchProgressRepository.isWatched(item.id, videoId = item.imdbId)
-                        ) { lib, watched -> lib to watched }
+                        ) { lib, watched -> lib.isNotEmpty() to watched }
                     }
                 }
             }
@@ -105,7 +105,7 @@ class PosterOptionsController @Inject constructor(
                 canonical.apiType.equals("tv", ignoreCase = true) ||
                 canonical.apiType.equals("anime", ignoreCase = true)
             val initialIsInLibrary = runCatching {
-                libraryRepository.isInLibrary(canonical.toLibraryEntryInput(addonBaseUrl, item.id)).first()
+                libraryRepository.observeLocalMembership(canonical.toLibraryEntryInput(addonBaseUrl, item.id)).first().isNotEmpty()
             }.getOrDefault(false)
             val initialIsWatched = if (isSeries) {
                 canonical.id in watchedSeriesStateHolder.fullyWatchedSeriesIds.value

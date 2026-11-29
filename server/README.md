@@ -60,18 +60,26 @@ Recommendation lookups send individual title IDs to metadata providers. Search m
 
 ## Movie releases in search
 
-With the Discovery addon connected, **Movie release** appears in Search and Discover. Its filters use the earliest recorded theatrical and home releases worldwide. [TMDB release types](https://developer.themoviedb.org/reference/movie-release-dates)
+With the Discovery addon connected, **Movie release** appears in Search and Discover. The filters use the earliest recorded theatrical and home releases worldwide, then the catalog release date or year when both distribution dates are missing. [TMDB release types](https://developer.themoviedb.org/reference/movie-release-dates)
 
-- **Any** includes series and movies with unknown release dates.
-- **Announced** shows films whose known theatrical and home releases are all in the future. A single confirmed date qualifies, including for a film going straight to streaming. Choosing this filter also shows upcoming films when **Hide Unreleased Content** is enabled.
+- **Any** includes movies and series.
+- **Announced** shows films whose known theatrical and home releases are all in the future. A single future release date qualifies, including for a film going straight to streaming. A future catalog release year also qualifies when distribution dates are missing. Choosing this filter also shows upcoming films when **Hide Unreleased Content** is enabled.
 - **In Cinemas** shows films with a recorded theatrical opening on or before today and no recorded home release on or before today.
-- **Released** shows films whose first digital or physical release has arrived, including direct-to-streaming films.
+- **Released** shows films whose first digital or physical release has arrived. It also includes films with missing release-stage data unless the catalog gives a future release.
 
-The TV displays regular search results immediately and requests release information separately, in batches. Discovery keeps the worldwide dates and available US age certificates in `movie-releases.sqlite3` in its state directory. A background worker looks up movies by ID, checking the exact title against TMDB's country release tables. It also prepares popular films in advance. The release filters include only confirmed matches, so a new search can gain results as the cache fills. In Discover, the match count and every results page use the same filter. With a watch-history filter active, posters use release information already in the shared cache.
+The TV displays regular search results immediately and requests release information separately, in batches. Discovery keeps the worldwide dates and available US age certificates in `movie-releases.sqlite3` in its state directory. A background worker looks up movies by ID, checking the exact title against TMDB's country release tables. It also prepares popular films in advance. When the cache supplies new dates, movies can move from Released to Announced or In Cinemas. In Discover, the match count and every results page use the same filter. With a watch-history filter active, posters use release information already in the shared cache.
 
 Series cards in Search, See All and Discover show the age rating on the left and the series status on the right, using the same labels as the detail page. Visible cards fill missing fields in the background. A card shows whichever fields its metadata provides.
 
-The Saved library uses the same indexes for catalog membership, cast and alternate-title search, chart order and known release dates. The TV requests facts for batches of up to 100 IDs through the profile's `library-facts.json` endpoint on its configured Discovery server. Update `library_facts.py`, `discover_query.py`, `movie_releases.py` and `discovery.py` together when updating an existing server.
+Library uses the same indexes for catalog membership, cast and alternate-title search, chart order and known release dates. The TV requests facts for batches of up to 100 IDs through the profile's `library-facts.json` endpoint on its configured Discovery server. Update `library_facts.py`, `discover_query.py`, `movie_releases.py` and `discovery.py` together when updating an existing server.
+
+## Household playlists
+
+The Android build uses the configured Discovery origin and profile token for playlist storage. Install `native_library.py` alongside `discovery.py`. Each profile's `native-library.json` endpoint accepts the household app's membership edits and returns that profile's current playlists. The TV imports its existing playlists with their original addition dates and retains queued edits across app restarts. The installed profile token works while signed out and with recommendation rows disabled. On a fresh TV, install the matching profile manifest to restore that profile's library.
+
+When a published account export is available, Discovery verifies the profile and checksum and imports its Watch Later entries once. Each TV can contribute its original artwork and other card details, including for titles already present in the export. A profile with no export can start using playlists immediately.
+
+Back up the complete `data/native-library/` directory under `MKBTV_DISCOVERY_DIR`, together with the Discovery token configuration. Each `profile-N.json` file is replaced atomically and contains the profile's playlists, titles and synchronization history. Restore the complete file for that profile. The account history export and movie metadata cache are separate from playlist storage.
 
 ## Long-term For You
 

@@ -740,7 +740,7 @@ fun MetaDetailsScreen(
                     seasons = uiState.seasons,
                     selectedSeason = uiState.selectedSeason,
                     episodesForSeason = uiState.episodesForSeason,
-                    isInLibrary = uiState.isInLibrary,
+                    isInWatchLater = uiState.isInWatchLater,
                     nextToWatch = uiState.nextToWatch,
                     episodeProgressMap = uiState.episodeProgressMap,
                     watchedEpisodes = uiState.watchedEpisodes,
@@ -830,6 +830,7 @@ fun MetaDetailsScreen(
                     },
                     showManualPlayOption = effectiveAutoplayEnabled,
                     onPlayButtonFocused = { viewModel.onEvent(MetaDetailsEvent.OnPlayButtonFocused) },
+                    onToggleWatchLater = { viewModel.onEvent(MetaDetailsEvent.OnToggleWatchLater) },
                     onOpenPlaylists = { viewModel.onEvent(MetaDetailsEvent.OnOpenPlaylists) },
                     onToggleMovieWatched = { viewModel.onEvent(MetaDetailsEvent.OnToggleMovieWatched) },
                     onToggleEpisodeWatched = { video ->
@@ -948,7 +949,7 @@ private fun MetaDetailsContent(
     seasons: List<Int>,
     selectedSeason: Int,
     episodesForSeason: List<Video>,
-    isInLibrary: Boolean,
+    isInWatchLater: Boolean,
     nextToWatch: NextToWatch?,
     episodeProgressMap: Map<Pair<Int, Int>, WatchProgress>,
     watchedEpisodes: Set<Pair<Int, Int>>,
@@ -996,6 +997,7 @@ private fun MetaDetailsContent(
     onPlayStartFromBeginningClick: (String) -> Unit = {},
     showManualPlayOption: Boolean,
     onPlayButtonFocused: () -> Unit,
+    onToggleWatchLater: () -> Unit,
     onOpenPlaylists: () -> Unit,
     onToggleMovieWatched: () -> Unit,
     onToggleEpisodeWatched: (Video) -> Unit,
@@ -2081,7 +2083,8 @@ private fun MetaDetailsContent(
                         } else {
                             null
                         },
-                        isInLibrary = isInLibrary,
+                        isInWatchLater = isInWatchLater,
+                        onToggleWatchLater = onToggleWatchLater,
                         onOpenPlaylists = onOpenPlaylists,
                         isMovieWatched = isMovieWatched,
                         isMovieWatchedPending = isMovieWatchedPending,

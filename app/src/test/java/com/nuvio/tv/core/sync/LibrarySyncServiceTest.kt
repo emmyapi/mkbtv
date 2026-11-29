@@ -10,6 +10,10 @@ import com.nuvio.tv.domain.model.LibrarySyncReducer
 import com.nuvio.tv.domain.model.LibrarySyncState
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SavedLibraryItem
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -154,6 +158,23 @@ class LibrarySyncServiceTest {
         assertTrue(result.isSuccess)
         assertEquals(setOf("one", "two"), remote.pushedItems.map { it.id }.toSet())
         assertTrue(local.state.pendingUpsertKeys.isEmpty())
+    }
+
+    @Test
+    fun householdPushAndPullNeverUseUpstreamWhenPrivateServerIsOffline() = runBlocking {
+        val privateSync = mockk<HouseholdLibrarySync> {
+            every { enabled } returns true
+            coEvery { synchronize(3) } throws java.io.IOException("offline")
+        }
+        val remote = FakeLibrarySyncRemote()
+        val local = InMemoryLibrarySyncStore(LibrarySyncState(items = listOf(libraryItem("only-on-TV"))))
+        val service = LibrarySyncService(remote, local, privateSync)
+        assertTrue(service.pushToRemote(3).isFailure)
+        assertTrue(service.syncFromRemote(3).isFailure)
+        coVerify(exactly = 2) { privateSync.synchronize(3) }
+        assertTrue(remote.calls.isEmpty())
+        assertTrue(remote.pushedItems.isEmpty())
+        assertEquals("only-on-TV", local.state.items.single().id)
     }
 
     private fun libraryItem(id: String): SavedLibraryItem {

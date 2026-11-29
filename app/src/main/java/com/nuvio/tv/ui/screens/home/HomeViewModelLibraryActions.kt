@@ -13,7 +13,7 @@ fun HomeViewModel.refreshPosterLibraryStatus(item: MetaPreview) {
     val statusKey = homeItemStatusKey(item.id, item.apiType)
     viewModelScope.launch {
         runCatching {
-            val isInLibrary = libraryRepository.isInLibrary(item.toLibraryEntryInput(null)).first()
+            val isInLibrary = libraryRepository.observeLocalMembership(item.toLibraryEntryInput(null)).first().isNotEmpty()
             _uiState.update { state ->
                 if (state.posterLibraryMembership[statusKey] == isInLibrary) state
                 else state.copy(

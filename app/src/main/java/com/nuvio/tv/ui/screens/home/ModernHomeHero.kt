@@ -56,7 +56,6 @@ import com.nuvio.tv.ui.util.LocalRecompositionHighlighterEnabled
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import coil3.request.transitionFactory
-import com.nuvio.tv.data.repository.movieReleaseFromDates
 import com.nuvio.tv.ui.components.AgeStatusBadge
 import com.nuvio.tv.ui.components.catalogStatusLabel
 import com.nuvio.tv.ui.components.phaseLabel
@@ -450,7 +449,7 @@ private fun HeroTitleContent(
 
         val secondaryHighlightText = secondaryMeta.highlightText
         val ageRatingBadge = secondaryMeta.ageRating
-        val statusBadge = movieReleaseFromDates(preview.movieDistributionDates).phaseLabel()
+        val statusBadge = preview.movieRelease.phaseLabel()
             ?: catalogStatusLabel(preview.statusText, preview.isSeries)
         val secondaryDetails = secondaryMeta.details
         val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null

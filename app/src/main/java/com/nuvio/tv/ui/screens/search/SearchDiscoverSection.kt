@@ -448,7 +448,7 @@ internal fun DiscoverSection(
                         items = uiState.discoverResults,
                         resolveArtwork = resolveArtwork,
                         resolveSeriesBadge = resolveSeriesBadge.takeIf { uiState.discoverWatch == DiscoverWatch.ANY },
-                        movieRelease = if (uiState.movieReleasesEnabled) uiState::discoverMovieRelease else null,
+                        movieRelease = uiState::discoverMovieRelease,
                         requestMovieReleases = requestMovieReleases.takeIf {
                             uiState.movieReleasesEnabled && uiState.discoverWatch == DiscoverWatch.ANY
                         },

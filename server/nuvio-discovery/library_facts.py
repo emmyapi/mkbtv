@@ -281,14 +281,15 @@ def library_facts(request, directory, releases=None, cached_imdb=None):
                 if available:
                     for key, aliases in release_keys.items():
                         expected = facts[key]["imdbId"]
-                        for uid in aliases:
-                            if uid in known:
-                                imdb, card = known[uid]
-                                if expected and imdb and expected != imdb:
-                                    continue
-                                if card["status"] != "unknown":
-                                    facts[key]["release"] = card
-                                    break
+                        records = (known[uid] for uid in aliases if uid in known)
+                        cards = [card for imdb, card in records if not (expected and imdb and expected != imdb)]
+                        release = next((card for card in cards if card["status"] != "unknown"), None)
+                        age = next((card["ageRating"] for card in cards if card.get("ageRating")), None)
+                        if release or age:
+                            card = dict(release or {"status": "unknown"})
+                            if age:
+                                card.setdefault("ageRating", age)
+                            facts[key]["release"] = card
             snapshot = hashlib.sha256(json.dumps([version[0], versions, day, release_revision], sort_keys=True).encode()).hexdigest()
             return {"facts": list(facts.values()), "snapshot": snapshot, "availableCatalogs": sorted(versions),
                     "releaseAvailable": available}

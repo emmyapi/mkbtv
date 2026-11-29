@@ -144,6 +144,7 @@ sealed class Screen(val route: String) {
         const val VOICE_REQUEST = "discoverVoiceRequest"
     }
     data object Library : Screen("library") {
+        const val VOICE_REQUEST = "libraryVoiceRequest"
         const val OPEN_OVERVIEW = "libraryOpenOverview"
     }
     data object Settings : Screen("settings")

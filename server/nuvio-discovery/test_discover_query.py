@@ -109,6 +109,13 @@ class DiscoverQueries(unittest.TestCase):
         self.assertFalse(facts[movie, "tt0000006"]["keywordMatch"])
         self.assertGreater(film["weightedRating"], 0.0)
 
+    def test_saved_library_preserves_a_certificate_without_a_known_release_stage(self):
+        releases = MovieReleases(self.data)
+        with sqlite3.connect(releases.path) as db:
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,age_rating) VALUES ('1','tt0000001','PG')")
+        reply = library_facts({"titles": [{"type": "movie", "id": "tt0000001"}]}, self.data, releases)
+        self.assertEqual({"status": "unknown", "ageRating": "PG"}, reply["facts"][0]["release"])
+
     def test_saved_library_release_aliases_and_publication_change_only_with_facts(self):
         releases = MovieReleases(self.data)
         request = {"titles": [{"type": "movie", "id": "tt0000003", "tmdbId": 42},
@@ -215,6 +222,32 @@ class DiscoverQueries(unittest.TestCase):
             self.call(**params, offset=1, snapshot=first["snapshot"])
         self.assertEqual(409, changed.exception.status)
 
+    def test_cold_missing_and_undated_movies_participate_in_counts_and_pagination(self):
+        releases = MovieReleases(self.data)
+        with sqlite3.connect(releases.path) as db:
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id) VALUES ('1','tt0000001')")
+        with sqlite3.connect(self.data / "feeds.sqlite3") as db:
+            db.executemany("INSERT INTO member VALUES ('hulu','movie',NULL,3,?,?,?,NULL,NULL)", [
+                ("watchmode:8", "Undated", None), ("watchmode:9", "Future", 2080)])
+        params = dict(releases=releases, releaseWindow="home", sort="title", limit=2)
+        first = self.call(**params)
+        self.assertEqual((4, 2), (first["total"], first["next_offset"]))
+        self.assertEqual(["tt0000002", "tt0000003"], [m["id"] for m in first["metas"]])
+        with sqlite3.connect(releases.path) as db:
+            # Confirming home distribution changes no membership and keeps pagination valid.
+            db.execute("UPDATE movie_release SET home_date='2000-01-01' WHERE tmdb_id='1'")
+        second = self.call(**params, offset=2, snapshot=first["snapshot"])
+        self.assertEqual((4, None), (second["total"], second["next_offset"]))
+        self.assertEqual(["watchmode:8", "tt0000001"], [m["id"] for m in second["metas"]])
+        announced = self.call(releases=releases, releaseWindow="upcoming", sort="title")
+        self.assertEqual(["watchmode:9", "tt0000005"], [m["id"] for m in announced["metas"]])
+        self.assertFalse(self.call(releases=releases, releaseWindow="cinema")["metas"])
+        with sqlite3.connect(releases.path) as db:
+            db.execute("INSERT INTO movie_release(tmdb_id,imdb_id,theatrical_date) VALUES ('2','tt0000002','2001-01-01')")
+        with self.assertRaises(dq.QueryError) as changed:
+            self.call(**params, offset=2, snapshot=first["snapshot"])
+        self.assertEqual(409, changed.exception.status)
+
     def test_announced_matches_only_known_future_windows_before_paging(self):
         releases = MovieReleases(self.data)
         today = datetime.now(timezone.utc).date().isoformat()
@@ -244,13 +277,13 @@ class DiscoverQueries(unittest.TestCase):
             self.call(**request, offset=2, snapshot=first["snapshot"])
         self.assertEqual(409, changed.exception.status)
 
-    def test_announced_warms_future_catalog_years_without_using_private_watch_membership(self):
+    def test_announced_private_watch_filter_never_queues_candidates(self):
         releases = MovieReleases(self.data)
         with patch.object(releases, "lookup", return_value={"pending": True}) as lookup:
             result = self.call(releases=releases, releaseWindow="upcoming", hide_unreleased=True,
                                watch="watched", watched_movies=["tt0000999"])
-            self.assertEqual((0, True), (result["total"], result["releasePending"]))
-            lookup.assert_called_once_with(["tt0000005"])
+            self.assertEqual((0, False), (result["total"], result["releasePending"]))
+            lookup.assert_not_called()
 
     def test_broad_announced_warms_this_year_and_next_year_within_one_public_batch(self):
         releases = MovieReleases(self.data)
@@ -262,21 +295,20 @@ class DiscoverQueries(unittest.TestCase):
                            [(int(uid[2:]), uid, year) for uid in current] +
                            [(int(uid[2:]), uid, year + 1) for uid in future])
         with patch.object(releases, "lookup", return_value={"pending": True}) as lookup:
-            result = self.call(releases=releases, releaseWindow="upcoming", watch="watched",
-                               watched_movies=["tt0000999"])
-            self.assertEqual((0, True), (result["total"], result["releasePending"]))
+            result = self.call(releases=releases, releaseWindow="upcoming")
+            self.assertEqual((31, True), (result["total"], result["releasePending"]))
             lookup.assert_called_once()
             ids = lookup.call_args.args[0]
             self.assertEqual(24, len(ids))
             self.assertEqual((12, 12), (len(current.intersection(ids)), len(future.intersection(ids))))
 
-    def test_filtered_cold_context_queues_only_public_movie_ids(self):
+    def test_filtered_cold_context_only_reads_private_page_from_cache_and_warms_public_search(self):
         releases = MovieReleases(self.data)
-        with patch.object(releases, "lookup", return_value={"pending": True}) as lookup:
+        with patch.object(releases, "lookup", wraps=releases.lookup) as lookup:
             result = self.call(releases=releases, releaseWindow="home", keyword="Spider", watch="watched",
                                watched_movies=["tt0000002", "tt0000999"])
-            self.assertEqual((0, True), (result["total"], result["releasePending"]))
-            lookup.assert_called_once_with(["tt0000002", "tt0000003"])
+            self.assertEqual((1, False), (result["total"], result["releasePending"]))
+            lookup.assert_called_once_with(["tt0000002"], enqueue=False)
             lookup.reset_mock()
             self.assertEqual(6, self.call(releases=releases)["total"])
             self.assertFalse(self.call(releases=releases, releaseWindow="home", type="series")["releasePending"])
@@ -513,7 +545,7 @@ class DiscoverQueries(unittest.TestCase):
             self.assertFalse(body["pending"])
             self.assertEqual((200, {"releases": {}, "pending": False}), post("unitB", {"ids": []}, **release_url))
             status, filtered = post("unitA", {"releaseWindow": "home"})
-            self.assertEqual((200, 0, False), (status, filtered["total"], filtered["releasePending"]))
+            self.assertEqual((200, 3, False), (status, filtered["total"], filtered["releasePending"]))
             self.assertEqual(404, post("missing", {})[0])
             self.assertEqual(400, post("unitA", {}, "text/plain")[0])
             self.assertEqual(400, post("unitA", {"region": "DK"})[0])

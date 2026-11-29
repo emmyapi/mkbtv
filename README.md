@@ -2,7 +2,7 @@
 
 mkbtv is an Android TV fork of [NuvioTV 1.1.0](https://github.com/NuvioMedia/NuvioTV/tree/1.1.0). It adds a Discover screen designed for the remote, title-based recommendations, and full-screen YouTube trailers.
 
-- **Movie search** pairs the age rating with **Announced**, **In Cinemas** or **Released**. Search and Discover can filter by these worldwide release stages. A digital or physical home release qualifies a movie as **Released**.
+- **Movie search** pairs the age rating with **Announced**, **In Cinemas** or **Released**. Search and Discover can filter by these worldwide release stages. A digital or physical home release qualifies a movie as **Released**. Movies without distribution dates also appear under **Released** unless their catalog date or year is in the future.
 - **Discover** combines a title or actor with filters and sorting in one request. The optional catalog indexes IMDb metadata and US streaming availability. Posters load from their providers.
 - **Home** can show three **Because You Watched** rows with recommendations for individual titles. Three genre rows rotate among the most frequent genres in the last fifteen distinct titles and draw their posters from Trending. [For You](server/README.md#long-term-for-you) draws on your whole watch history and rotates suggestions when you open the app or finish watching a title.
 - **Title details** open the cast directly and show related titles. **Play trailer** compares up to three catalog-linked YouTube videos and prefers playable 4K HDR, 4K SDR, 1440p and 1080p formats, with lower resolutions available for older uploads.
@@ -24,9 +24,13 @@ The mkbtv launcher is in the `fullDebug` variant. Gradle writes the APKs under `
 
 ## Library playlists
 
-Open **Library → Saved** to see every saved film and series once. The **Playlist** filter starts on **All**. Choose **New playlist** to create a list or open a title and press **+**. Press **Save** to use **Watch Later**, or select one or more playlists yourself. Press **✓** to change the selection. Clearing the last membership removes the title from Saved. **Back** discards the pending membership changes.
+Open **Library** to see the films and series in all your playlists. A title in several playlists appears once in **All**. Select a playlist to see just its titles. **Watch Later** is the default playlist. Use **New playlist** to create another.
 
-Saved supports Discover's title and cast search, catalogs, type, genre, watch status, release period, IMDb rating, movie release stages and sort orders. **Recently added** uses the original save date in All and the date the title joined a particular playlist inside that playlist. Existing saved titles appear in Watch Later. Custom playlists belong to the active profile on this device. Connected tracking services keep their own lists.
+On a title’s detail page, press **+** once to add it to Watch Later. Press **✓** once to remove it from Watch Later. Hold the same button to choose any number of playlists. The picker starts on **Watch Later** and saves each change as you make it. Press **Back** to return. Removing a title from its last playlist removes it from Library.
+
+Use the keyword field or **Voice search** to find titles and cast or refine Discover-style filters. For example, say “vis mig gyserfilm” inside a playlist to show its horror movies. Movie cards show an available age rating and the movie’s release stage. Series use their own status. **Added ↓** shows the newest additions first and **Added ↑** the oldest. The date in **All** is the first time you saved a title. Within a playlist it is the date the title joined that list.
+
+Household builds store each profile’s playlists and their memberships on the configured private Discovery server. Upgrading imports existing Watch Later and custom playlists. The TV keeps a local copy for offline use and sends queued edits when it reconnects.
 
 ## Run the optional services
 

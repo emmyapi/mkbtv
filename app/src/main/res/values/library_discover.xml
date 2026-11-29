@@ -2,7 +2,6 @@
     <string name="library_playlist_filter">Playlist</string>
     <string name="library_new_playlist">New playlist</string>
     <string name="library_manage_playlists">Manage playlists</string>
-    <string name="library_recently_added">Recently added</string>
     <string name="library_checking_index">Checking catalog details…</string>
     <string name="library_index_unavailable">Some catalog details are unavailable.</string>
     <string name="library_try_filters">Choose another playlist or adjust your filters.</string>

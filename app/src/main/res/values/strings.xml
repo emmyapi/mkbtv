@@ -2493,8 +2493,8 @@
     <string name="movie_release_cinema_date">In cinemas · %1$s</string>
     <string name="movie_release_home_date">Home · %1$s</string>
     <string name="movie_release_checking">Checking release dates…</string>
-    <string name="movie_release_no_matches">No movies with a confirmed matching release</string>
-    <string name="movie_release_filter_hint">Choose Any to see titles with other or unknown release dates.</string>
+    <string name="movie_release_no_matches">No movies match this release stage</string>
+    <string name="movie_release_filter_hint">Choose Any to see titles from all release stages.</string>
     <string name="discover_no_matches">No matching titles</string>
     <string name="discover_watch_status">Watch status</string>
     <string name="discover_unwatched">Unwatched</string>

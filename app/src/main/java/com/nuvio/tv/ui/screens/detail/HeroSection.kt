@@ -58,6 +58,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -106,7 +107,8 @@ fun HeroContentSection(
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
-    isInLibrary: Boolean,
+    isInWatchLater: Boolean,
+    onToggleWatchLater: () -> Unit,
     onOpenPlaylists: () -> Unit,
     isMovieWatched: Boolean,
     isMovieWatchedPending: Boolean,
@@ -277,14 +279,17 @@ fun HeroContentSection(
                         )
 
                         ActionIconButton(
-                            icon = if (isInLibrary) Icons.Default.Check else null,
-                            painter = if (!isInLibrary) {
+                            icon = if (isInWatchLater) Icons.Default.Check else null,
+                            painter = if (!isInWatchLater) {
                                 libraryAddPainter
                             } else {
                                 null
                             },
-                            contentDescription = stringResource(if (isInLibrary) R.string.library_picker_edit else R.string.library_picker_add),
-                            onClick = onOpenPlaylists,
+                            contentDescription = stringResource(R.string.library_picker_watch_later),
+                            onClick = onToggleWatchLater,
+                            selected = isInWatchLater,
+                            toggleable = true,
+                            longPressLabel = stringResource(R.string.library_picker_edit),
                             onLongPress = onOpenPlaylists,
                             onFocused = onHeroActionFocused
                         )
@@ -556,10 +561,9 @@ private fun ActionIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null,
+    longPressLabel: String? = null,
     enabled: Boolean = true,
     selected: Boolean = false,
-    // When true this icon button is a state toggle (watched/unwatched) and announces itself as
-    // such. The library button opens the playlist picker.
     toggleable: Boolean = false,
     selectedContainerColor: Color = Color(0xFF7CFF9B),
     selectedContentColor: Color = Color.Black,
@@ -618,6 +622,12 @@ private fun ActionIconButton(
             }
             .focusProperties { up = FocusRequester.Cancel }
             .semantics {
+                if (onLongPress != null) {
+                    onLongClick(label = longPressLabel) {
+                        onLongPress()
+                        true
+                    }
+                }
                 if (toggleable) {
                     role = Role.Checkbox
                     toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
@@ -689,7 +699,9 @@ private fun MetaInfoRow(
             .data(com.nuvio.tv.R.raw.mdblist_tmdb)
             .build()
     }
-    val release = if (meta.type == ContentType.MOVIE) movieReleaseFromDates(meta.movieDistributionDates, movieRelease) else null
+    val release = if (meta.type == ContentType.MOVIE) movieReleaseFromDates(
+        meta.movieDistributionDates, movieRelease, released = meta.released, releaseInfo = meta.releaseInfo
+    ) else null
     val ageRatingBadge = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() } ?: release?.ageRating
     val statusBadge = if (meta.type == ContentType.MOVIE) release.phaseLabel() else {
         catalogStatusLabel(meta.status, meta.type == ContentType.SERIES || meta.type == ContentType.TV)

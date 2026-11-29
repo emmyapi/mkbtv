@@ -71,6 +71,8 @@ object LibrarySyncReducer {
                 playlistAddedAt = after,
                 imdbId = existing?.imdbId ?: requested.imdb,
                 tmdbId = existing?.tmdbId ?: requested.tmdb,
+                ageRating = item.ageRating ?: existing?.ageRating,
+                status = item.status ?: existing?.status,
                 movieDistributionDates = item.movieDistributionDates?.merge(existing?.movieDistributionDates)
                     ?: existing?.movieDistributionDates
             )
@@ -295,6 +297,8 @@ private fun SavedLibraryItem.mergeRemoteWatchLater(local: SavedLibraryItem?): Sa
         playlistAddedAt = memberships,
         imdbId = imdbId ?: local.imdbId,
         tmdbId = tmdbId ?: local.tmdbId,
+        ageRating = ageRating ?: local.ageRating,
+        status = status ?: local.status,
         movieDistributionDates = movieDistributionDates?.merge(local.movieDistributionDates) ?: local.movieDistributionDates
     )
 }

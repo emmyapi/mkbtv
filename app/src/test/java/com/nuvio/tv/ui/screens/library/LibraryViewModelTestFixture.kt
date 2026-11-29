@@ -56,7 +56,7 @@ internal class LibraryViewModelTestFixture(sorter: TrackingLibrarySorter? = null
     }
     val discover = mockk<com.nuvio.tv.data.repository.DiscoverSearchApi>(relaxed = true)
     val viewModel = LibraryViewModel(
-        libraryRepository = repository, discover = discover, cloudLibraryRepository = mockk(relaxed = true), cloudPlaybackSessionStore = mockk(),
+        libraryRepository = repository, discover = discover, artwork = mockk(), cloudLibraryRepository = mockk(relaxed = true), cloudPlaybackSessionStore = mockk(),
         externalPlaybackTracker = mockk(), playerSettingsDataStore = mockk(), metaRepository = mockk(),
         debridSettingsDataStore = mockk<DebridSettingsDataStore> { every { settings } returns flowOf(DebridSettings(cloudLibraryEnabled = false)) },
         layoutPreferenceDataStore = mockk<LayoutPreferenceDataStore> {

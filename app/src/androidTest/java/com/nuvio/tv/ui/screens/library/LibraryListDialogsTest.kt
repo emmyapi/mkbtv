@@ -1,6 +1,13 @@
 package com.nuvio.tv.ui.screens.library
 
+import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -8,11 +15,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nuvio.tv.R
+import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.tracking.TrackingListManagementCapabilities
 import com.nuvio.tv.domain.model.LibraryListPrivacy
 import com.nuvio.tv.domain.model.LibraryListTab
@@ -31,35 +37,37 @@ class LibraryListDialogsTest {
     private val mdblist = TrackingListManagementCapabilities(listOf(LibraryListPrivacy.PRIVATE, LibraryListPrivacy.PUBLIC))
 
     @Test
-    fun remoteSelectionDistinguishesTraktAndMdbListWatchlists() {
-        var selected: String? = null
+    fun pickerFocusesWatchLaterAndTogglesTheFocusedPlaylistUntilBack() {
+        val watchLater = context.getString(R.string.library_picker_watch_later)
+        val family = "local:playlist:family"
         val tabs = listOf(
-            LibraryListTab("watchlist", "Watchlist", LibraryListTab.Type.WATCHLIST, trackingProviderId = "trakt"),
-            LibraryListTab("mdblist:watchlist", "Watchlist", LibraryListTab.Type.WATCHLIST, trackingProviderId = "mdblist")
+            LibraryListTab(LOCAL_LIBRARY_LIST_KEY, watchLater, LibraryListTab.Type.WATCHLIST),
+            LibraryListTab(family, "Family", LibraryListTab.Type.PERSONAL)
         )
         composeRule.setContent {
+            var open by remember { mutableStateOf(true) }
+            var membership by remember { mutableStateOf(mapOf(family to true)) }
             NuvioTheme {
-                PosterListPickerDialog(
+                if (open) PosterListPickerDialog(
                     title = "Lists",
                     tabs = tabs,
-                    membership = emptyMap(),
-                    isPending = false,
+                    membership = membership,
                     error = null,
-                    onToggle = { selected = it },
-                    onSave = {},
-                    onDismiss = {},
-                    onCreate = {},
-                    defaultsToWatchLater = false
+                    onToggle = { key -> membership = membership + (key to (membership[key] != true)) },
+                    onDismiss = { open = false },
+                    onCreate = {}
                 )
             }
         }
-        val watchlist = context.getString(R.string.library_watchlist)
-        composeRule.onNodeWithText("${context.getString(R.string.trakt_name)} · $watchlist")
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-            .assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("${context.getString(R.string.mdblist_name)} · $watchlist")
-            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals("mdblist:watchlist", selected) }
+        composeRule.onNodeWithText(watchLater).assertIsFocused().assertIsOff()
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Family").assertIsFocused().assertIsOn()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.onNodeWithText("Family").assertIsFocused().assertIsOff()
+        composeRule.onNodeWithText(context.getString(R.string.action_save)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.action_cancel)).assertDoesNotExist()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        composeRule.onNodeWithText("Lists").assertDoesNotExist()
     }
 
     @Test

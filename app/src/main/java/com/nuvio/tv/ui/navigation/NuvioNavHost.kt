@@ -1255,36 +1255,16 @@ private fun PlaybackNavHost(
         composable(Screen.Library.route) { entry ->
             val openOverview by entry.savedStateHandle.getStateFlow(Screen.Library.OPEN_OVERVIEW, false)
                 .collectAsStateWithLifecycle()
+            val voiceRequest by entry.savedStateHandle.getStateFlow<String?>(Screen.Library.VOICE_REQUEST, null)
+                .collectAsStateWithLifecycle()
             LibraryScreen(
+                voiceRequest = voiceRequest,
+                onVoiceRequestHandled = { entry.savedStateHandle.set<String?>(Screen.Library.VOICE_REQUEST, null) },
                 openOverview = openOverview,
                 onOverviewOpened = { entry.savedStateHandle[Screen.Library.OPEN_OVERVIEW] = false },
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     navController.navigate(Screen.Detail.createRoute(itemId, itemType, addonBaseUrl))
-                },
-                onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
-                    navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
-                },
-                onCloudPlaybackResolved = { info ->
-                    val filename = info.filename ?: info.file.name
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            streamUrl = info.url,
-                            title = filename,
-                            streamName = filename,
-                            contentType = "cloud",
-                            contentName = info.item.name,
-                            videoId = "${info.item.stableKey}:${info.file.stableKey}",
-                            season = 1,
-                            episode = info.sequenceIndex + 1,
-                            episodeTitle = filename,
-                            filename = filename,
-                            videoSize = info.videoSizeBytes,
-                            addonName = info.item.providerName,
-                            streamDescription = info.item.name,
-                            cloudSessionToken = info.sessionToken
-                        )
-                    )
                 }
             )
         }

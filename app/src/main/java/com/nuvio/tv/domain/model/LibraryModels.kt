@@ -34,7 +34,9 @@ data class LibraryEntry(
     override val trackingProviderItemId: String? = null,
     override val trackingSourceUrl: String? = null,
     val listAddedAt: Map<String, Long> = emptyMap(),
-    val movieDistributionDates: MovieDistributionDates? = null
+    val movieDistributionDates: MovieDistributionDates? = null,
+    val ageRating: String? = null,
+    val status: String? = null
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = id
@@ -56,6 +58,9 @@ data class LibraryEntry(
             imdbId = imdbId,
             rawPosterUrl = rawPosterUrl,
             landscapePoster = landscapePoster,
+            sourceAddonBaseUrl = addonBaseUrl,
+            ageRating = ageRating,
+            status = status,
             movieDistributionDates = movieDistributionDates
         )
     }
@@ -143,5 +148,7 @@ data class LibraryEntryInput(
     val imdbRating: Float? = null,
     val genres: List<String> = emptyList(),
     val addonBaseUrl: String? = null,
-    val movieDistributionDates: MovieDistributionDates? = null
+    val movieDistributionDates: MovieDistributionDates? = null,
+    val ageRating: String? = null,
+    val status: String? = null
 )

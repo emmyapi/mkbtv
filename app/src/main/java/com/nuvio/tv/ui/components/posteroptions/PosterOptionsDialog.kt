@@ -10,14 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.core.tracking.TrackingMembershipRemovalImpact
-import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
 import com.nuvio.tv.ui.components.NuvioDialog
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -128,50 +125,4 @@ fun PosterOptionsHost(
     }
 
     PlaylistPickerHost(controller.playlistPicker)
-}
-
-@Composable
-fun TrackingRemovalConfirmationDialog(
-    itemTitle: String,
-    confirmations: List<TrackingMembershipRemovalConfirmation>,
-    isPending: Boolean,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val providers = confirmations.joinToString { confirmation ->
-        confirmation.providerId.storageId.replaceFirstChar(Char::uppercase)
-    }
-    val impacts = confirmations.flatMapTo(linkedSetOf()) { confirmation -> confirmation.impacts }
-    val impact = when (impacts) {
-        setOf(TrackingMembershipRemovalImpact.WATCHED_HISTORY) ->
-            stringResource(R.string.tracking_removal_impact_history)
-        setOf(TrackingMembershipRemovalImpact.RATING) ->
-            stringResource(R.string.tracking_removal_impact_rating)
-        else -> stringResource(R.string.tracking_removal_impact_history_rating)
-    }
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.tracking_removal_title, providers),
-        subtitle = stringResource(R.string.tracking_removal_message, itemTitle, providers, impact),
-        width = 560.dp,
-        suppressFirstKeyUp = false
-    ) {
-        Button(
-            onClick = onConfirm,
-            enabled = !isPending,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.action_remove_anyway))
-        }
-        Button(
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.action_cancel))
-        }
-    }
 }

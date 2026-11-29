@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.nuvio.tv.data.repository.DiscoverSource
 import com.nuvio.tv.data.repository.DiscoverFailure
 import com.nuvio.tv.data.repository.MovieRelease
-import com.nuvio.tv.data.repository.movieReleaseFromDates
+import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.data.repository.movieReleaseId
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Addon
@@ -70,8 +70,7 @@ data class SearchUiState(
     val suggestions: List<String> = emptyList()
 ) {
     fun movieRelease(item: MetaPreview): MovieRelease? =
-        if (item.type == ContentType.MOVIE) movieReleaseFromDates(item.movieDistributionDates, movieReleases[item.movieReleaseId])
-        else null
+        item.movieRelease(movieReleases[item.movieReleaseId])
 
     fun discoverMovieRelease(item: MetaPreview): MovieRelease? {
         if (discoverReleaseWindow == ReleaseWindow.ANY) return movieRelease(item)

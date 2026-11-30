@@ -79,15 +79,23 @@ def match_row(rows, item):
     return matches[0] if len(matches) == 1 else None
 
 
-def validate_item(item):
+def validate_identity(item):
     require(isinstance(item, dict))
     require(all(isinstance(item.get(k), str) and item[k].strip() for k in ('id', 'type')))
+    require(item.get('imdbId') is None or isinstance(item['imdbId'], str))
+    require(item.get('tmdbId') is None or type(item['tmdbId']) is int)
+
+
+def validate_item(item):
+    validate_identity(item)
     require(isinstance(item.get('name'), str) and item.get('posterShape') in ('POSTER', 'LANDSCAPE', 'SQUARE'))
     require(isinstance(item.get('genres'), list) and all(isinstance(g, str) for g in item['genres']))
     require(timestamp(item.get('addedAt')))
-    strings = ('description', 'poster', 'background', 'releaseInfo', 'logo', 'addonBaseUrl', 'imdbId', 'ageRating', 'status')
+    strings = ('description', 'poster', 'background', 'releaseInfo', 'logo', 'addonBaseUrl', 'ageRating', 'status')
     require(all(item.get(k) is None or isinstance(item[k], str) for k in strings))
-    require(item.get('tmdbId') is None or type(item['tmdbId']) is int)
+    ranks = item.get('playlistRanks')
+    require(ranks is None or isinstance(ranks, dict) and all((k == WATCH_LATER or list_key(k)) and
+            type(v) is int and 0 <= v < 2**31-1 for k, v in ranks.items()))
     require(item.get('imdbRating') is None or type(item['imdbRating']) in (int, float))
     dates = item.get('movieDistributionDates')
     require(dates is None or isinstance(dates, dict) and
@@ -98,7 +106,7 @@ def validate_item(item):
 def merge_metadata(saved, incoming):
     # Keep original source identity/artwork. A second TV may know additional identifiers and card facts.
     for key, value in incoming.items():
-        if key not in ('playlistAddedAt', 'movieDistributionDates') and saved.get(key) in (None, '', []):
+        if key not in ('playlistAddedAt', 'playlistRanks', 'movieDistributionDates') and saved.get(key) in (None, '', []):
             saved[key] = value
     dates = dict(saved.get('movieDistributionDates') or {})
     for key, value in (incoming.get('movieDistributionDates') or {}).items():
@@ -120,6 +128,10 @@ def prune_row(row):
     if not row['members']:
         # Deletion retains only alias identity and tombstones for late imports.
         row['item'] = {k: v for k, v in row['item'].items() if k in ('id', 'type', 'imdbId', 'tmdbId')}
+    elif 'playlistRanks' in row['item']:
+        ranks = {k: v for k, v in (row['item'].pop('playlistRanks') or {}).items() if k in row['members']}
+        if ranks:
+            row['item']['playlistRanks'] = ranks
 
 
 def edit_item(state, op, *, from_export=False):
@@ -173,13 +185,48 @@ def edit_item(state, op, *, from_export=False):
         if row.get('exportOnly') and not from_export and op.get('item') is not None:
             # The privacy-filtered export omits artwork, source and poster shape. Prefer the TV's
             # original card when it arrives, retaining the older saved time and missing export facts.
-            original = {k: v for k, v in item.items() if k != 'playlistAddedAt'}
+            original = {k: v for k, v in item.items() if k not in ('playlistAddedAt', 'playlistRanks')}
+            if 'playlistRanks' in row['item']:
+                original['playlistRanks'] = row['item']['playlistRanks']
             merge_metadata(original, row['item'])
             row['item'] = original
             del row['exportOnly']
         else:
             merge_metadata(row['item'], item)
+        if seed:
+            for key, rank in (item.get('playlistRanks') or {}).items():
+                if key in additions and key in members and key not in row['removed']:
+                    ranks = row['item'].get('playlistRanks') or {}
+                    ranks.setdefault(key, rank)
+                    row['item']['playlistRanks'] = ranks
     prune_row(row)
+
+
+def order_pair(state, op):
+    key = op.get('key')
+    require(key == WATCH_LATER or list_key(key))
+    before, after = op.get('before'), op.get('after')
+    validate_identity(before)
+    validate_identity(after)
+    require((before['type'], before['id']) != (after['type'], after['id']))
+    first, second = match_row(state['rows'], before), match_row(state['rows'], after)
+    if first is None or second is None or first is second or key not in first['members'] or key not in second['members']:
+        return  # Concurrent membership removals win.
+
+    def sort_key(row):
+        item = row['item']
+        return ((item.get('playlistRanks') or {}).get(key, 2**31-1), row['members'][key],
+                item['type'].encode('utf-16-be', 'surrogatepass'), item['id'].encode('utf-16-be', 'surrogatepass'))
+    members = sorted((r for r in state['rows'] if key in r['members']), key=sort_key)
+    a, b = members.index(first), members.index(second)
+    if a > b:
+        members[a], members[b] = members[b], members[a]
+    # An import can put the pair in the requested order before its first offline edit arrives.
+    # Persist that manual order too, so reopening this playlist on another TV restores it.
+    for rank, row in enumerate(members):
+        ranks = row['item'].get('playlistRanks') or {}
+        ranks[key] = rank
+        row['item']['playlistRanks'] = ranks
 
 
 def apply_operation(state, op):
@@ -190,6 +237,8 @@ def apply_operation(state, op):
         return edit_item(state, dict(op, kind='editItem'))
     if action in ('seedItem', 'editItem'):
         return edit_item(state, op)
+    if action == 'orderPair':
+        return order_pair(state, op)
     lists = state['playlists']
     if action == 'reorder':
         keys = op.get('order')

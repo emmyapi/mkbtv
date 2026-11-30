@@ -110,6 +110,7 @@ fun ClassicHomeContent(
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0,
+    onLoadMoreCatalog: (String, String, String) -> Unit,
     onRequestLazyCatalogLoad: (String) -> Unit = {}
 ) {
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -850,6 +851,11 @@ fun ClassicHomeContent(
                     }
                     val rowFocusRequester = rowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
 
+                    if (catalogRow.supportsSkip && catalogRow.hasMore) {
+                        CatalogPagePrefetch(listState, catalogRow.items.size, catalogRow.nextSkip) {
+                            onLoadMoreCatalog(catalogRow.catalogId, catalogRow.addonId, catalogRow.apiType)
+                        }
+                    }
                     CatalogRowSection(
                         catalogRow = catalogRow,
                         posterCardStyle = classicCatalogPosterCardStyle,

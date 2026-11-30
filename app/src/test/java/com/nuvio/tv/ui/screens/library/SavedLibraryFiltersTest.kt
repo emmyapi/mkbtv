@@ -34,7 +34,7 @@ class SavedLibraryFiltersTest {
         .copy(imdbRating = 8f, genres = listOf("Drama"), releaseInfo = "2020",
             movieDistributionDates = MovieDistributionDates("2019-12-01", "2020-03-01"))
     private val second = film("tt02", "Red", 31, mapOf(family to 31L)).copy(releaseInfo = "2015")
-    private val series = film("tt03", "Green", 39, mapOf(later to 39L)).copy(type = "series")
+    private val series = film("tt03", "Green", 39, mapOf(later to 39L)).copy(type = "series", listRanks = mapOf(later to 0))
     private val entries = listOf(first, second, series)
 
     private fun film(id: String, title: String, added: Long, lists: Map<String, Long>) = LibraryEntry(
@@ -46,13 +46,13 @@ class SavedLibraryFiltersTest {
     private fun SavedLibraryFilters.results(index: DiscoverLibrarySnapshot = DiscoverLibrarySnapshot.EMPTY,
         searchedFor: String? = null) = apply(entries, index, searchedFor, setOf("tt01"), setOf("tt03"), currentYear = 2026)
 
-    @Test fun recentlyAddedUsesFirstSaveInAllAndMembershipDateInsideAPlaylist() {
-        assertEquals(listOf(series, second, first), SavedLibraryFilters().results())
+    @Test fun addedSortUsesMembershipDatesAndManualSortUsesOnlyTheSelectedPlaylistRank() {
         assertEquals(listOf(first, second), SavedLibraryFilters(playlist = family).results())
-        assertEquals(listOf(series, first), SavedLibraryFilters(playlist = later).results())
         assertEquals(listOf(first, second, series), SavedLibraryFilters(sort = SavedLibrarySort.ADDED_ASC).results())
         assertEquals(listOf(second, first), SavedLibraryFilters(playlist = family, sort = SavedLibrarySort.ADDED_ASC).results())
-        assertFalse(SavedLibraryFilters().needsIndex)
+        val manual = SavedLibraryFilters(playlist = later, sort = SavedLibrarySort.MANUAL)
+        assertEquals(listOf(series, first), manual.results())
+        assertFalse(manual.needsIndex)
     }
 
     @Test fun voiceRefinesTheActivePlaylistAndRetainsAnExplicitAddedOrder() {
@@ -62,6 +62,9 @@ class SavedLibraryFiltersTest {
         assertEquals(filtered.copy(sort = SavedLibrarySort.TRENDING), filtered.withVoice("sort by trending"))
         assertEquals(filtered.copy(sort = SavedLibrarySort.ADDED_DESC), filtered.withVoice("sortér efter senest tilføjet"))
         assertEquals(filtered, filtered.copy(sort = SavedLibrarySort.TOP_RATED).withVoice("sort by date added ascending"))
+        val manual = start.copy(sort = SavedLibrarySort.MANUAL)
+        assertEquals(filtered.copy(sort = SavedLibrarySort.MANUAL), manual.withVoice("vis mig gyserfilm"))
+        assertEquals(SavedLibrarySort.ADDED_DESC, manual.withVoice("sort by date added").sort)
         assertEquals(SavedLibraryFilters(playlist = family), filtered.withVoice("nulstil filtre"))
         assertEquals("American Horror Story", filtered.withVoice("title American Horror Story").keyword)
     }

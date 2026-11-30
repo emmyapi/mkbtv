@@ -446,7 +446,6 @@ internal fun ModernRowSection(
     focusStateCatalogRowScrollAnchor: String?,
     focusedItemByRow: StableRef<MutableMap<String, Int>>,
     rowListStates: StableRef<MutableMap<String, LazyListState>>,
-    loadMoreRequestedTotals: StableRef<MutableMap<String, Int>>,
     pendingRowFocusKey: State<String?>,
     pendingRowFocusIndex: State<Int?>,
     pendingRowFocusNonce: State<Int>,
@@ -492,7 +491,6 @@ internal fun ModernRowSection(
     // Unwrap StableRef wrappers
     @Suppress("NAME_SHADOWING") val focusedItemByRow = focusedItemByRow.value
     @Suppress("NAME_SHADOWING") val rowListStates = rowListStates.value
-    @Suppress("NAME_SHADOWING") val loadMoreRequestedTotals = loadMoreRequestedTotals.value
     @Suppress("NAME_SHADOWING") val itemFocusRequesters = itemFocusRequesters.value
     val rowKey = row.key
 
@@ -614,39 +612,8 @@ internal fun ModernRowSection(
         }
 
         if (canObserveLoadMore) {
-            LaunchedEffect(
-                row.key,
-                rowListState,
-                canObserveLoadMore
-            ) {
-                snapshotFlow {
-                    val layoutInfo = rowListState.layoutInfo
-                    val total = layoutInfo.totalItemsCount
-                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    lastVisible to total
-                }
-                    .distinctUntilChanged()
-                    .collect { (lastVisible, total) ->
-                        if (total <= 0) return@collect
-                        val rowState = currentRowState.value
-                        val isNearEnd = lastVisible >= total - 4
-                        if (!isNearEnd) {
-                            loadMoreRequestedTotals.remove(rowState.key)
-                            return@collect
-                        }
-                        val lastRequestedTotal = loadMoreRequestedTotals[rowState.key]
-                        if (rowState.hasMore &&
-                            !rowState.isLoading &&
-                            lastRequestedTotal != total
-                        ) {
-                            loadMoreRequestedTotals[rowState.key] = total
-                            onLoadMoreCatalog(
-                                loadMoreCatalogId,
-                                loadMoreAddonId,
-                                loadMoreApiType
-                            )
-                        }
-                    }
+            CatalogPagePrefetch(rowListState, row.items.list.size, row.nextSkip) {
+                onLoadMoreCatalog(loadMoreCatalogId, loadMoreAddonId, loadMoreApiType)
             }
         }
 

@@ -42,7 +42,18 @@ internal fun seasonalSnapshotForDisplay(
     if (!latest.validSeasonalWindow(addon, profile, now)) return null
     // A focused row holds its cards until blur or Home re-entry. Profile and calendar
     // changes always expire the previous display, including an interrupted occurrence.
-    if (focused != null && focused.validSeasonalWindow(addon, profile, now)) return focused
+    if (focused != null && focused.validSeasonalWindow(addon, profile, now)) {
+        if (focused.rowRevision != latest.rowRevision) return focused.copy(hasMore = false)
+        // A next page may extend the row under focus, but never move any visible card.
+        if (latest.currentPage > focused.currentPage) {
+            val eligible = latest.excludeSeasonalHistory(history) ?: return focused
+            val visibleIds = focused.items.mapTo(hashSetOf()) { it.id }
+            return eligible.copy(items = focused.items + eligible.items.filter { it.id !in visibleIds })
+        }
+        return if (latest.currentPage == focused.currentPage) {
+            focused.copy(isLoading = latest.isLoading, hasMore = latest.hasMore)
+        } else focused
+    }
     if (addon == null || addon.catalogs.none { isSeasonalCatalog(addon.id, it.id) }) return null
     return latest.excludeSeasonalHistory(history)
 }
@@ -58,12 +69,17 @@ internal fun HomeViewModel.visibleSeasonalCatalog(row: CatalogRow): CatalogRow? 
 internal fun HomeViewModel.receiveSeasonalCatalog(key: String, fresh: CatalogRow, requestedAddon: Addon) {
     val current = addonFor(fresh) ?: return
     if (fresh.addonId == "dk.mkb.nuvio.discovery.p${profileManager.activeProfileId.value}" &&
-        (fresh.seasonalRevision ?: -1) > (current.configVersion ?: -1)) {
+        (fresh.rowRevision ?: -1) > (current.configVersion ?: -1)) {
         householdRecommendations.onHomeEntry()
     }
-    if (current.configVersion == requestedAddon.configVersion && fresh.seasonalRevision == current.configVersion &&
+    if (current.configVersion == requestedAddon.configVersion && fresh.rowRevision == current.configVersion &&
         fresh.validSeasonalWindow(current, profileManager.activeProfileId.value, System.currentTimeMillis())) {
-        replaceCatalogRow(key, fresh)
+        val previous = readCatalogRow(key)
+        // A refresh of the same published lineup should preserve already loaded pages.
+        if (previous == null || (previous.currentPage == 0 && !previous.isLoading) || previous.rowRevision != fresh.rowRevision ||
+            previous.seasonalOccurrence != fresh.seasonalOccurrence || previous.addonBaseUrl != fresh.addonBaseUrl) {
+            replaceCatalogRow(key, fresh)
+        }
     }
 }
 
@@ -148,7 +164,7 @@ internal fun HomeViewModel.observeSeasonalHome() {
             if (isCatalogDisabled(addon.baseUrl, addon.id, catalog.apiType, catalog.id, catalog.name)) return@collect
             val key = catalogKey(addon.id, catalog.apiType, catalog.id)
             val existing = readCatalogRow(key)
-            if (!catalogsLoadInProgress && (existing?.seasonalRevision != addon.configVersion || existing?.items.isNullOrEmpty())) {
+            if (!catalogsLoadInProgress && (existing?.rowRevision != addon.configVersion || existing?.items.isNullOrEmpty())) {
                 pendingCatalogLoads++
                 loadCatalogPipeline(addon, catalog, catalogLoadGeneration, isRefresh = true)
             }

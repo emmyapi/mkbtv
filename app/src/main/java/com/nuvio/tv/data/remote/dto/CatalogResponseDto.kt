@@ -8,7 +8,10 @@ data class CatalogResponseDto(
     @Json(name = "metas") val metas: List<MetaPreviewDto?> = emptyList(),
     val seasonalOccurrence: String? = null,
     val seasonalValidUntil: Long? = null,
-    val configVersion: Long? = null
+    val configVersion: Long? = null,
+    val hasMore: Boolean? = null,
+    val nextSkip: Int? = null,
+    val rowRevision: Long? = null
 )
 
 @JsonClass(generateAdapter = true)

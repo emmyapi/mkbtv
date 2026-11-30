@@ -31,6 +31,7 @@ import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.LibraryEntry
+import com.nuvio.tv.domain.model.NativeLibraryIdentity
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.LibraryListPrivacy
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
+import com.nuvio.tv.data.repository.discoverLibraryId
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.data.repository.NuvioCatalogArtwork
 import com.nuvio.tv.data.repository.DiscoverSearchApi
@@ -718,7 +720,7 @@ class LibraryViewModel @Inject constructor(
                         savedFilters = if (current.dataProfile != bundle.profileId) SavedLibraryFilters() else {
                             val playlist = current.savedFilters.playlist
                             if (sourceMode == LibrarySourceMode.LOCAL && playlist != null && listTabs.none { it.key == playlist })
-                                current.savedFilters.copy(playlist = null) else current.savedFilters
+                                current.savedFilters.copy(playlist = null, sort = current.savedFilters.sort.overviewSort()) else current.savedFilters
                         },
                         listManagement = if (sourceMode == LibrarySourceMode.LOCAL) {
                             TrackingListManagementCapabilities(emptyList(), supportsReordering = true)
@@ -746,7 +748,38 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun setSavedFilters(filters: SavedLibraryFilters) {
-        _uiState.update { it.copy(savedFilters = filters).withVisibleItems() }
+        _uiState.update { current ->
+            val sort = when {
+                filters.playlist == null -> filters.sort.overviewSort()
+                filters.playlist != current.savedFilters.playlist && filters.sort == SavedLibrarySort.ADDED_DESC &&
+                    current.allItems.any { filters.playlist in it.listRanks } -> SavedLibrarySort.MANUAL
+                else -> filters.sort
+            }
+            current.copy(savedFilters = filters.copy(sort = sort)).withVisibleItems()
+        }
+    }
+
+    private fun SavedLibrarySort.overviewSort() = if (this == SavedLibrarySort.MANUAL) SavedLibrarySort.ADDED_DESC else this
+
+    internal fun movePlaylistTitle(profile: Int, playlist: String, item: LibraryEntry, up: Boolean) {
+        val state = _uiState.value
+        if (state.sourceMode != LibrarySourceMode.LOCAL || state.savedFilters.sort != SavedLibrarySort.MANUAL ||
+            state.savedFilters.playlist != playlist || state.dataProfile != profile || profileManager.activeProfileId.value != profile) return
+        val index = state.visibleItems.indexOfFirst { it.id == item.id && it.type == item.type }
+        if (index < 0) return
+        val neighbor = state.visibleItems.getOrNull(if (up) index - 1 else index + 1) ?: return
+        fun title(entry: LibraryEntry) = NativeLibraryIdentity(entry.id, entry.type, entry.imdbId, entry.tmdbId)
+        val before = title(if (up) item else neighbor)
+        val after = title(if (up) neighbor else item)
+        viewModelScope.launch {
+            try {
+                libraryPreferences.orderPlaylistPair(profile, playlist, before, after)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (profileManager.activeProfileId.value == profile) setError(context.getString(R.string.library_move_title_error))
+            }
+        }
     }
 
     private var lastReleaseBoundary = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC)
@@ -790,7 +823,12 @@ class LibraryViewModel @Inject constructor(
                         if (checkWatch) state.watchedMovieIds else emptySet(),
                         if (checkWatch) state.watchedSeriesIds else emptySet())
                 } else null
-            }.distinctUntilChanged().collectLatest { request ->
+            }.distinctUntilChanged { previous, next ->
+                // Changing playlist positions leaves the titles sent to Discovery unchanged.
+                previous == next || (previous != null && next != null && previous.copy(items = next.items) == next &&
+                    previous.items.mapNotNullTo(hashSetOf()) { it.discoverLibraryId() } ==
+                    next.items.mapNotNullTo(hashSetOf()) { it.discoverLibraryId() })
+            }.collectLatest { request ->
                 if (request == null) {
                     _uiState.update { it.copy(indexLoading = false, indexUnavailable = false) }
                     return@collectLatest

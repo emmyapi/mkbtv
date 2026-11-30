@@ -6,6 +6,7 @@ import com.nuvio.tv.data.repository.DiscoverLibrarySnapshot
 import com.nuvio.tv.data.repository.discoverYearBounds
 import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.LibraryEntry
+import com.nuvio.tv.domain.model.manualPlaylistOrder
 import com.nuvio.tv.ui.screens.search.DiscoverCatalogOption
 import com.nuvio.tv.ui.screens.search.DiscoverSort
 import com.nuvio.tv.ui.screens.search.DiscoverVoiceFilters
@@ -17,6 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 enum class SavedLibrarySort(val label: Int) {
+    MANUAL(R.string.library_sort_manual),
     ADDED_DESC(R.string.library_sort_added_desc),
     ADDED_ASC(R.string.library_sort_added_asc),
     TRENDING(R.string.discover_trending),
@@ -69,13 +71,17 @@ data class SavedLibraryFilters(
             selectedDiscoverType = type, selectedDiscoverCatalogKey = catalog, selectedDiscoverGenre = genre,
             discoverKeyword = keyword, discoverPeriod = period, discoverMinRating = minRating, discoverWatch = watch,
             discoverSort = DiscoverSort.entries.find { it.name == sort.name }, discoverReleaseWindow = release,
-            oldestAddedFirst = sort == SavedLibrarySort.ADDED_ASC
+            oldestAddedFirst = sort == SavedLibrarySort.ADDED_ASC, manualPlaylistOrder = sort == SavedLibrarySort.MANUAL
         )
         val next = DiscoverVoiceQuery.apply(phrase, current)
         return copy(type = next.selectedDiscoverType, catalog = next.selectedDiscoverCatalogKey, genre = next.selectedDiscoverGenre,
             keyword = next.discoverKeyword, period = next.discoverPeriod, minRating = next.discoverMinRating, watch = next.discoverWatch,
             release = next.discoverReleaseWindow, sort = next.discoverSort?.let { SavedLibrarySort.valueOf(it.name) }
-                ?: if (next.oldestAddedFirst == true) SavedLibrarySort.ADDED_ASC else SavedLibrarySort.ADDED_DESC)
+                ?: when {
+                    next.manualPlaylistOrder -> SavedLibrarySort.MANUAL
+                    next.oldestAddedFirst == true -> SavedLibrarySort.ADDED_ASC
+                    else -> SavedLibrarySort.ADDED_DESC
+                })
     }
 
     internal fun apply(
@@ -108,6 +114,8 @@ data class SavedLibraryFilters(
         val byTitle = compareBy<LibraryEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.type }.thenBy { it.id }
         fun added(entry: LibraryEntry): Long = playlist?.let { entry.listAddedAt[it] } ?: entry.listedAt
         val order = when (sort) {
+            SavedLibrarySort.MANUAL -> manualPlaylistOrder<LibraryEntry>({ it.listRanks[playlist] }, ::added,
+                LibraryEntry::type, LibraryEntry::id)
             SavedLibrarySort.ADDED_DESC -> compareByDescending(::added).then(byTitle)
             SavedLibrarySort.ADDED_ASC -> compareBy(::added).then(byTitle)
             SavedLibrarySort.TRENDING, SavedLibrarySort.POPULAR, SavedLibrarySort.TOP_RATED -> index.comparator(sort.name.lowercase())

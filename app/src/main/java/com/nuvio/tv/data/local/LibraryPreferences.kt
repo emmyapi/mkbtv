@@ -21,6 +21,7 @@ import com.nuvio.tv.domain.model.LibrarySyncState
 import com.nuvio.tv.domain.model.LocalPlaylist
 import com.nuvio.tv.domain.model.SavedLibraryItem
 import com.nuvio.tv.domain.model.NativeLibraryOperation
+import com.nuvio.tv.domain.model.manualPlaylistOrder
 import com.nuvio.tv.domain.model.NativeLibraryRequest
 import com.nuvio.tv.domain.model.NativeLibraryReply
 import com.nuvio.tv.domain.model.NativeLibraryIdentity
@@ -211,6 +212,33 @@ class LibraryPreferences internal constructor(
             preferences.enqueue(NativeLibraryOperation("delete", key = key))
             val state = preferences.toLibrarySyncState()
             preferences.writeLibrarySyncState(state.copy(items = state.items.mapNotNull { it.withoutPlaylist(key) }))
+        }
+    }
+
+    /** Exchange the two visible slots. Filtered-out titles keep their positions. */
+    internal suspend fun orderPlaylistPair(profileId: Int, key: String, before: NativeLibraryIdentity, after: NativeLibraryIdentity) {
+        store(profileId).edit { preferences ->
+            preferences.initializeNativeJournal()
+            val state = preferences.toLibrarySyncState()
+            val ordered = state.items.filter { key in it.memberships }.sortedWith(
+                manualPlaylistOrder({ it.playlistRanks?.get(key) }, { it.memberships.getValue(key) },
+                    SavedLibraryItem::type, SavedLibraryItem::id)
+            ).toMutableList()
+            val firstItem = requireNotNull(before.find(state.items, forEdit = true)) { "Title no longer exists" }
+            val secondItem = requireNotNull(after.find(state.items, forEdit = true)) { "Title no longer exists" }
+            val first = ordered.indexOf(firstItem)
+            val second = ordered.indexOf(secondItem)
+            require(first >= 0 && second >= 0 && first != second) { "Playlist membership changed" }
+            if (first < second) return@edit
+            java.util.Collections.swap(ordered, first, second)
+            val ranks = ordered.withIndex().associate { (index, item) -> (item.type to item.id) to index }
+            preferences.writeLibrarySyncState(state.copy(items = state.items.map { item ->
+                val rank = ranks[item.type to item.id]
+                if (rank == null || rank == item.playlistRanks?.get(key)) item
+                else item.copy(playlistRanks = item.playlistRanks.orEmpty() + (key to rank))
+            }))
+            preferences.enqueue(NativeLibraryOperation("orderPair", key = key,
+                before = firstItem.nativeIdentity(), after = secondItem.nativeIdentity()))
         }
     }
 

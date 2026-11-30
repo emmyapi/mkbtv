@@ -4,11 +4,12 @@ from contextlib import nullcontext
 from copy import deepcopy
 from datetime import date, datetime, timezone
 import fcntl
+import hashlib
 import json
 
-from discovery import atomic_json, canonical_genres, title_keys
+from discovery import SEASONAL_PAGE_SIZE, atomic_json, canonical_genres, catalog_page, title_keys
 from seasonal_calendar import COPENHAGEN, THEMES, current_occurrence, next_calendar_boundary
-from seasonal_catalog import pool_guard, read_pool, record_shown
+from seasonal_catalog import encode, pool_guard, read_pool, record_shown
 
 
 def aliases(meta):
@@ -71,26 +72,41 @@ def choose(occ, theme, pool, known, progress, excluded, old_ids, today, discover
             editorial.append((item, at))
     # Pool order is the editor's opening eight, then the two handpicked reserves.
     editorial.sort(key=lambda pair: pair[1] > 0)
-    editorial_standby = editorial[8:9]
+    editorial_standby = editorial[8:]
     editorial = editorial[:8]
     refs = {r['id'] for r in theme['references']}
     occupied.update(refs)
     occupied.update(r['id'] for r in theme['reserves'])
     watched_relatives = {ident for ident, ids in discoveries.items()
                          if set(ids).isdisjoint(excluded) and watch_time('movie', ids, known)}
-    def affinity(meta):
+    watched_traits = set()
+    for item in (*pool['editorial'], *pool['dynamic']):
+        meta = item['meta']
+        ids = aliases(meta)
+        watched = watch_time(meta['type'], ids, known)
+        if watched or not ids.isdisjoint(excluded):
+            occupied.update(ids)
+        if watched and ids.isdisjoint(excluded):
+            watched_traits.update(item.get('traits', ()))
+            if meta['type'] == 'movie':
+                watched_relatives.update(ids)
+
+    def affinity(item):
+        meta = item['meta']
         genres = canonical_genres(meta)
-        return 0.4 * len(genres & taste) / max(1, len(genres))
+        return (0.4 * len(genres & taste) / max(1, len(genres)) +
+                0.45 * min(2, len(watched_traits.intersection(item.get('traits', ())))) +
+                item.get('audience_score', 0))
 
     dynamic = []
     for item in pool['dynamic']:
         meta = item['meta']
         ids = aliases(meta)
         links = set(item.get('refs', ())).intersection(refs)
-        if meta['type'] != 'movie' or not links or not ids.isdisjoint(occupied) or watch_time('movie', ids, known):
+        if meta['type'] != 'movie' or not links or not ids.isdisjoint(occupied):
             continue
         occupied.update(ids)
-        score = (float(item['score']) + affinity(meta) + 0.5 * min(2, len(links & watched_refs)) +
+        score = (float(item['score']) + affinity(item) + 0.5 * min(2, len(links & watched_refs)) +
                  0.75 * min(2, len(set(item.get('via', ())) & watched_relatives)))
         dynamic.append((item, score))
     dynamic.sort(key=lambda pair: (-pair[1], previous_position.get(pair[0]['meta']['id'], 16), pair[0]['meta']['id']))
@@ -114,12 +130,14 @@ def choose(occ, theme, pool, known, progress, excluded, old_ids, today, discover
         represented.update(item['refs'])
         franchises[item.get('franchise')] += 1
         dynamic.remove((item, score))
-    lineup = []
-    for item, at in editorial:
+
+    def editorial_card(item, at):
         meta = dict(item['meta'])
         if at:
             meta.update(seasonalRewatch=True, seasonalRewatchAt=at)
-        lineup.append((meta, float(item['score']) + affinity(meta)))
+        return meta, float(item['score']) + affinity(item)
+
+    lineup = [editorial_card(item, at) for item, at in editorial]
     for item, score in chosen:
         lineup.append((item['meta'], score + 0.5 * recent_release(item, today)))
     ranked = [m for m, _ in sorted(lineup, key=lambda p: (-p[1], previous_position.get(p[0]['id'], 16), p[0]['id']))]
@@ -136,14 +154,17 @@ def choose(occ, theme, pool, known, progress, excluded, old_ids, today, discover
         alternatives['dynamic'] = {'id': item['meta']['id'], 'score': score, 'reason':
                                    'Franchise limit reached.' if capped else
                                    'Outside the eight places after recent releases, visit continuity, reference coverage and scoring.'}
-    return [m for m in cards if m] + list(additions), [i for i, _ in chosen], alternatives
+    overflow = [editorial_card(item, at) for item, at in editorial_standby]
+    overflow.extend((item['meta'], score) for item, score in dynamic)
+    overflow.sort(key=lambda p: (-p[1], p[0]['id']))
+    return [m for m in cards if m] + list(additions), [m for m, _ in overflow], alternatives
 
 
-def selection(root, config, profile, base, state, session, now):
-    # Exhausting the old regional pool did not exhaust the worldwide catalog.
-    if state.get('release_scope') != 'worldwide':
+def selection(root, config, profile, base, state, session, now, skip):
+    # A previous release could mark this occurrence exhausted after searching a narrower pool.
+    if state.get('release_scope') != 'worldwide-paged':
         state.pop('closed', None)
-        state['release_scope'] = 'worldwide'
+        state['release_scope'] = 'worldwide-paged'
     calendar = config.get('seasonal_calendar')
     occ = current_occurrence(now, calendar)
     boundary = occ['next_boundary'] if occ else next_calendar_boundary(now, calendar)
@@ -153,7 +174,8 @@ def selection(root, config, profile, base, state, session, now):
         state['in_progress'] = sorted(set(session['seasonalInProgress']))
     progress = set(state.get('in_progress', ())) | set(base.get('seasonal_progress', ()))
     visit = session.get('session', state.get('visit'))
-    cards, chosen = [], []
+    cards, overflow, shown = [], [], []
+    row = None
     alternatives = {}
     pool = None
     if occ:
@@ -187,24 +209,31 @@ def selection(root, config, profile, base, state, session, now):
             excluded = set(config.get('excluded_seed_ids', {}).get(str(profile), []))
             excluded.update(config.get('seasonal_exclusions', {}).get(occ['theme'], []))
             history = state.setdefault('discoveries', {}).setdefault(occ['theme'], {})
-            cards, chosen, alternatives = choose(occ, theme, pool, known, progress, excluded, old_ids,
-                                                 now.astimezone(occ['start'].tzinfo).date(), history,
-                                                 set(base.get('genre_pool', ())), reference_aliases, previous_ids)
-            visible_ids = [uid for meta in cards if meta['type'] == 'movie' for uid in sorted(aliases(meta))]
+            cards, overflow, alternatives = choose(
+                occ, theme, pool, known, progress, excluded, old_ids, now.astimezone(occ['start'].tzinfo).date(),
+                history, set(base.get('genre_pool', ())), reference_aliases, previous_ids)
+            ranked = cards + overflow
+            visible_ids = [uid for meta in ranked if meta['type'] == 'movie' for uid in sorted(aliases(meta))]
             view['seasonalMovieIds'] = list(dict.fromkeys(visible_ids + movie_ids))[:512]
-            for item in chosen:
-                uid = item['meta']['id']
-                history[uid] = sorted(aliases(item['meta']))
-            if not cards and pool['complete']:
+            if ranked:
+                page = catalog_page(ranked, skip, SEASONAL_PAGE_SIZE if skip else len(cards))
+                row = {'id': 'seasonal', 'name': theme['title'], **page}
+                editorial_ids = {r['id'] for r in listed}
+                for meta in page['metas']:
+                    if meta['id'] not in editorial_ids:
+                        history[meta['id']] = sorted(aliases(meta))
+                        shown.append(meta['id'])
+            elif pool['complete']:
                 closed[occ['id']] = millis(occ['end'])
                 view['seasonalMovieIds'] = []
+    # Keep one revision for the full lineup across all page requests, including changes beyond page one.
     state.update(occurrence=occ['id'] if occ else None, visit=visit, order=[m['id'] for m in cards],
+                 lineup_hash=hashlib.sha256(encode([cards, overflow]).encode()).hexdigest(),
                  next_alternatives=alternatives)
-    row = {'id': 'seasonal', 'name': THEMES[occ['theme']]['title'], 'metas': cards} if cards else None
-    return occ, pool, row, view, chosen
+    return occ, pool, row, view, shown
 
 
-def profile_view(root, config, profile, session=None, now=None):
+def profile_view(root, config, profile, session=None, now=None, *, skip=0):
     """Publish one consistent profile, calendar occurrence and public pool generation."""
     session = session or {}
     directory = root / 'seasonal' / 'profiles'
@@ -221,7 +250,7 @@ def profile_view(root, config, profile, session=None, now=None):
         for _ in range(3):
             state = deepcopy(previous)
             instant = now or datetime.now(timezone.utc)
-            occ, pool, row, view, chosen = selection(root, config, profile, base, state, session, instant)
+            occ, pool, row, view, shown = selection(root, config, profile, base, state, session, instant, skip)
             guard = (pool_guard(root, occ['theme'], instant, pool['generation'], pool['complete'])
                      if pool is not None else nullcontext(True))
             with guard as valid:
@@ -229,12 +258,13 @@ def profile_view(root, config, profile, session=None, now=None):
                 if (not valid or millis(publish_time) >= view['seasonalValidUntil']
                         or instant.astimezone(COPENHAGEN).date() != publish_time.astimezone(COPENHAGEN).date()):
                     continue
-                if row != previous.get('row') or view != previous.get('view'):
+                if state['lineup_hash'] != previous.get('lineup_hash') or view != previous.get('view'):
                     state['revision'] = previous.get('revision', 0) + 1
-                state.update(view=view, row=row)
+                state.pop('row', None)
+                state['view'] = view
                 if state != previous:
                     atomic_json(path, state)
-            if chosen:
-                record_shown(root, occ['theme'], [item['meta']['id'] for item in chosen])
+            if shown:
+                record_shown(root, occ['theme'], shown)
             return base, row, view, base.get('revision', 0) + state.get('revision', 0)
     raise BlockingIOError('SEASONAL_REFRESH_IN_PROGRESS')

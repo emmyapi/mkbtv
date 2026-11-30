@@ -93,12 +93,18 @@ internal fun seasonalProgressIds(progress: List<WatchProgress>, seriesIds: Set<S
             it.season != null && it.episode != null && (it.isInProgress() || it.isCompleted()) }
         .map { it.contentId }.distinct().sorted().take(8).toList()
 
-internal fun seasonalMovieWatches(items: List<WatchedItem>, ids: Set<String>, now: Long): List<HouseholdWatch> =
-    items.asSequence()
-        .filter { it.contentId in ids && it.contentType == "movie" && it.season == null && it.episode == null &&
-            it.watchedAt in 1..now + TimeUnit.DAYS.toMillis(1) }
-        .sortedWith(compareByDescending<WatchedItem> { it.watchedAt }.thenBy { it.contentId })
-        .distinctBy { it.contentId }.take(512).map { HouseholdWatch("movie", it.contentId, it.watchedAt) }.toList()
+internal fun localMovieWatches(items: List<WatchedItem>, now: Long): Map<String, Long> = buildMap {
+    for (item in items) {
+        if (item.contentType == "movie" && item.season == null && item.episode == null &&
+            item.watchedAt in 1..now + TimeUnit.DAYS.toMillis(1)) {
+            put(item.contentId, maxOf(get(item.contentId) ?: 0L, item.watchedAt))
+        }
+    }
+}
+
+internal fun seasonalMovieWatches(watched: Map<String, Long>, ids: Set<String>): List<HouseholdWatch> =
+    ids.mapNotNull { id -> watched[id]?.let { HouseholdWatch("movie", id, it) } }
+        .sortedWith(compareByDescending<HouseholdWatch> { it.at }.thenBy { it.id }).take(512)
 
 private interface HouseholdDiscoveryApi {
     @POST
@@ -181,18 +187,17 @@ class HouseholdRecommendations @Inject constructor(
                     val (items, undos) = history
                     val now = System.currentTimeMillis()
                     val recent = recentHouseholdWatches(items, now).map { HouseholdWatch(it.contentType, it.contentId, it.watchedAt) }
-                    if (!scope.supportsSeasonal) return@combine HouseholdSession(session, recent)
-                    val watched = seasonalMovieWatches(items, scope.movieIds, now)
+                    if (!scope.supportsSeasonal) {
+                        _seasonalHistory.value = null
+                        return@combine HouseholdSession(session, recent)
+                    }
+                    val local = localMovieWatches(items, now)
+                    _seasonalHistory.value = SeasonalHistory(profileId, scope.url.toString().removeSuffix("/session.json"), local, started.toSet())
+                    val watched = seasonalMovieWatches(local, scope.movieIds)
                     val unwatched = undos.entries.sortedBy { it.key }.take(512).map { HouseholdWatch("movie", it.key, it.value) }
                     HouseholdSession(session, recent, watched, unwatched, started)
                 }.distinctUntilChanged().flowOn(Dispatchers.Default)
                 combine(inputs, homeEntries) { input, _ -> input }.collectLatest { input ->
-                    val base = scope.url.toString().removeSuffix("/session.json")
-                    _seasonalHistory.value = if (scope.supportsSeasonal) {
-                        val watched = (input.watched + input.seasonalWatched.orEmpty())
-                            .filter { it.type == "movie" }.associate { it.id to it.at }
-                        SeasonalHistory(profileId, base, watched, input.seasonalInProgress.orEmpty().toSet())
-                    } else null
                     refresh(profileId, scope.url, input)
                 }
             }

@@ -7,7 +7,7 @@ import time
 
 from discovery import atomic_json
 from seasonal_calendar import THEMES, current_occurrence, next_calendar_boundary, upcoming_occurrences
-from seasonal_catalog import refresh_theme, revision
+from seasonal_catalog import QUEUE_VERSION, refresh_theme, revision
 
 
 def calendar_config(root):
@@ -38,7 +38,7 @@ def prepare(root, all_themes=False):
         themes = list(dict.fromkeys(([active] if active else []) + [o['theme'] for o in schedule['upcoming']]))
         path = directory / 'work.json'
         work = json.loads(path.read_text()) if path.exists() else {}
-        revisions = {slug: revision(THEMES[slug]) for slug in themes}
+        revisions = {slug: f'{revision(THEMES[slug])}/{QUEUE_VERSION}' for slug in themes}
         changed = {slug for slug in themes if work.get(slug, {}).get('revision') != revisions[slug]}
         due = [slug for slug in themes if slug in changed or work[slug]['due'] <= now.timestamp()]
         # Give the current theme its first batch immediately, then share work fairly with future themes.

@@ -8,7 +8,7 @@ mkbtv is an Android TV fork of [NuvioTV 1.1.0](https://github.com/NuvioMedia/Nuv
 - **Title details** open the cast directly and show related titles. **Play trailer** compares up to three catalog-linked YouTube videos and prefers playable 4K HDR, 4K SDR, 1440p and 1080p formats, with lower resolutions available for older uploads.
 - **Playback** supports an optional TorBox Home addon for finding and remembering a verified source for a film or episode.
 
-The companion Discovery server can show a seasonal Home shelf with up to eight editorial picks and eight related movies. It refills as you watch, draws from films released anywhere in the world, and follows the Danish calendar. The [seasonal recommendations guide](docs/seasonal-home.md) lists the 27 themes and their selections.
+The companion Discovery server can show a seasonal Home shelf that opens with up to eight editorial picks and eight related movies. Scroll right for more matches. Seasonal viewing history, audience ratings and current charts influence their order. It refills as you watch, draws from films released anywhere in the world, and follows the Danish calendar. The [seasonal recommendations guide](docs/seasonal-home.md) lists the 27 themes and their selections.
 
 ## Build for Android TV
 
@@ -22,15 +22,19 @@ cd mkbtv
 
 The mkbtv launcher is in the `fullDebug` variant. Gradle writes the APKs under `app/build/outputs/apk/full/debug/`. Choose the APK for your TV’s CPU architecture or the universal APK. A fresh checkout uses the Android SDK’s local debug signing key. To update an existing installation, supply the keystore that signed it. For cloud login and optional provider integrations, use your own settings in `local.properties`. Available property names are listed in [the example configuration](local.example.properties).
 
+For a small mkbtv change, run the existing tests for the behavior you changed. For example, use `./gradlew :app:testFullDebugUnitTest --tests "*SavedLibraryFiltersTest"` for Library filter logic. Reuse an existing case when it exercises the same path. Add a case when it catches a distinct regression. For clipping or remote navigation, check the affected screen with the relevant control focused.
+
 ## Library playlists
 
 Open **Library** to see the films and series in all your playlists. A title in several playlists appears once in **All**. Select a playlist to see just its titles. **Watch Later** is the default playlist. Use **New playlist** to create another.
 
 On a title’s detail page, press **+** once to add it to Watch Later. Press **✓** once to remove it from Watch Later. Hold the same button to choose any number of playlists. The picker starts on **Watch Later** and saves each change as you make it. Press **Back** to return. Removing a title from its last playlist removes it from Library.
 
-Use the keyword field or **Voice search** to find titles and cast or refine Discover-style filters. For example, say “vis mig gyserfilm” inside a playlist to show its horror movies. Movie cards show an available age rating and the movie’s release stage. Series use their own status. **Added ↓** shows the newest additions first and **Added ↑** the oldest. The date in **All** is the first time you saved a title. Within a playlist it is the date the title joined that list.
+In Library and Discover, moving onto a result collapses the filters. Press **Up** from the first row or **Back** from a result to return to the filters. Use the keyword field or **Voice search** to find titles and cast or refine the selection. For example, say “vis mig gyserfilm” inside a playlist to show its horror movies. Movie cards show an available age rating and the movie’s release stage. Series use their own status. **Added ↓** shows the newest additions first and **Added ↑** the oldest. The date in **All** is the first time you saved a title. Within a playlist it is the date the title joined that list.
 
-Household builds store each profile’s playlists and their memberships on the configured private Discovery server. Upgrading imports existing Watch Later and custom playlists. The TV keeps a local copy for offline use and sends queued edits when it reconnects.
+To set a viewing order, open a playlist and select **Sort → Manual**. Hold **OK** on a film or series, then choose **Move Up** or **Move Down**. You can keep moving the same title and press **Back** when finished. With filters active, it trades places with the next visible title in that direction. New titles follow the arranged titles. Each playlist keeps its own order when you switch sorts.
+
+Household builds store each profile’s playlists, memberships and manual title order on the configured private Discovery server. Upgrading imports existing Watch Later and custom playlists. The TV keeps a local copy for offline use and sends queued edits when it reconnects.
 
 ## Run the optional services
 

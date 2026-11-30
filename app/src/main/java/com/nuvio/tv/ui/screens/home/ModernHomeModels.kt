@@ -143,6 +143,7 @@ data class HeroCarouselRow(
     val addonId: String? = null,
     val apiType: String? = null,
     val supportsSkip: Boolean = false,
+    val nextSkip: Int = 0,
     val hasMore: Boolean = false,
     val isLoading: Boolean = false
 )

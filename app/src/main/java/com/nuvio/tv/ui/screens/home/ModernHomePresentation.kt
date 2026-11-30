@@ -173,6 +173,7 @@ internal fun buildModernHomePresentation(
                             addonId = row.addonId,
                             apiType = row.apiType,
                             supportsSkip = row.supportsSkip,
+                            nextSkip = row.nextSkip,
                             hasMore = row.hasMore,
                             isLoading = row.isLoading,
                             items = row.items.mapIndexed { itemIndex, item ->

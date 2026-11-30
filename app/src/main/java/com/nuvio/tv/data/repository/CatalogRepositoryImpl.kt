@@ -64,8 +64,8 @@ class CatalogRepositoryImpl @Inject constructor(
             return@flow
         }
 
-        val url = buildCatalogUrl(addonBaseUrl, type, catalogId, skip, extraArgs)
         val isPrivateDiscovery = isHouseholdDiscoveryBase(addonBaseUrl)
+        val url = buildCatalogUrl(addonBaseUrl, type, catalogId, skip, extraArgs, isPrivateDiscovery && supportsSkip)
         val seasonal = isPrivateDiscovery && isSeasonalCatalog(addonId, catalogId)
         val logUrl = if (isPrivateDiscovery) "[private]" else url
         Log.d(
@@ -93,7 +93,6 @@ class CatalogRepositoryImpl @Inject constructor(
                         )
                     }
                     .distinctBy { it.id }
-                    .let { if (seasonal) it.take(16) else it }
                     .also { if (addonId == NUVIO_CATALOG_ID) searchArtwork.record(addonBaseUrl, it) }
                     .withCustomPosterUrls(
                         com.nuvio.tv.core.poster.patternForScreen(posterPattern, posterScreen, enabledScreens)
@@ -113,15 +112,16 @@ class CatalogRepositoryImpl @Inject constructor(
                     rawType = type,
                     items = items,
                     isLoading = false,
-                    hasMore = supportsSkip && rawItemCount > 0,
+                    hasMore = supportsSkip && (result.data.hasMore.takeIf { isPrivateDiscovery } ?: (rawItemCount > 0)),
                     currentPage = if (skipStep > 0) skip / skipStep else 0,
                     supportsSkip = supportsSkip,
                     skipStep = skipStep,
-                    nextSkip = if (supportsSkip && rawItemCount > 0) skip + rawItemCount else skip,
+                    nextSkip = if (supportsSkip) result.data.nextSkip?.takeIf { isPrivateDiscovery && it > skip }
+                        ?: (skip + rawItemCount) else skip,
                     extraArgs = extraArgs,
                     seasonalOccurrence = result.data.seasonalOccurrence.takeIf { seasonal },
                     seasonalValidUntil = result.data.seasonalValidUntil.takeIf { seasonal },
-                    seasonalRevision = result.data.configVersion.takeIf { seasonal }
+                    rowRevision = if (seasonal) result.data.configVersion else result.data.rowRevision.takeIf { isPrivateDiscovery }
                 )
                 emit(NetworkResult.Success(catalogRow))
             }
@@ -141,35 +141,19 @@ class CatalogRepositoryImpl @Inject constructor(
         type: String,
         catalogId: String,
         skip: Int,
-        extraArgs: Map<String, String>
+        extraArgs: Map<String, String>,
+        includeFirstOffset: Boolean
     ): String {
         val trimmedBase = baseUrl.trimEnd('/')
         val queryStart = trimmedBase.indexOf('?')
         val basePath = if (queryStart >= 0) trimmedBase.substring(0, queryStart).trimEnd('/') else trimmedBase
         val baseQuery = if (queryStart >= 0) trimmedBase.substring(queryStart) else ""
 
-        val catalogPath = if (extraArgs.isEmpty()) {
-            if (skip > 0) {
-                "$basePath/catalog/$type/$catalogId/skip=$skip.json"
-            } else {
-                "$basePath/catalog/$type/$catalogId.json"
-            }
-        } else {
-            val allArgs = LinkedHashMap<String, String>()
-            allArgs.putAll(extraArgs)
-
-            if (!allArgs.containsKey("skip") && skip > 0) {
-                allArgs["skip"] = skip.toString()
-            }
-
-            val encodedArgs = allArgs.entries.joinToString("&") { (key, value) ->
-                "${encodeArg(key)}=${encodeArg(value)}"
-            }
-
-            "$basePath/catalog/$type/$catalogId/$encodedArgs.json"
-        }
-
-        return catalogPath + baseQuery
+        val args = LinkedHashMap(extraArgs)
+        if (skip > 0 || includeFirstOffset) args.putIfAbsent("skip", skip.toString())
+        val suffix = args.entries.joinToString("&") { (key, value) -> "${encodeArg(key)}=${encodeArg(value)}" }
+        val path = if (suffix.isEmpty()) catalogId else "$catalogId/$suffix"
+        return "$basePath/catalog/$type/$path.json$baseQuery"
     }
 
     private fun encodeArg(value: String): String {

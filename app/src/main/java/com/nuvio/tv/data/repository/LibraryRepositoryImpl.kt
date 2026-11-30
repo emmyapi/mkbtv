@@ -129,6 +129,7 @@ class LibraryRepositoryImpl @Inject constructor(
                 imdbId = saved.imdbId,
                 tmdbId = saved.tmdbId,
                 listKeys = memberships.keys,
+                listRanks = saved.playlistRanks.orEmpty(),
                 listedAt = saved.addedAt,
                 listAddedAt = memberships,
                 rawPosterUrl = saved.poster,

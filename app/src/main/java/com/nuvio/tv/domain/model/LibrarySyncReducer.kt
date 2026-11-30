@@ -69,6 +69,7 @@ object LibrarySyncReducer {
             val updated = stored.copy(
                 addedAt = addedAt,
                 playlistAddedAt = after,
+                playlistRanks = existing?.playlistRanks?.filterKeys { it in after },
                 imdbId = existing?.imdbId ?: requested.imdb,
                 tmdbId = existing?.tmdbId ?: requested.tmdb,
                 ageRating = item.ageRating ?: existing?.ageRating,
@@ -295,6 +296,7 @@ private fun SavedLibraryItem.mergeRemoteWatchLater(local: SavedLibraryItem?): Sa
         logo = logo ?: local.logo,
         addedAt = firstSaved,
         playlistAddedAt = memberships,
+        playlistRanks = local.playlistRanks,
         imdbId = imdbId ?: local.imdbId,
         tmdbId = tmdbId ?: local.tmdbId,
         ageRating = ageRating ?: local.ageRating,

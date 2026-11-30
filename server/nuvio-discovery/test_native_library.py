@@ -29,6 +29,7 @@ class NativeLibraryTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.history = self.root / 'history'
         self.item = dict(id='tmdb:12', type='movie', imdbId='tt0012', name='Original film', posterShape='LANDSCAPE',
                          addedAt=15, genres=['Comedy'], poster='original-poster', logo='original-logo',
                          ageRating='PG', status='Released', addonBaseUrl='original-addon',
@@ -36,9 +37,22 @@ class NativeLibraryTest(unittest.TestCase):
 
     def post(self, *ops, **kwargs):
         body = request(*ops, **kwargs)
-        status, result = native_library_response(self.root, body['profile'], body)
+        status, result = native_library_response(self.root, body['profile'], body, self.history)
         self.assertEqual(200, status, result)
         return result
+
+    def publish_export(self, profiles):
+        stamp = '20261129T070000.000000Z'
+        folder = self.history / 'generations' / stamp
+        folder.mkdir(parents=True, exist_ok=True)
+        records = []
+        for profile, rows in profiles.items():
+            name = f'profile-{profile}.json'
+            body = json.dumps(dict(format='nuvio-profile-backup-v2', profile_id=profile, library=rows)).encode()
+            (folder / name).write_bytes(body)
+            records.append(dict(file=name, profile_id=profile, counts={'library': len(rows)}, sha256=hashlib.sha256(body).hexdigest()))
+        manifest = dict(format='nuvio-backup-manifest-v1', generation=stamp, profiles=records)
+        (self.history / 'manifest.json').write_text(json.dumps(manifest))
 
     def test_round_trip_retry_additive_import_and_earliest_dates(self):
         key = playlist()
@@ -51,23 +65,16 @@ class NativeLibraryTest(unittest.TestCase):
                           'items': [dict(self.item, playlistAddedAt={WATCH_LATER: 16, key: 23})]}, first['snapshot'])
 
         alias = dict(self.item, id='tt0012', tmdbId=12, addedAt=9, name='Other name', poster='other-poster',
-                     movieDistributionDates={'homeDate': '2025-02-28'})
+                     movieDistributionDates={'homeDate': '2025-02-28', 'plannedHomeDate': '2025-02-28'})
         self.post(op('seedList', key=key, name='Old name'), op('seedItem', item=alias, add={WATCH_LATER: 10}))
-        item, = self.post()['snapshot']['items']
-        self.assertEqual({'cinemaDate': '2025-01-02', 'homeDate': '2025-02-28'}, item['movieDistributionDates'])
+        update = dict(alias, movieDistributionDates={'confirmedHomeDate': '2025-03-03', 'plannedHomeDate': '2999-01-01'})
+        item, = self.post(op('editItem', item=update))['snapshot']['items']
+        self.assertEqual({'cinemaDate': '2025-01-02', 'homeDate': '2025-02-28', 'confirmedHomeDate': '2025-03-03',
+                          'plannedHomeDate': '2999-01-01'}, item['movieDistributionDates'])
         self.assertEqual((self.item['id'], self.item['name'], self.item['poster'], 9),
                          (item['id'], item['name'], item['poster'], item['addedAt']))
         self.assertEqual({WATCH_LATER: 10, key: 23}, item['playlistAddedAt'])
         self.assertEqual({'items': [], 'playlists': []}, self.post(profile=2)['snapshot'])
-
-    def test_legacy_playlist_dates_stay_separate_from_observed_and_planned_dates(self):
-        def save(dates):
-            item = dict(self.item, movieDistributionDates=dates)
-            return self.post(op('seedItem', item=item, add={WATCH_LATER: 1}))['snapshot']['items'][0]
-        save({'homeDate':'2019-09-01', 'plannedHomeDate':'2019-09-01'})
-        item = save({'plannedHomeDate':'2999-01-01'})
-        self.assertEqual({'homeDate':'2019-09-01', 'plannedHomeDate':'2999-01-01'}, item['movieDistributionDates'])
-        self.assertEqual('2020-03-03', save({'confirmedHomeDate':'2020-03-03'})['movieDistributionDates']['confirmedHomeDate'])
 
     def test_late_import_and_stale_offline_device_do_not_resurrect_deletions(self):
         key, other, new = playlist(), playlist(), playlist()
@@ -107,70 +114,58 @@ class NativeLibraryTest(unittest.TestCase):
                  [('srv1:home:1', 'movie'), ('srv1:other:1', 'movie'), ('tt0012', 'movie'), ('tt0012', 'series')]]
         snapshot = self.post(*(op('editItem', item=i, add={WATCH_LATER: 1}) for i in items))['snapshot']
         self.assertEqual(items, [{k: v for k, v in i.items() if k != 'playlistAddedAt'} for i in snapshot['items']])
+        other = playlist()
+        self.post(op('create', key=other, name='Also saved'), op('editItem', item=items[0], add={other: 4}))
+        move = op('orderPair', key=WATCH_LATER, before=items[3], after=items[0])
+        edited = self.post(move)
+        self.assertEqual(edited, self.post(move))
+        ranked = sorted(edited['snapshot']['items'], key=lambda i: i['playlistRanks'][WATCH_LATER])
+        self.assertEqual([items[3]['id'], items[1]['id'], items[2]['id'], items[0]['id']], [i['id'] for i in ranked])
+        self.assertEqual('series', ranked[0]['type'])
+        self.assertEqual({WATCH_LATER: 1, other: 4}, ranked[-1]['playlistAddedAt'])
+        self.assertEqual({WATCH_LATER}, ranked[-1]['playlistRanks'].keys())
+        removed = self.post(op('editItem', item=items[0], remove=[WATCH_LATER]),
+                            op('orderPair', key=WATCH_LATER, before=items[0], after=items[3]))['snapshot']
+        self.assertNotIn('playlistRanks', next(i for i in removed['items'] if i['id'] == items[0]['id']))
+        restored = self.post(op('editItem', item=items[0], add={WATCH_LATER: 10}),
+                             op('seedItem', item=ranked[-1], add={WATCH_LATER: 1}))['snapshot']['items']
+        self.assertNotIn('playlistRanks', next(i for i in restored if i['id'] == items[0]['id']))
 
     def test_verified_local_export_seeds_once_and_prefers_original_tv_metadata(self):
-        history = self.root / 'history'
-        stamp = '20261129T070000.000000Z'
-        directory = history / 'generations' / stamp
-        directory.mkdir(parents=True)
-        def publish(profile, rows):
-            filename = f'profile-{profile}.json'
-            body = json.dumps({'format': 'nuvio-profile-backup-v2', 'profile_id': profile, 'library': rows}).encode()
-            (directory / filename).write_bytes(body)
-            return {'profile_id': profile, 'file': filename, 'counts': {'library': len(rows)},
-                    'sha256': hashlib.sha256(body).hexdigest()}
         row = {'content_id': self.item['id'], 'content_type': 'movie', 'name': 'Export title', 'added_at': 7,
                'genres': ['Comedy'], 'release_info': '2024'}
         removed = dict(row, content_id='tt0009')
-        rows = [publish(1, [row, removed]), publish(2, [dict(row, content_id='tt2222')])]
-        manifest = {'format': 'nuvio-backup-manifest-v1', 'generation': stamp, 'profiles': rows}
-        (history / 'manifest.json').write_text(json.dumps(manifest))
-
-        def sync(*ops, profile=1):
-            status, reply = native_library_response(self.root, profile, request(*ops, profile=profile), history)
-            self.assertEqual(200, status, reply)
-            return reply['snapshot']
-        first = sync(op('editItem', contentId='tt0009', contentType='movie', remove=[WATCH_LATER]))
+        profiles = {1: [row, removed], 2: [dict(row, content_id='tt2222')]}
+        self.publish_export(profiles)
+        first = self.post(op('editItem', contentId='tt0009', contentType='movie', remove=[WATCH_LATER]))['snapshot']
         self.assertEqual([self.item['id']], [r['id'] for r in first['items']])
         self.assertEqual({WATCH_LATER: 7}, first['items'][0]['playlistAddedAt'])
-        item, = sync(op('seedItem', item=self.item, add={WATCH_LATER: 15}))['items']
+        item, = self.post(op('seedItem', item=self.item, add={WATCH_LATER: 15}))['snapshot']['items']
         self.assertEqual((7, 7, 'Original film', 'original-poster', 'LANDSCAPE'),
                          (item['addedAt'], item['playlistAddedAt'][WATCH_LATER], item['name'], item['poster'], item['posterShape']))
         self.assertEqual('2024', item['releaseInfo'])
-        self.assertEqual(['tt2222'], [r['id'] for r in sync(profile=2)['items']])
-        self.assertFalse(sync(op('editItem', item=self.item, remove=[WATCH_LATER]))['items'])
-        rows[0] = publish(1, [row, dict(row, content_id='tt0005')])
-        (history / 'manifest.json').write_text(json.dumps(manifest))
-        self.assertFalse(sync()['items'])  # Subsequent account exports are never another upstream source.
+        self.assertEqual(['tt2222'], [r['id'] for r in self.post(profile=2)['snapshot']['items']])
+        self.assertFalse(self.post(op('editItem', item=self.item, remove=[WATCH_LATER]))['snapshot']['items'])
+        profiles[1] = [row, dict(row, content_id='tt0005')]
+        self.publish_export(profiles)
+        self.assertFalse(self.post()['snapshot']['items'])  # Subsequent account exports are never another upstream source.
 
     def test_custom_only_device_seed_beats_stale_export_without_deleting_another_tvs_real_watch_later(self):
-        history = self.root / 'history'
-        stamp = '20261129T070000.000000Z'
-        folder = history / 'generations' / stamp
-        folder.mkdir(parents=True)
         rows = [dict(content_id='tmdb:12', content_type='movie', name='Export', added_at=11)]
-        records = []
-        for profile in (1, 2, 3):
-            name = f'profile-{profile}.json'
-            raw = json.dumps(dict(format='nuvio-profile-backup-v2', profile_id=profile, library=rows)).encode()
-            (folder / name).write_bytes(raw)
-            records.append(dict(file=name, profile_id=profile, sha256=hashlib.sha256(raw).hexdigest(), counts={'library': 1}))
-        (history / 'manifest.json').write_text(json.dumps(dict(format='nuvio-backup-manifest-v1', generation=stamp, profiles=records)))
+        self.publish_export({profile: rows for profile in (1, 2, 3)})
 
-        def sync(profile, *ops):
-            status, reply = native_library_response(self.root, profile, request(*ops, profile=profile), history)
-            self.assertEqual(200, status)
-            return reply['snapshot']['items']
+        def memberships(profile, *ops):
+            return self.post(*ops, profile=profile)['snapshot']['items'][0]['playlistAddedAt']
 
         key = playlist()
         create = op('seedList', key=key, name='Family')
         custom = op('seedItem', item=dict(self.item, playlistAddedAt={key: 21}), add={key: 21})
-        self.assertEqual({key: 21}, sync(1, create, custom)[0]['playlistAddedAt'])
-        self.assertEqual({WATCH_LATER: 11}, sync(2)[0]['playlistAddedAt'])
-        self.assertEqual({key: 21}, sync(2, create, custom)[0]['playlistAddedAt'])
-        sync(3)
-        sync(3, op('editItem', item=self.item, add={WATCH_LATER: 20}))
-        self.assertEqual({WATCH_LATER: 11, key: 21}, sync(3, create, custom)[0]['playlistAddedAt'])
+        self.assertEqual({key: 21}, memberships(1, create, custom))
+        self.assertEqual({WATCH_LATER: 11}, memberships(2))
+        self.assertEqual({key: 21}, memberships(2, create, custom))
+        memberships(3)
+        memberships(3, op('editItem', item=self.item, add={WATCH_LATER: 20}))
+        self.assertEqual({WATCH_LATER: 11, key: 21}, memberships(3, create, custom))
 
     def test_corrupt_or_misfiled_export_never_enters_library(self):
         stamp = '20261129T070000.000000Z'

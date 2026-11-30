@@ -1610,6 +1610,10 @@
     <string name="genre_war_politics">Krig &amp; Politik</string>
     <string name="library_sort_trakt_order">Trakt-rækkefølge</string>
     <string name="library_sort_added_desc">Tilføjet ↓</string>
+    <string name="library_sort_manual">Manuel</string>
+    <string name="library_manual_order_hint">Hold OK nede på en titel for at flytte den op eller ned.</string>
+    <string name="library_title_position">Placering %1$d af %2$d</string>
+    <string name="library_move_title_error">Titlen kunne ikke flyttes. Prøv igen.</string>
     <string name="library_sort_added_asc">Tilføjet ↑</string>
     <string name="library_sort_title_asc">Titel A-Z</string>
     <string name="library_sort_title_desc">Titel Z-A</string>

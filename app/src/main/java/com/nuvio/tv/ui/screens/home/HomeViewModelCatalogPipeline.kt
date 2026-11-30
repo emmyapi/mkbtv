@@ -180,6 +180,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()
+    emptyCatalogPageRequests.clear()
 
     // On reload (not first load), keep existing UI data visible while new
     // catalogs load in the background to avoid a flash of empty content.
@@ -476,6 +477,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                             type = catalog.apiType,
                             catalogId = catalog.id
                         )
+                        emptyCatalogPageRequests.remove(key)
                         if (isSeasonalCatalog(addon.id, catalog.id)) {
                             receiveSeasonalCatalog(key, result.data, addon)
                         } else if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
@@ -563,15 +565,12 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         return
     }
 
+    val addon = addonsCache.find { it.id == addonId && it.baseUrl == currentRow.addonBaseUrl } ?: return
+    val generation = catalogLoadGeneration
     updateCatalogRow(key) { it.copy(isLoading = true) }
     _loadingCatalogs.update { it + key }
 
     viewModelScope.launch {
-        val addon = addonsCache.find { it.id == addonId }
-        if (addon == null) {
-            return@launch
-        }
-
         val nextSkip = currentRow.nextCatalogSkip()
         catalogRepository.getCatalog(
             addonBaseUrl = addon.baseUrl,
@@ -584,22 +583,37 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             skipStep = currentRow.skipStep,
             supportsSkip = currentRow.supportsSkip
         ).collect { result ->
-            when (result) {
-                is NetworkResult.Success -> {
-                    updateCatalogRow(key) { latestRow ->
-                        val mergedRow = latestRow.mergeCatalogPage(result.data)
-                        mergedRow
+            if (result == NetworkResult.Loading) return@collect
+            var reloadFirstPage = false
+            var offsetChanged = false
+            updateCatalogRow(key) { latest ->
+                offsetChanged = generation == catalogLoadGeneration && latest.addonBaseUrl == addon.baseUrl &&
+                    latest.hasMore && latest.nextCatalogSkip() != nextSkip
+                when {
+                    result !is NetworkResult.Success || !latest.isLoading || generation != catalogLoadGeneration ||
+                        latest.addonBaseUrl != addon.baseUrl || offsetChanged -> latest.copy(isLoading = false)
+                    isSeasonalCatalog(addonId, catalogId) && (result.data.rowRevision != latest.rowRevision ||
+                        !result.data.validSeasonalWindow(addon, profileManager.activeProfileId.value, System.currentTimeMillis())) -> {
+                        householdRecommendations.onHomeEntry()
+                        latest.copy(isLoading = false, hasMore = false)
                     }
-                    _loadingCatalogs.update { it - key }
-                    scheduleUpdateCatalogRows()
-                    onCatalogRowItemsChanged(key)
+                    latest.rowRevision != result.data.rowRevision -> {
+                        reloadFirstPage = true
+                        latest.copy(isLoading = false, hasMore = false)
+                    }
+                    else -> latest.mergeCatalogPage(result.data)
                 }
-                is NetworkResult.Error -> {
-                    updateCatalogRow(key) { it.copy(isLoading = false) }
-                    _loadingCatalogs.update { it - key }
-                    scheduleUpdateCatalogRows()
+            }
+            _loadingCatalogs.update { it - key }
+            scheduleUpdateCatalogRows()
+            if (result is NetworkResult.Success) onCatalogRowItemsChanged(key)
+            // A first-page refresh can shift the cursor while its old request is in flight.
+            if (offsetChanged) loadMoreCatalogItemsPipeline(catalogId, addonId, type)
+            if (reloadFirstPage) {
+                addon.catalogs.firstOrNull { it.id == catalogId && it.apiType == type }?.let { catalog ->
+                    pendingCatalogLoads++
+                    loadCatalogPipeline(addon, catalog, generation)
                 }
-                NetworkResult.Loading -> { }
             }
         }
     }
@@ -718,9 +732,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         }
 
         val computedDisplayRows = orderedRows.map { row ->
-            val shouldKeepFullRowInModern = currentLayout == HomeLayout.MODERN
             val gridTruncateLimit = 24
-            if (row.items.size > gridTruncateLimit && !shouldKeepFullRowInModern) {
+            if (row.items.size > gridTruncateLimit && currentLayout == HomeLayout.GRID) {
                 val key = row.legacyKey()
                 val cachedEntry = getTruncatedRowCacheEntry(key)
                 if (cachedEntry != null && cachedEntry.sourceRow === row) {
@@ -749,6 +762,19 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         CatalogUpdateResult(computedDisplayRows, computedHeroItems, emptyList(), orderedRows)
     }
 
+    // A locally filtered first page has no poster to trigger scrolling. Advance once per
+    // cursor for household catalogs, whose server supplies a finite, explicit end.
+    for (row in fullRowsFiltered) {
+        val key = row.legacyKey()
+        if (row.items.isEmpty() && row.hasMore && row.supportsSkip && row.rowRevision != null &&
+            key !in disabledHomeCatalogKeys) {
+            if (emptyCatalogPageRequests.put(key, row.nextSkip) != row.nextSkip) {
+                loadMoreCatalogItemsPipeline(row.catalogId, row.addonId, row.apiType)
+            }
+        } else {
+            emptyCatalogPageRequests.remove(key)
+        }
+    }
     _fullCatalogRows.update { rows ->
         if (rows == fullRowsFiltered) rows else fullRowsFiltered
     }
@@ -1165,13 +1191,15 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
     val current = readCatalogRow(key) ?: return false
     if (current.items.isEmpty()) return false
     if (fresh.items.isEmpty()) return true
-    if (forceReplace) return false
+    if (forceReplace || current.rowRevision != fresh.rowRevision) return false
 
     val identity = { item: com.nuvio.tv.domain.model.MetaPreview -> item.apiType + ":" + item.id }
     val currentIds = current.items.map(identity)
     val freshIds = fresh.items.map(identity)
 
     if (freshIds == currentIds.take(freshIds.size)) {
+        if (current.currentPage == 0 && (current.supportsSkip != fresh.supportsSkip ||
+            current.hasMore != fresh.hasMore || current.nextSkip != fresh.nextSkip)) return false
         return true
     }
 
@@ -1187,10 +1215,8 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
 
     if (isPrepend) {
         // Nothing is removed and every card already on screen keeps its key, so the focused card
-        // only shifts along and its node is reused. That holds in the modern layout, which keeps
-        // the whole row; the others cut it at a fixed length, where the focused card can be
-        // pushed past the cut and no key brings back a card that has left the list.
-        if (!requestedByUser && rowHasFocus && _uiState.value.homeLayout != HomeLayout.MODERN) {
+        // only shifts along. The grid preview alone can cut the focused card off its end.
+        if (!requestedByUser && rowHasFocus && _uiState.value.homeLayout == HomeLayout.GRID) {
             return true
         }
         val shiftedSkip = if (current.supportsSkip && current.nextSkip > 0) {
@@ -1198,7 +1224,8 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
         } else {
             current.nextSkip
         }
-        replaceCatalogRow(key, current.copy(items = added + current.items, nextSkip = shiftedSkip))
+        replaceCatalogRow(key, current.copy(items = added + current.items, nextSkip = shiftedSkip,
+            hasMore = current.hasMore || (current.currentPage == 0 && fresh.hasMore)))
         Log.d(
             HomeViewModel.TAG,
             "Home catalog refresh: +${added.size} item(s) catalogId=${fresh.catalogId}"

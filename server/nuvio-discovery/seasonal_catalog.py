@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import fcntl
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -64,7 +65,7 @@ ATTACHED_SPECIALS = {
     'tt23546646': 'https://prod.dreamworks.com/shows/boss-baby%3A-back-in-the-crib',
 }
 REVISION = 5
-THEME_KEYWORD_PAGES = 3
+QUEUE_VERSION = 2
 RELEASE_PAGES = 3
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS run(theme TEXT PRIMARY KEY, revision TEXT NOT NULL, day TEXT NOT NULL,
@@ -97,9 +98,15 @@ def database(root):
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     db = sqlite3.connect(path, timeout=8)
     db.row_factory = sqlite3.Row
-    if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    if version == 0:
         db.execute('PRAGMA journal_mode=WAL')
-        db.executescript('BEGIN IMMEDIATE; ' + SCHEMA + ' PRAGMA user_version=1; COMMIT;')
+        db.executescript('BEGIN IMMEDIATE; ' + SCHEMA + f' PRAGMA user_version={QUEUE_VERSION}; COMMIT;')
+    elif version == 1:
+        # The old importer stopped after page three, even if its provider returned a continuation.
+        db.executescript("BEGIN IMMEDIATE; UPDATE job SET done=0,due=0 WHERE kind='theme_keyword' AND arg='3' "
+                         "AND (SELECT user_version FROM pragma_user_version)=1; "
+                         f"PRAGMA user_version={QUEUE_VERSION}; COMMIT;")
     return db
 
 
@@ -399,8 +406,10 @@ def process(db, theme, kind, arg, provider, today):
     elif kind == 'theme_keyword':
         rows = provider.keyword_movies(theme, None, arg)
         record_ids(db, slug, rows['ids'], 'TMDB theme keyword', priority=14)
-        if rows['next'] and arg < THEME_KEYWORD_PAGES:
-            enqueue(db, slug, kind, rows['next'], 15 + arg)
+        if rows['next']:
+            # Continue through the provider's popularity-ordered results in the background.
+            # Deeper pages share the queue with candidate checks and reference lookups.
+            enqueue(db, slug, kind, rows['next'], 15 + min(arg, 60))
     elif kind == 'keywords':
         seed_id, page = arg
         rows = provider.keyword_movies(theme, editorial[seed_id], page)
@@ -491,6 +500,56 @@ def generation_key(rev, counter, excluded):
     return value
 
 
+def add_audience_scores(root, items, now):
+    """Read public IMDb ratings and current charts for titles that already passed the theme rules."""
+    if not items:
+        return
+    directory = Path(os.environ.get('MKBTV_CATALOG_DIR', root.parent / 'catalog'))
+    ratings, charts = {}, {}
+    identifiers = (item['meta']['id'] for item in items)
+    imdb_ids = {uid: int(uid[2:]) for uid in identifiers if isinstance(uid, str) and re.fullmatch(r'tt[0-9]{1,12}', uid)}
+    try:
+        with closing(sqlite3.connect((directory/'catalog.sqlite3').resolve().as_uri() + '?mode=ro', uri=True, timeout=.25)) as db:
+            for ident, rating, votes in db.execute(
+                    'SELECT id,rating,votes FROM title WHERE id IN (SELECT value FROM json_each(?)) AND rating IS NOT NULL',
+                    (encode(list(imdb_ids.values())),)):
+                ratings[ident] = (rating, votes)
+    except sqlite3.Error:
+        pass  # A standalone Discovery installation may have only the provider's card rating.
+    try:
+        with closing(sqlite3.connect((directory/'feeds.sqlite3').resolve().as_uri() + '?mode=ro', uri=True, timeout=.25)) as db:
+            for key, kind, imdb, number, tmdb_type, rank in db.execute(
+                    "SELECT m.key,m.type,m.imdb_id,m.tmdb_id,m.tmdb_type,m.rank FROM member m JOIN feed f ON m.key=f.key "
+                    "WHERE m.key IN ('trending','popular') AND m.type IN ('movie','series') "
+                    "AND m.rank BETWEEN 1 AND 500 AND f.updated_at>=?",
+                    (int(now.timestamp()) - 7 * DAY,)):
+                if imdb:
+                    charts[key, kind, imdb] = min(rank, charts.get((key, kind, imdb), rank))
+                elif number and tmdb_type == ('tv' if kind == 'series' else 'movie'):
+                    alias = 'tmdb:' + str(number)
+                    charts[key, kind, alias] = min(rank, charts.get((key, kind, alias), rank))
+    except sqlite3.Error:
+        pass
+    for item in items:
+        meta = item['meta']
+        ids = d.title_keys(meta)
+        rating, votes = ratings.get(imdb_ids.get(meta['id']), (meta.get('imdbRating'), 0))
+        try:
+            rating = float(rating)
+            quality = rating - 5.5 if 5.5 < rating <= 10 else 0
+        except (ValueError, TypeError):
+            quality = 0
+        # A broad audience strengthens both the rating evidence and the popularity signal.
+        votes = votes if isinstance(votes, int) and votes > 0 else 0
+        confidence = votes / (votes + 25000)
+        score = quality * (.12 + .22 * confidence) + .55 * confidence
+        for chart, weight in (('popular', .55), ('trending', .8)):
+            rank = min((charts[chart, *key] for key in ids if (chart, *key) in charts), default=None)
+            if rank is not None:
+                score += weight / (1 + rank / 100)
+        item['audience_score'] = round(score, 3)
+
+
 def read_pool(root, theme_id, now=None):
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(COPENHAGEN).date()
@@ -519,6 +578,7 @@ def read_pool(root, theme_id, now=None):
     order = {seed['id']: i for i, seed in enumerate(theme['references'] + theme['reserves'])}
     pool['editorial'].sort(key=lambda item: order[item['meta']['id']])
     pool['dynamic'].sort(key=lambda item: (-item['score'], item['meta']['id']))
+    add_audience_scores(root, pool['editorial'] + pool['dynamic'], now)
     return pool
 
 

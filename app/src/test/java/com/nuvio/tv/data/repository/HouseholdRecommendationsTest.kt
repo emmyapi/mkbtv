@@ -60,7 +60,9 @@ class HouseholdRecommendationsTest {
     @Test fun olderSeasonalMatchesAreCheckedWithoutExportingUnrelatedHistory() {
         val items = (1L..110L).map { watch("movie", "tt$it", it) } +
             listOf(watch("movie", "tt1", 5), watch("series", "tt2", 8), watch("movie", "tt4", 9, 1))
-        val seasonal = seasonalMovieWatches(items, setOf("tt1", "tt2", "tt4"), 1000)
+        val local = localMovieWatches(items, 1000)
+        assertEquals(3L, local["tt3"])
+        val seasonal = seasonalMovieWatches(local, setOf("tt1", "tt2", "tt4"))
         assertEquals(listOf(HouseholdWatch("movie", "tt1", 5), HouseholdWatch("movie", "tt4", 4),
             HouseholdWatch("movie", "tt2", 2)), seasonal)
     }

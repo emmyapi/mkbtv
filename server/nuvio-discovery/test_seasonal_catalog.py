@@ -1,4 +1,6 @@
 import json
+import os
+import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
@@ -107,10 +109,22 @@ class CatalogTest(unittest.TestCase):
         # Editorial exemption is ID based; false matches can be suppressed by either alias.
         (self.root / 'config.json').write_text(json.dumps({'seasonal_exclusions': {CHRISTMAS: ['tmdb:900000']}}))
         self.assertEqual(16, len(catalog.read_pool(self.root, CHRISTMAS, NOW)['dynamic']))
+        with sqlite3.connect(self.root/'catalog.sqlite3') as db:
+            db.executescript("CREATE TABLE title(id INTEGER PRIMARY KEY,rating,votes);"
+                             "INSERT INTO title VALUES(900001,8.6,90000),(900002,8.6,5);")
+        with sqlite3.connect(self.root/'feeds.sqlite3') as db:
+            db.executescript("CREATE TABLE feed(key,updated_at); CREATE TABLE member(key,type,imdb_id,tmdb_id,tmdb_type,rank);"
+                             "INSERT INTO member VALUES('trending','movie',NULL,900003,'movie',1);")
+            db.execute("INSERT INTO feed VALUES('trending',?)", (NOW.timestamp(),))
+        with patch.dict(os.environ, MKBTV_CATALOG_DIR=str(self.root)):
+            scores = {i['meta']['id']: i['audience_score'] for i in catalog.read_pool(self.root, CHRISTMAS, NOW)['dynamic']}
+        self.assertGreater(scores[ids[1]], scores[ids[2]])
+        self.assertGreater(scores[ids[3]], scores[ids[4]])
 
     def test_interrupted_import_reuses_cards_then_releases_or_withdraws_on_correction(self):
         p = self.provider
         p.rows = [p.movie(123450 + i) for i in range(6)]
+        p.denied.add(p.rows[-1])
         p.page_size = 4
         p.failed = True
         first = self.run_refresh()
@@ -119,7 +133,8 @@ class CatalogTest(unittest.TestCase):
         p.failed = False
         restored = self.run_refresh(NOW + timedelta(hours=1))
         self.assertTrue(restored['complete'])
-        self.assertEqual(6, len(restored['dynamic']))
+        self.assertEqual(set(p.rows[:-1]), {i['meta']['id'] for i in restored['dynamic']})
+        p.denied.clear()
         p.denied.add(p.rows[0])
         p.records[p.rows[1]]['description'] = 'A police investigation.'
         p.rows.extend([p.movie(123456)])
@@ -247,34 +262,21 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual([p.theme['references'][0]['id']], found[valid]['refs'])
         self.assertTrue(pool['complete'])
 
-    def test_nightly_refresh_rechecks_a_previously_unavailable_new_release(self):
-        p = self.provider
-        pending = p.movie(111112)
-        p.rows = [pending]
-        p.denied.add(pending)
-        self.assertFalse(self.run_refresh()['dynamic'])
-        p.denied.clear()
-        fresh = self.run_refresh(NOW + timedelta(days=1))['dynamic']
-        self.assertEqual([pending], [x['meta']['id'] for x in fresh])
-
     def test_every_theme_needs_independent_reference_and_title_evidence(self):
         for slug, theme in THEMES.items():
             with self.subTest(slug=slug):
                 signal = 'over the course of a single night' if slug == 'until-sunrise' else theme['signals'][0]
-                trait = next(t for seed in theme['references'] for t in seed['traits']
-                             if t not in theme['signals'] and t not in catalog.WEAK)
+                traits = [[t for t in seed['traits'] if t not in theme['signals'] and t not in catalog.WEAK]
+                          for seed in theme['references']]
+                self.assertTrue(all(traits), 'Every original needs a specific retrieval trait')
                 facts = {'subtype': 'movie', 'countries': ['Denmark'], 'franchise': 'tmdb:10',
                          'edition_minutes': 151 if slug == 'the-extra-hour' else 89,
-                         'texts': {'catalog synopsis': f'{signal}. A story about {trait}.'}, 'keywords': [],
+                         'texts': {'catalog synopsis': f'{signal}. A story about {traits[0][0]}.'}, 'keywords': [],
                          'award': {'winner': 'tt444', 'ceremony': '98', 'source': 'Academy results'}}
                 meta = {'id': 'tt555', 'type': 'movie', 'name': 'Fixture', 'releaseInfo': '2027',
                         'runtime': str(facts['edition_minutes'])+'m', 'genres': ['Family']}
                 item = catalog.qualify(theme, meta, facts)
-                self.assertIsNotNone(item)
                 self.assertTrue(item['refs'])
-                for subtype in ('tvSeries', 'tvEpisode', 'tvSpecial', 'short'):
-                    self.assertIsNone(catalog.qualify(theme, meta, dict(facts, subtype=subtype)))
-                self.assertIsNone(catalog.qualify(theme, dict(meta, type='series'), facts))
                 self.assertIsNone(catalog.qualify(theme, meta, dict(facts, texts={}, keywords=[])))
 
     def test_krisha_alternate_year_applies_only_to_the_reviewed_feature(self):
@@ -296,24 +298,29 @@ class CatalogTest(unittest.TestCase):
             other = theme['reserves'][1]
             self.assertFalse(accepted(other, dict(movie, id=other['id'], releaseInfo=str(other['year'] + 1))))
 
-    def test_broad_theme_keyword_is_bounded_and_still_needs_an_original_story_link(self):
+    def test_theme_keyword_continues_to_exhaustion_and_still_needs_an_original_story_link(self):
         provider = self.provider
         accepted = provider.movie(660001, 'Two strangers meet again.')
         only_theme = provider.movie(660002, 'Two strangers spend Thanksgiving together.')
-        stayed_out = provider.movie(660003, 'A Thanksgiving family reunion.')
+        later = provider.movie(660003, 'A Thanksgiving family reunion.')
+        misleading = provider.movie(660004, 'A family reunion for their first Christmas without Mom.')
         pages = []
+        last_page = 3
 
         def by_keyword(theme, seed, page):
             if seed:
                 return {'ids': [], 'next': None}
             pages.append(page)
-            return {'ids': {1: [only_theme], 2: [accepted], 4: [stayed_out]}.get(page, []), 'next': page + 1}
+            return {'ids': {1: [only_theme, misleading], 2: [accepted], 3: [accepted], 4: [later]}[page],
+                    'next': page + 1 if page < last_page else None}
 
         details = provider.details
         def with_overview(meta):
             result = details(meta)
             if meta['id'] == accepted:
                 result['texts']['TMDB overview'] = 'They prepare for Thanksgiving dinner and a family reunion.'
+            if meta['id'] == misleading:
+                result['keywords'] = ['thanksgiving', 'family reunion']
             return result
 
         provider.keyword_movies = by_keyword
@@ -324,24 +331,20 @@ class CatalogTest(unittest.TestCase):
             if state['complete']:
                 break
         self.assertEqual([1, 2, 3], pages)
+        self.assertTrue(state['complete'])
+        # Upgrade a previously exhausted queue on the same day. Retain the published catalog.
+        with sqlite3.connect(catalog.public_path(self.root)) as db:
+            db.execute('PRAGMA user_version=1')
+        self.assertEqual([accepted], [r['meta']['id'] for r in catalog.read_pool(self.root, slug, NOW)['dynamic']])
+        last_page = 4
+        state = catalog.refresh_theme(self.root, slug, NOW, provider=provider, limit=14)
+        self.assertTrue(state['complete'])
+        self.assertEqual([1, 2, 3, 3, 4], pages)
         rows = catalog.read_pool(self.root, slug, NOW)['dynamic']
-        self.assertEqual([accepted], [item['meta']['id'] for item in rows])
-        self.assertIn(['TMDB theme keyword', ''], rows[0]['evidence']['retrieved'])
-        self.assertTrue(any(v['source'] == 'TMDB overview' for vs in rows[0]['evidence']['references'].values() for v in vs))
-
-    def test_thanksgiving_keyword_alone_does_not_make_a_christmas_film_eligible(self):
-        theme = THEMES['dinner-is-served']
-        meta = {'type': 'movie', 'id': 'tt4649416', 'name': 'Almost Christmas', 'runtime': '111m'}
-        facts = {'texts': {'TMDB overview': 'A family reunion for their first Christmas without Mom.'},
-                 'subtype': 'movie', 'keywords': ['thanksgiving', 'family reunion']}
-        self.assertIsNone(catalog.qualify(theme, meta, facts))
-        facts['texts'] = {'TMDB overview': 'A family reunion for their first Thanksgiving without Mom.'}
-        self.assertTrue(catalog.qualify(theme, meta, facts)['refs'])
-
-    def test_every_original_reference_keeps_a_distinct_retrieval_trait(self):
-        for theme in THEMES.values():
-            for seed in theme['references']:
-                self.assertTrue(set(seed['traits']) - set(theme['signals']) - catalog.WEAK, seed['title'])
+        evidence = {item['meta']['id']: item['evidence'] for item in rows}
+        self.assertEqual({accepted, later}, set(evidence))
+        self.assertIn(['TMDB theme keyword', ''], evidence[later]['retrieved'])
+        self.assertTrue(any(v['source'] == 'TMDB overview' for vs in evidence[accepted]['references'].values() for v in vs))
 
     def test_story_scope_setting_and_specials(self):
         meta = {'type': 'movie', 'id': 'tt100', 'name': 'Fixture', 'runtime': '151 min'}
@@ -357,7 +360,9 @@ class CatalogTest(unittest.TestCase):
             self.assertIsNone(catalog.qualify(THEMES[slug], meta, facts))
         normal_film = {'subtype':'tvMovie', 'keywords':[], 'texts':{'synopsis':'A family reunion at Christmas.'}}
         self.assertIsNotNone(catalog.qualify(THEMES[CHRISTMAS], meta, normal_film))
-        self.assertIsNone(catalog.qualify(THEMES[CHRISTMAS], meta, dict(normal_film,subtype='')))
+        for subtype in ('', 'tvSeries', 'tvEpisode', 'tvSpecial', 'short'):
+            self.assertIsNone(catalog.qualify(THEMES[CHRISTMAS], meta, dict(normal_film, subtype=subtype)))
+        self.assertIsNone(catalog.qualify(THEMES[CHRISTMAS], dict(meta, type='series'), normal_film))
         self.assertIsNone(catalog.qualify(THEMES[CHRISTMAS], dict(meta,id='tt23546646'), normal_film))
 
     def test_pool_guard_checks_generation_and_exhaustion_without_network(self):

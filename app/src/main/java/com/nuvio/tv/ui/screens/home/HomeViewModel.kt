@@ -239,6 +239,7 @@ class HomeViewModel @Inject constructor(
     internal var currentHeroCatalogKeys: List<String> = emptyList()
     internal var catalogUpdateJob: Job? = null
     internal var seasonalExpiryJob: Job? = null
+    internal val emptyCatalogPageRequests = mutableMapOf<String, Int>()
     internal var seasonalFocusReleased = false
     internal var hasRenderedFirstCatalog = false
     internal val catalogLoadSemaphore = Semaphore(MAX_CATALOG_LOAD_CONCURRENCY)
@@ -886,7 +887,7 @@ class HomeViewModel @Inject constructor(
     private fun loadCatalog(addon: Addon, catalog: CatalogDescriptor, generation: Long) =
         loadCatalogPipeline(addon, catalog, generation)
 
-    private fun loadMoreCatalogItems(catalogId: String, addonId: String, type: String) =
+    internal fun loadMoreCatalogItems(catalogId: String, addonId: String, type: String) =
         loadMoreCatalogItemsPipeline(catalogId, addonId, type)
 
     internal fun scheduleUpdateCatalogRows() {

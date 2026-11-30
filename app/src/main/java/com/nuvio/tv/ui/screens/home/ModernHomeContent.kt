@@ -221,13 +221,11 @@ fun ModernHomeContent(
     }
 
     val rowListStates = remember { mutableStateMapOf<String, LazyListState>() }
-    val loadMoreRequestedTotals = remember { mutableStateMapOf<String, Int>() }
 
     val focusedItemByRow = remember { mutableStateMapOf<String, Int>() }
     val itemIdentitySnapshot = remember { ItemIdentitySnapshot() }
     val stableFocusedItemByRow = remember { StableRef<MutableMap<String, Int>>(focusedItemByRow) }
     val stableRowListStates = remember { StableRef<MutableMap<String, LazyListState>>(rowListStates) }
-    val stableLoadMoreRequestedTotals = remember { StableRef<MutableMap<String, Int>>(loadMoreRequestedTotals) }
     // Every focus move writes focusedItemByRow, so reading it observably here recomposed this
     // whole composable on each D-pad press. The restore below only cares whether the map is still
     // empty when this runs, and the map is never cleared, so the read does not need observing.
@@ -420,7 +418,6 @@ fun ModernHomeContent(
 
     LaunchedEffect(carouselRows, focusState.hasSavedFocus) {
         rowListStates.keys.retainAll(activeRowKeys)
-        loadMoreRequestedTotals.keys.retainAll(activeRowKeys)
         val staleSelection = focusedCatalogSelection.value?.let { selection ->
             when (val payload = selection.payload) {
                 is ModernPayload.Catalog -> !payload.itemId.startsWith("__placeholder_") && payload.itemId !in activeCatalogItemIds.set
@@ -1211,7 +1208,6 @@ fun ModernHomeContent(
                 verticalRowListState = verticalRowListState,
                 focusedItemByRow = stableFocusedItemByRow,
                 rowListStates = stableRowListStates,
-                loadMoreRequestedTotals = stableLoadMoreRequestedTotals,
                 focusState = focusState,
                 activeRowKey = activeRowKey,
                 activeItemIndex = activeItemIndex,

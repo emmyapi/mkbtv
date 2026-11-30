@@ -11,10 +11,13 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nuvio.tv.R
@@ -25,6 +28,7 @@ import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,11 +63,19 @@ class LibraryListDialogsTest {
                 )
             }
         }
-        composeRule.onNodeWithText(watchLater).assertIsFocused().assertIsOff()
-            .performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Family").assertIsFocused().assertIsOn()
-            .performKeyInput { pressKey(Key.DirectionCenter) }
+        fun assertFocusInsideList(label: String) {
+            val viewport = composeRule.onNode(hasScrollAction()).getUnclippedBoundsInRoot()
+            val button = composeRule.onNodeWithText(label).assertIsFocused().getUnclippedBoundsInRoot()
+            assertTrue("Focused $label $button clips at the list edge $viewport",
+                button.top >= viewport.top + 1.dp && button.bottom <= viewport.bottom - 1.dp)
+        }
+        assertFocusInsideList(watchLater)
+        composeRule.onNodeWithText(watchLater).assertIsOff().performKeyInput { pressKey(Key.DirectionDown) }
+        assertFocusInsideList("Family")
+        composeRule.onNodeWithText("Family").assertIsOn().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.onNodeWithText("Family").assertIsFocused().assertIsOff()
+            .performKeyInput { pressKey(Key.DirectionUp) }
+        assertFocusInsideList(watchLater)
         composeRule.onNodeWithText(context.getString(R.string.action_save)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.action_cancel)).assertDoesNotExist()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)

@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components.posteroptions
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -130,6 +131,7 @@ internal fun PosterListPickerDialog(
         if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextPrimary)
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 260.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(tabs, key = { it.key }) { tab ->
@@ -142,6 +144,7 @@ internal fun PosterListPickerDialog(
                         role = Role.Checkbox
                         toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                     },
+                    scale = ButtonDefaults.scale(focusedScale = 1f),
                     colors = ButtonDefaults.colors(
                         containerColor = NuvioTheme.colors.BackgroundCard,
                         contentColor = NuvioTheme.colors.TextPrimary

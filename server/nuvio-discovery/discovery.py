@@ -42,7 +42,10 @@ CATALOG = 'https://catalog.nuvio.tv'
 CINEMETA = 'https://v3-cinemeta.strem.io'
 SIMKL = 'https://api.simkl.com'
 TMDB = 'https://www.themoviedb.org'
-MANIFEST_LAYOUT_REVISION = 1  # Clients cache Home rows by their combined layout and profile revision.
+MANIFEST_LAYOUT_REVISION = 2  # Clients cache Home rows by their combined layout and profile revision.
+CATALOG_PAGE_SIZE = 20
+SEASONAL_PAGE_SIZE = 16
+CATALOG_ROUTE = re.compile(r'/catalog/mixed/([a-z0-9-]+)(?:/skip=([0-9]{1,9}))?\.json')
 TMDB_BASIS = 'TMDB title recommendations'
 SIMKL_BASIS = 'Simkl users_recommendations'
 ALLOWED = {'catalog.nuvio.tv', 'v3-cinemeta.strem.io', 'cinemeta-live.strem.io', 'cinemeta-catalogs.strem.io', 'api.simkl.com', 'www.themoviedb.org'}
@@ -724,12 +727,24 @@ def refresh(root, history, requested_profile=None, session=None):
         print(json.dumps({'refreshed': summaries}))
 
 
+def catalog_descriptor(row):
+    return {'id': row['id'], 'type': 'mixed', 'name': row['name'],
+            'extra': [{'name': 'skip', 'isRequired': False}],
+            'pageSize': SEASONAL_PAGE_SIZE if row['id'] == 'seasonal' else CATALOG_PAGE_SIZE}
+
+
+def catalog_page(cards, skip, size):
+    metas = cards[skip:skip + size]
+    end = skip + len(metas)
+    return {'metas': metas, 'nextSkip': end, 'hasMore': end < len(cards)}
+
+
 def manifest(data):
     return {'id': 'dk.mkb.nuvio.discovery.p' + str(data['profile_id']), 'version': '1.1.0', 'configVersion': data.get('revision', 0),
             'name': 'Personalized Recommendations',
             'description': 'Recommendations for the titles and genres you watch. Related titles from TMDB and Simkl. Catalogs from Nuvio/TMDB and metadata from Cinemeta.',
             'resources': ['catalog'], 'types': ['movie', 'series', 'mixed'],
-            'catalogs': [{'id': row['id'], 'type': 'mixed', 'name': row['name']} for row in data['rows']],
+            'catalogs': [catalog_descriptor(row) for row in data['rows']],
             'behaviorHints': {'adult': False, 'p2p': False, 'configurable': False}}
 
 
@@ -740,30 +755,47 @@ def response_for(root, config, path, session=None):
     profile = token_profile(config, parts[0])
     if profile is None:
         return 404, {'error': 'not_found'}
-    if parts[1:] in (['manifest.json'], ['catalog', 'mixed', 'seasonal.json']):
+    manifest_request = parts[1:] == ['manifest.json']
+    route = CATALOG_ROUTE.fullmatch('/' + '/'.join(parts[1:]))
+    if not manifest_request and not route:
+        return 404, {'error': 'not_found'}
+    skip = int(route[2]) if route and route[2] else 0
+    if manifest_request or route[1] == 'seasonal':
         from seasonal_profile import profile_view
-        base, seasonal, info, version = profile_view(root, config, profile, session)
+        base, seasonal, info, version = profile_view(root, config, profile, session, skip=skip)
         if base is None:
             return 404, {'error': 'not_found'}
         version += MANIFEST_LAYOUT_REVISION
-        if parts[1] == 'manifest.json':
+        if manifest_request:
             result = manifest(base)
             if base.get('recommendations_pending'):
                 result['householdRetryAfterMs'] = 60000
             if seasonal:
-                result['catalogs'].append({'id': 'seasonal', 'type': 'mixed', 'name': seasonal['name']})
+                result['catalogs'].append(catalog_descriptor(seasonal))
             return 200, dict(result, **info, configVersion=version)
-        return 200, {'metas': seasonal['metas'] if seasonal else [], 'configVersion': version,
+        page = {key: seasonal[key] for key in ('metas', 'nextSkip', 'hasMore')} if seasonal else catalog_page([], skip, 0)
+        return 200, {**page, 'configVersion': version,
                      'seasonalOccurrence': info.get('seasonalOccurrence'),
                      'seasonalValidUntil': info['seasonalValidUntil'], 'cacheMaxAge': 0,
                      'staleRevalidate': 0, 'staleError': 0}
     data = json.loads((root / 'data' / 'catalogs.json').read_text()).get('profiles', {}).get(profile)
     if data is None:
         return 404, {'error': 'not_found'}
-    if len(parts) == 4 and parts[1:3] == ['catalog', 'mixed'] and parts[3].endswith('.json'):
-        row = next((row for row in data['rows'] if row['id'] == parts[3][:-5]), None)
-        if row:
-            return 200, {'metas': row['metas'], 'cacheMaxAge': 0, 'staleRevalidate': 0, 'staleError': 86400}
+    row = next((row for row in data['rows'] if row['id'] == route[1]), None)
+    if row:
+        # Older clients request the original complete prepared row at its bare URL.
+        if route[2] is None:
+            page = catalog_page(row['metas'], 0, len(row['metas']))
+        else:
+            cards, seen = [], set()
+            for meta in row['metas']:
+                aliases = title_keys(meta)
+                if seen.isdisjoint(aliases):
+                    cards.append(meta)
+                seen.update(aliases)
+            page = catalog_page(cards, skip, CATALOG_PAGE_SIZE)
+        return 200, {**page, 'rowRevision': data.get('revision', 0), 'cacheMaxAge': 0,
+                     'staleRevalidate': 0, 'staleError': 86400}
     return 404, {'error': 'not_found'}
 
 
@@ -906,7 +938,8 @@ def handler_for(root, history, public_origin=None, releases=None):
             try:
                 current = json.loads((root / 'config.json').read_text())
                 status, value = response_for(root, current, self.path)
-                if status == 200 and urlsplit(self.path).path.endswith('/catalog/mixed/for-you.json'):
+                route = CATALOG_ROUTE.fullmatch('/' + urlsplit(self.path).path.strip('/').partition('/')[2])
+                if status == 200 and route and route[1] == 'for-you':
                     self.add_posters(value)
             except (DiscoveryError, OSError, sqlite3.Error, ValueError, KeyError):
                 status, value = 503, {'error': 'catalog_unavailable'}

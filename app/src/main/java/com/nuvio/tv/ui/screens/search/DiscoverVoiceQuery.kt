@@ -12,7 +12,8 @@ internal data class DiscoverVoiceFilters(
     val discoverWatch: DiscoverWatch = DiscoverWatch.ANY,
     val discoverSort: DiscoverSort? = null,
     val discoverReleaseWindow: ReleaseWindow = ReleaseWindow.ANY,
-    val oldestAddedFirst: Boolean? = null
+    val oldestAddedFirst: Boolean? = null,
+    val manualPlaylistOrder: Boolean = false
 )
 
 /** Apply one utterance as a single edit to the same criteria used by the Discover controls. */
@@ -136,10 +137,10 @@ internal object DiscoverVoiceQuery {
         val period = "(${periods.pattern})"
 
         rule("$SORT_PREFIX (?:first added|oldest added first|date added ascending|først tilføjet|ældst tilføjet)", libraryOnly = true) {
-            copy(discoverSort = null, oldestAddedFirst = true)
+            copy(discoverSort = null, oldestAddedFirst = true, manualPlaylistOrder = false)
         }
         rule("$SORT_PREFIX (?:recently added|newest added first|date added(?: descending)?|senest tilføjet|nyligt tilføjede)", libraryOnly = true) {
-            copy(discoverSort = null, oldestAddedFirst = false)
+            copy(discoverSort = null, oldestAddedFirst = false, manualPlaylistOrder = false)
         }
         rule("$SORT_PREFIX (?:the |den )?$sort") { copy(discoverSort = sorts[it.groupValues[1]]) }
         rule(sort, Position.WHOLE) { copy(discoverSort = sorts[it.value]) }

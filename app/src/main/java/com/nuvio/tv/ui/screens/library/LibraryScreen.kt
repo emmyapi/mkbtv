@@ -65,6 +65,7 @@ import com.nuvio.tv.data.repository.mergeUpdate
 import com.nuvio.tv.data.repository.discoverLibraryId
 import com.nuvio.tv.data.repository.movieRelease
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
@@ -75,6 +76,7 @@ import com.nuvio.tv.ui.screens.home.HeroBackdropState
 import com.nuvio.tv.ui.screens.search.ReleaseWindow
 import com.nuvio.tv.ui.screens.search.MovieReleaseLoader
 import com.nuvio.tv.ui.screens.search.DiscoverWatch
+import com.nuvio.tv.ui.screens.search.rememberBrowseFilterFocus
 import com.nuvio.tv.ui.screens.search.rememberVoiceSearch
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -100,10 +102,17 @@ fun LibraryScreen(
         LaunchedEffect(viewModel, boundary) { viewModel.refreshReleaseWindow(boundary) }
     }
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
-    val primaryFocusRequester = remember { FocusRequester() }
+    val filterFocus = rememberBrowseFilterFocus(
+        hasResults = uiState.visibleItems.isNotEmpty(),
+        blockFilterFocus = uiState.isLoading,
+        requestInitialFocus = false
+    )
     val gridState = rememberLazyGridState()
     var pendingPrimaryFocus by remember { mutableStateOf(true) }
     var lastFocusedPosterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlist = uiState.savedFilters.playlist
+    val dataProfile = uiState.dataProfile
+    var arranging by remember(dataProfile, playlist, uiState.savedFilters.sort) { mutableStateOf<Pair<String, MetaPreview>?>(null) }
     LaunchedEffect(openOverview) {
         if (openOverview) {
             viewModel.setSavedFilters(SavedLibraryFilters())
@@ -114,6 +123,7 @@ fun LibraryScreen(
         }
     }
     val (voice, launchVoiceSearch) = rememberVoiceSearch(language = "da-DK") { phrase ->
+        gridState.requestScrollToItem(0)
         viewModel.applyVoiceQuery(phrase)
     }
     BackHandler(enabled = voice.listening) { voice.stop() }
@@ -182,11 +192,11 @@ fun LibraryScreen(
         val requester = posterFocusRequesters[restoreKey]
         if (index != null && requester != null) {
             if (gridState.layoutInfo.visibleItemsInfo.none { it.key == restoreKey }) {
-                gridState.scrollToItem(index + if (hasNotice) 3 else 2)
+                gridState.scrollToItem(index)
             }
-            if (!requester.requestFocusAfterFrames()) primaryFocusRequester.requestFocusAfterFrames()
+            if (!requester.requestFocusAfterFrames()) filterFocus.showFilters()
         } else {
-            primaryFocusRequester.requestFocusAfterFrames()
+            filterFocus.showFilters()
         }
         pendingPrimaryFocus = false
     }
@@ -229,31 +239,15 @@ fun LibraryScreen(
 
     val globalLandscape = com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(
-            minSize = if (globalLandscape) posterCardStyle.height else posterCardStyle.width
-        ),
-        state = gridState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
-            .focusRestorer()
-            .onPreviewKeyEvent { event ->
-                val native = event.nativeKeyEvent
-                if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount > 0) {
-                    val now = System.currentTimeMillis()
-                    if (now - lastKeyRepeatTime[0] < KEY_REPEAT_THROTTLE_MS) {
-                        return@onPreviewKeyEvent true
-                    }
-                    lastKeyRepeatTime[0] = now
-                }
-                false
-            },
-        contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xxl),
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+    Column(
+        Modifier.fillMaxSize().background(NuvioTheme.colors.Background)
+            .padding(top = NuvioTheme.spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = NuvioTheme.spacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+        ) {
             Text(
                 text = stringResource(R.string.library_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -261,19 +255,23 @@ fun LibraryScreen(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.5.sp
             )
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            SavedLibraryControls(uiState, viewModel::setSavedFilters, primaryFocusRequester,
-                voiceAvailable = voice.available, voiceListening = voice.listening,
-                onVoice = launchVoiceSearch, stopVoice = voice::stop,
-                onCreate = {
-                    viewModel.onOpenManageLists()
-                    viewModel.onStartCreateList()
-                },
-                onManage = viewModel::onOpenManageLists)
-        }
-        if (hasNotice) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (filterFocus.controlsVisible) {
+                SavedLibraryControls(
+                    uiState, onChange = {
+                        gridState.requestScrollToItem(0)
+                        viewModel.setSavedFilters(it)
+                    },
+                    focus = filterFocus,
+                    voiceAvailable = voice.available, voiceListening = voice.listening,
+                    onVoice = launchVoiceSearch, stopVoice = voice::stop,
+                    onCreate = {
+                        viewModel.onOpenManageLists()
+                        viewModel.onStartCreateList()
+                    },
+                    onManage = viewModel::onOpenManageLists
+                )
+            }
+            if (hasNotice) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(if (uiState.indexLoading) R.string.library_checking_index else R.string.library_index_unavailable))
                     if (uiState.indexUnavailable || uiState.incompleteCatalog) Button(onClick = viewModel::retrySavedIndex) {
@@ -282,55 +280,113 @@ fun LibraryScreen(
                 }
             }
         }
-        if (uiState.visibleItems.isEmpty() && !uiState.indexLoading) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val filtered = uiState.allItems.isNotEmpty()
-                EmptyScreenState(
-                    title = if (filtered) stringResource(R.string.discover_no_matches)
-                        else stringResource(R.string.library_empty_local_title, stringResource(R.string.library_type_items)),
-                    subtitle = stringResource(if (filtered) R.string.library_try_filters else R.string.library_empty_local_subtitle),
-                    icon = Icons.Default.BookmarkBorder
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(
+                minSize = if (globalLandscape) posterCardStyle.height else posterCardStyle.width
+            ),
+            state = gridState,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(filterFocus.gridModifier(gridState) { it.key == lastFocusedPosterKey })
+                .focusRestorer()
+                .onPreviewKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount > 0) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastKeyRepeatTime[0] < KEY_REPEAT_THROTTLE_MS) {
+                            return@onPreviewKeyEvent true
+                        }
+                        lastKeyRepeatTime[0] = now
+                    }
+                    false
+                },
+            contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.xxl),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+        ) {
+            if (uiState.visibleItems.isEmpty() && !uiState.indexLoading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val filtered = uiState.allItems.isNotEmpty()
+                    EmptyScreenState(
+                        title = if (filtered) stringResource(R.string.discover_no_matches)
+                            else stringResource(R.string.library_empty_local_title, stringResource(R.string.library_type_items)),
+                        subtitle = stringResource(if (filtered) R.string.library_try_filters else R.string.library_empty_local_subtitle),
+                        icon = Icons.Default.BookmarkBorder
+                    )
+                }
+            }
+
+            items(uiState.visibleItems, key = { "${it.type}:${it.id}" }) { item ->
+                val focusKey = "${item.type}:${item.id}"
+                val previewForLongPress = remember(item) {
+                    val preview = item.toMetaPreview()
+                    val poster = preview.poster ?: item.discoverLibraryId()?.id
+                        ?.takeIf { it.startsWith("tt") && it.length in 9..14 && BuildConfig.MKBTV_DISCOVERY_ORIGIN.isNotBlank() }
+                        ?.let { "${BuildConfig.MKBTV_DISCOVERY_ORIGIN.trimEnd('/')}/poster/$it.jpg" }
+                    preview.copy(poster = poster, posterShape = PosterShape.POSTER)
+                }
+                GridContentCard(
+                    item = previewForLongPress,
+                    posterCardStyle = posterCardStyle,
+                    isWatched = focusKey in uiState.savedWatchedKeys,
+                    movieRelease = item.movieRelease(uiState.savedFacts[item],
+                        if (lookupVisibleBadges) liveBadges[movieIds[focusKey]] else null),
+                    showSeriesBadge = true,
+                    resolveSeriesBadge = if (uiState.savedFilters.watch == DiscoverWatch.ANY) viewModel::resolveSeriesBadge else null,
+                    focusRequester = posterFocusRequesters[focusKey],
+                    showLabel = true,
+                    onFocused = {
+                        lastFocusedPosterKey = focusKey
+                        viewModel.prefetchMetaOnFocus(item.id, item.type)
+                    },
+                    onClick = {
+                        lastFocusedPosterKey = focusKey
+                        val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
+                        HeroBackdropState.update(backdrop)
+                        onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
+                    },
+                    onLongPress = {
+                        lastFocusedPosterKey = focusKey
+                        if (dataProfile != null && playlist != null && uiState.savedFilters.sort == SavedLibrarySort.MANUAL) {
+                            arranging = focusKey to previewForLongPress
+                        } else {
+                            viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
+                        }
+                    }
                 )
             }
-        }
 
-        items(uiState.visibleItems, key = { "${it.type}:${it.id}" }) { item ->
-            val focusKey = "${item.type}:${item.id}"
-            val previewForLongPress = remember(item) {
-                val preview = item.toMetaPreview()
-                val poster = preview.poster ?: item.discoverLibraryId()?.id
-                    ?.takeIf { it.startsWith("tt") && it.length in 9..14 && BuildConfig.MKBTV_DISCOVERY_ORIGIN.isNotBlank() }
-                    ?.let { "${BuildConfig.MKBTV_DISCOVERY_ORIGIN.trimEnd('/')}/poster/$it.jpg" }
-                preview.copy(poster = poster, posterShape = PosterShape.POSTER)
+            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm)) }
+        }
+    }
+
+    val target = arranging
+    if (target != null && playlist != null && dataProfile != null) {
+        val index = visibleItemIndexByKey[target.first]
+        if (index == null) {
+            LaunchedEffect(target) {
+                arranging = null
+                pendingPrimaryFocus = true
             }
-            GridContentCard(
-                item = previewForLongPress,
-                posterCardStyle = posterCardStyle,
-                isWatched = focusKey in uiState.savedWatchedKeys,
-                movieRelease = item.movieRelease(uiState.savedFacts[item],
-                    if (lookupVisibleBadges) liveBadges[movieIds[focusKey]] else null),
-                showSeriesBadge = true,
-                resolveSeriesBadge = if (uiState.savedFilters.watch == DiscoverWatch.ANY) viewModel::resolveSeriesBadge else null,
-                focusRequester = posterFocusRequesters[focusKey],
-                showLabel = true,
-                onFocused = {
-                    lastFocusedPosterKey = focusKey
-                    viewModel.prefetchMetaOnFocus(item.id, item.type)
+        } else {
+            val item = uiState.visibleItems[index]
+            MovePlaylistTitleDialog(
+                title = item.name,
+                index = index,
+                count = uiState.visibleItems.size,
+                error = uiState.transientMessage,
+                onMove = { up -> viewModel.movePlaylistTitle(dataProfile, playlist, item, up) },
+                onMore = {
+                    arranging = null
+                    viewModel.posterOptions.show(target.second, item.addonBaseUrl)
                 },
-                onClick = {
-                    lastFocusedPosterKey = focusKey
-                    val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
-                    HeroBackdropState.update(backdrop)
-                    onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
-                },
-                onLongPress = {
-                    lastFocusedPosterKey = focusKey
-                    viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
+                onDismiss = {
+                    arranging = null
+                    lastFocusedPosterKey = target.first
+                    pendingPrimaryFocus = true
                 }
             )
         }
-
-        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm)) }
     }
 
     if (uiState.showManageDialog && uiState.listManagement != null) {

@@ -85,6 +85,13 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertEqual(self.ids(self.view(session='new',seasonalWatched=[event])[1])[0], 'tt9888881')
         self.config['excluded_seed_ids'] = {'1': ['tmdb:72']}
         self.assertEqual(self.ids(self.view(session='another')[1])[0], 'tt9888880')
+        # A seasonal film watched outside the shelf can teach a story preference without a provider link.
+        self.pool['dynamic'][1]['traits'] = ['letters to santa']
+        favorite = dict(candidate('tt9876543', refs=[self.original[5]]), traits=['letters to santa'])
+        self.pool['dynamic'].append(favorite)
+        self.base['seasonal_history'] = {'movie/tt9876543': event['at']}
+        self.save()
+        self.assertEqual(self.ids(self.view(session='next')[1]), ['tt9888881', 'tt9888880'])
 
     def test_visible_films_are_in_the_watch_sync_scope_even_with_a_large_pool(self):
         self.pool['dynamic'] = [candidate(f'tt{9000000+i}', score=i, refs=[self.original[i % 8]])
@@ -95,41 +102,21 @@ class SeasonalSelectionTests(unittest.TestCase):
         visible_movies = {meta['id'] for meta in row['metas'] if meta['type'] == 'movie'}
         self.assertTrue(visible_movies <= set(info['seasonalMovieIds']))
 
-    def test_new_release_enters_open_full_shelf(self):
-        self.movies[0]['release'] = '2027-12-02'
-        old = self.ids(self.view()[1])
-        self.movies.append(candidate('tt9900888', 8, refs=[self.original[1]], release='2027-12-24'))
-        current = self.ids(self.view()[1])
-        self.assertEqual(len(set(old) & set(current)), 15)
-        self.assertIn('tt9900888', current)
-
-    def test_partial_empty_exhaustion_and_date_switch(self):
-        self.pool['editorial'] = []
-        self.pool['dynamic'] = self.movies[:2]
-        before = self.ids(self.view()[1])
-        self.assertEqual(len(before),2)
-        mark = lambda uid: {'type':'movie','id':uid,'at':seasonal.millis(instant(12,23))}
-        self.assertEqual(self.ids(self.view(seasonalWatched=[mark(before[0])])[1]), before[1:])
-        self.assertIsNone(self.view(seasonalWatched=[mark(before[1])])[1])
-        self.pool['dynamic'] = self.movies
-        self.assertIsNone(self.view(at=instant(12,26))[1])
-        self.assertEqual(self.read.call_args.args[1], 'christmas-favorites')
-        _, _, info, _ = self.view(at=instant(12,27))
-        self.assertEqual(self.read.call_args.args[1], 'one-last-movie-before-new-year')
-        self.assertTrue(info['seasonalOccurrence'])
-
-    def test_one_missing_replacement_then_a_new_release_restores_sixteen(self):
+    def test_premieres_fill_a_vacancy_then_compete_for_the_recent_place(self):
         self.pool['dynamic'] = self.movies[:8]
         before = self.ids(self.view()[1])
-        self.assertEqual(len(before), 16)
         watch = {'type': 'movie', 'id': self.movies[0]['meta']['id'], 'at': seasonal.millis(instant(12, 23))}
         reduced = self.ids(self.view(seasonalWatched=[watch])[1])
         self.assertEqual(reduced, [uid for uid in before if uid != watch['id']])
         premiere = candidate('tt9900200', refs=[self.original[0]], release='2027-12-24')
         self.pool['dynamic'].append(premiere)
         after = self.ids(self.view()[1])
-        self.assertEqual(len(after), 16)
+        self.assertIn(premiere['meta']['id'], after)
         self.assertEqual([uid for uid in after if uid != premiere['meta']['id']], reduced)
+        self.pool['dynamic'].append(candidate('tt9900888', 8, refs=[self.original[1]], release='2027-12-24'))
+        current = self.ids(self.view()[1])
+        self.assertIn('tt9900888', current)
+        self.assertEqual(len(set(after) & set(current)), 15)
 
     def test_previous_market_exhaustion_reopens_without_losing_watches(self):
         self.pool.update(editorial=[], dynamic=self.movies[:1])
@@ -171,12 +158,15 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertIn(uid,self.ids(self.view(seasonalUnwatched=[event])[1]))
         self.assertIn(uid,self.ids(self.view(seasonalWatched=[dict(event,at=at)])[1]))
 
-    def test_overlap_exhaustion_does_not_fall_through(self):
-        self.pool.update(editorial=[],dynamic=[])
-        _, row, info, _ = self.view(at=instant(6,4))
-        self.assertIsNone(row)
+    def test_partial_shelf_exhaustion_waits_for_the_next_calendar_winner(self):
+        refs = [seasonal.THEMES['made-in-denmark']['references'][0]['id']]
+        self.pool.update(editorial=[], dynamic=[candidate('tt1111', refs=refs), candidate('tt2222', refs=refs)])
+        day = instant(6,4)
+        before = self.ids(self.view(at=day)[1])
+        mark = lambda uid: {'type': 'movie', 'id': uid, 'at': seasonal.millis(day)}
+        self.assertEqual(self.ids(self.view(at=day, seasonalWatched=[mark(before[0])])[1]), before[1:])
+        self.assertIsNone(self.view(at=day, seasonalWatched=[mark(before[1])])[1])
         self.assertEqual(self.read.call_args.args[1], 'made-in-denmark')
-        self.assertIn('seasonalValidUntil',info)
         self.read.reset_mock()
         self.view(at=instant(6,6))
         self.read.assert_not_called()
@@ -194,16 +184,6 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertEqual(len(self.ids(self.view()[1])),1)
         self.assertEqual(self.guard.call_count,2)
 
-    def test_movie_never_revived_by_duplicate_alias_or_episode(self):
-        row = self.curated[0]['meta']
-        row['moviedb_id']='14'
-        self.pool['dynamic'] += [candidate('tmdb:14', score=100, refs=self.original),
-                                 candidate('tt8409876',score=100,kind='series',refs=self.original)]
-        ids = self.ids(self.view()[1])
-        self.assertEqual(len(ids),16)
-        self.assertNotIn('tmdb:14',ids)
-        self.assertNotIn('tt8409876',ids)
-
     def test_remote_recommendation_outage_preserves_watch_for_seasonal(self):
         doc = {'format': 'nuvio-profile-backup-v2', 'profile_id': 1, 'watched': [], 'progress': [],
                'capture_finished_at': '2027-12-24T12:00:00Z'}
@@ -217,7 +197,12 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertNotIn(self.original[0], self.ids(self.view()[1]))
 
     def test_http_payload_and_revision_agree(self):
-        self.base['rows'] = [{'id': 'for-you', 'name': 'For You'}, {'id': 'genre-1', 'name': 'Comedy'}]
+        self.curated[0]['meta']['moviedb_id'] = '14'
+        self.pool['dynamic'] = self.movies + [candidate('tmdb:14', score=100, refs=self.original),
+                                              candidate('tt8409876', score=100, kind='series', refs=self.original)]
+        regular = [movie['meta'] for movie in self.movies] + [candidate('tt8888888')['meta']]
+        legacy = regular[:20] + [dict(regular[0], id='tmdb:22', imdb_id=regular[0]['id'])] + regular[20:]
+        self.base['rows'] = [{'id': 'for-you', 'name': 'For You', 'metas': legacy}, {'id': 'genre-1', 'name': 'Comedy'}]
         self.save()
         # Exercise the real route, including the winner chosen by its current clock.
         with patch.object(seasonal, 'datetime', wraps=datetime) as clock:
@@ -225,12 +210,27 @@ class SeasonalSelectionTests(unittest.TestCase):
             status, manifest=discovery.response_for(self.root,self.config,'/test/manifest.json')
             self.assertEqual(status,200)
             self.assertEqual([entry['id'] for entry in manifest['catalogs']], ['for-you', 'genre-1', 'seasonal'])
-            self.assertEqual(manifest['catalogs'][-1], {'id':'seasonal','type':'mixed','name':'Christmas Favorites'})
+            self.assertEqual([entry['pageSize'] for entry in manifest['catalogs']], [20, 20, 16])
+            self.assertTrue(all(entry['extra'] == [{'name': 'skip', 'isRequired': False}] for entry in manifest['catalogs']))
             _, row=discovery.response_for(self.root,self.config,'/test/catalog/mixed/seasonal.json')
             for field in ('seasonalOccurrence','seasonalValidUntil','configVersion'):
                 self.assertEqual(manifest[field],row[field])
-            self.assertEqual(len(row['metas']),16)
-            self.assertEqual(row['staleError'],0)
+            self.assertEqual((len(row['metas']), row['nextSkip'], row['hasMore'], row['staleError']), (16, 16, True, 0))
+            route = '/test/catalog/mixed/seasonal/skip='
+            next_page = discovery.response_for(self.root, self.config, route + '16.json')[1]
+            self.assertEqual(next_page, discovery.response_for(self.root, self.config, route + '16.json')[1])
+            self.assertEqual((len(next_page['metas']), next_page['nextSkip'], next_page['hasMore']), (14, 30, False))
+            self.assertEqual(row['configVersion'], next_page['configVersion'])
+            self.assertEqual(set(self.ids(row) + self.ids(next_page)), {i['meta']['id'] for i in self.curated + self.movies})
+            self.assertEqual(discovery.response_for(self.root, self.config, route + '30.json')[1]['metas'], [])
+            # Older clients use the bare route. New clients get consistent explicit offsets for all rows.
+            base = '/test/catalog/mixed/for-you'
+            self.assertEqual(discovery.response_for(self.root, self.config, base + '.json')[1]['metas'], legacy)
+            first = discovery.response_for(self.root, self.config, base + '/skip=0.json')[1]
+            last = discovery.response_for(self.root, self.config, base + '/skip=20.json')[1]
+            self.assertEqual(first['metas'] + last['metas'], regular)
+            self.assertEqual((first['rowRevision'], last['rowRevision']), (self.base['revision'], self.base['revision']))
+            self.assertEqual((first['nextSkip'], first['hasMore'], last['hasMore']), (20, True, False))
             clock.now.return_value=instant(1,8)
             _, gap=discovery.response_for(self.root,self.config,'/test/catalog/mixed/seasonal.json')
             self.assertEqual(gap['metas'],[])

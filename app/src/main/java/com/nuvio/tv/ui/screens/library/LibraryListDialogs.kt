@@ -56,6 +56,48 @@ import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
+internal fun MovePlaylistTitleDialog(
+    title: String,
+    index: Int,
+    count: Int,
+    error: String?,
+    onMove: (up: Boolean) -> Unit,
+    onMore: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val up = remember { FocusRequester() }
+    val down = remember { FocusRequester() }
+    val more = remember { FocusRequester() }
+    val canMoveUp = index > 0
+    val canMoveDown = index < count - 1
+    var needsInitialFocus by remember { mutableStateOf(true) }
+    NuvioDialog(onDismiss = onDismiss, title = title, subtitle = stringResource(R.string.library_title_position, index + 1, count)) {
+        LaunchedEffect(canMoveUp, canMoveDown) {
+            when {
+                !canMoveUp && !canMoveDown -> more
+                !canMoveUp -> down
+                !canMoveDown || needsInitialFocus -> up
+                else -> null
+            }?.requestFocus()
+            needsInitialFocus = false
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+            Button(onClick = { onMove(true) }, enabled = canMoveUp, modifier = Modifier.focusRequester(up)) {
+                Text(stringResource(R.string.library_list_move_up))
+            }
+            Button(onClick = { onMove(false) }, enabled = canMoveDown, modifier = Modifier.focusRequester(down)) {
+                Text(stringResource(R.string.library_list_move_down))
+            }
+        }
+        Button(onClick = onMore, modifier = Modifier.focusRequester(more)) {
+            Text(stringResource(R.string.cd_more_actions))
+        }
+        if (error != null) Text(error)
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
 internal fun ManageListsDialog(
     tabs: List<LibraryListTab>,
     capabilities: TrackingListManagementCapabilities,

@@ -24,7 +24,7 @@ data class CatalogRow(
     val extraArgs: Map<String, String> = emptyMap(),
     val seasonalOccurrence: String? = null,
     val seasonalValidUntil: Long? = null,
-    val seasonalRevision: Long? = null
+    val rowRevision: Long? = null
 ) {
     val apiType: String
         get() = rawType.trim().ifBlank { type.toApiString() }
@@ -86,7 +86,7 @@ fun CatalogRow.mergeCatalogPage(
         .map { "${it.apiType}:${it.id}" }
         .toHashSet()
     val newItems = incomingItems.filter { item ->
-        "${item.apiType}:${item.id}" !in existingIds
+        existingIds.add("${item.apiType}:${item.id}")
     }
     val mergedItems = items + newItems
     val requestedSkip = nextCatalogSkip()

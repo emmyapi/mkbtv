@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
@@ -80,7 +77,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -88,7 +84,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.MetaPreview
@@ -101,8 +96,6 @@ import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
-import com.nuvio.tv.ui.util.localizedContentType
-import com.nuvio.tv.ui.util.localizedGenreLabel
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -130,33 +123,17 @@ internal fun DiscoverSection(
     onVoiceRequestHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val filterFocusRequester = remember { FocusRequester() }
-    val contentFocusRequester = LocalContentFocusRequester.current
     val sidebarExpanded = LocalSidebarExpanded.current
     val showingResults = uiState.discoverResults.isNotEmpty() && !uiState.discoverLoading
+    val filterFocus = rememberBrowseFilterFocus(showingResults, blockFilterFocus)
     var editingKeyword by remember { mutableStateOf(false) }
-    var gridHasFocus by remember(showingResults) { mutableStateOf(false) }
-    var requestFilterFocus by remember { mutableStateOf(!blockFilterFocus && !sidebarExpanded) }
-    val browsingResults = gridHasFocus && !requestFilterFocus && !sidebarExpanded
-    val controlsVisible = !showingResults || sidebarExpanded || requestFilterFocus ||
-        (!gridHasFocus && !blockFilterFocus)
-
-    LaunchedEffect(requestFilterFocus, blockFilterFocus, sidebarExpanded) {
-        if (!requestFilterFocus || blockFilterFocus || sidebarExpanded) return@LaunchedEffect
-        filterFocusRequester.requestFocusAfterFrames()
-        requestFilterFocus = false
-    }
-
-    androidx.activity.compose.BackHandler(enabled = browsingResults && !blockFilterFocus) {
-        requestFilterFocus = true
-    }
 
     val (voice, launchVoiceSearch) = rememberVoiceSearch(language = "da-DK") { phrase ->
         onFilterEvent(SearchEvent.ApplyDiscoverVoiceQuery(phrase))
     }
     androidx.activity.compose.BackHandler(enabled = voice.listening && !sidebarExpanded) {
         voice.stop()
-        if (gridHasFocus) requestFilterFocus = true
+        if (filterFocus.browsingResults) filterFocus.showFilters()
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -165,7 +142,7 @@ internal fun DiscoverSection(
         lifecycle.withResumed {
             onVoiceRequestHandled()
             editingKeyword = false
-            requestFilterFocus = true
+            filterFocus.showFilters()
             if (phrase.isEmpty()) {
                 if (!voice.listening) launchVoiceSearch()
             } else {
@@ -175,12 +152,7 @@ internal fun DiscoverSection(
         }
     }
 
-    val anyLabel = stringResource(R.string.discover_filter_any)
     val localContext = LocalContext.current
-    fun typeLabel(type: String) = if (type == DISCOVER_TYPE_ANY) anyLabel else localizedContentType(localContext, type)
-    val catalogOptions = DiscoverCatalogOption.entries.filter { it.availableFor(uiState.selectedDiscoverType) }
-    val selectedCatalog = catalogOptions.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey } ?: DiscoverCatalogOption.ALL
-    val selectedGenreLabel = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: anyLabel
 
     if (editingKeyword) {
         DiscoverKeywordDialog(
@@ -214,75 +186,23 @@ internal fun DiscoverSection(
                 )
             }
         }
-        if (controlsVisible) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-            ) {
-                Button(
-                    onClick = { voice.stop(); editingKeyword = true },
-                    scale = ButtonDefaults.scale(focusedScale = 1f),
-                    modifier = Modifier.weight(1f)
-                        .focusRequester(contentFocusRequester)
-                        .focusRequester(filterFocusRequester)
-                        .focusProperties { canFocus = !blockFilterFocus }
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (uiState.discoverKeyword.isEmpty()) {
-                            stringResource(R.string.discover_add_keyword)
-                        } else {
-                            stringResource(R.string.discover_current_keyword, uiState.discoverKeyword)
-                        },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
+        if (filterFocus.controlsVisible) {
+            BrowseFilterToolbar(
+                keyword = uiState.discoverKeyword,
+                focus = filterFocus,
+                voiceAvailable = voice.available,
+                voiceListening = voice.listening,
+                onEditKeyword = { voice.stop(); editingKeyword = true },
+                onVoice = launchVoiceSearch,
+                onReset = { voice.stop(); onFilterEvent(SearchEvent.ResetDiscoverFilters) }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                TypeFilter(uiState.selectedDiscoverType, blockFilterFocus) {
+                    onFilterEvent(SearchEvent.SelectDiscoverType(it))
                 }
-                if (voice.available) {
-                    Button(
-                        onClick = launchVoiceSearch,
-                        modifier = Modifier.focusProperties { canFocus = !blockFilterFocus }
-                    ) {
-                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(if (voice.listening) R.string.discover_voice_listening else R.string.cd_voice_search))
-                    }
+                CatalogFilter(uiState.selectedDiscoverType, uiState.selectedDiscoverCatalogKey, blockFilterFocus) {
+                    onFilterEvent(SearchEvent.SelectDiscoverCatalog(it))
                 }
-                Button(
-                    onClick = { voice.stop(); onFilterEvent(SearchEvent.ResetDiscoverFilters) },
-                    modifier = Modifier.focusProperties { canFocus = !blockFilterFocus }
-                ) { Text(stringResource(R.string.discover_reset_filters)) }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-            ) {
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_filter_type),
-                    value = typeLabel(uiState.selectedDiscoverType),
-                    selectedValue = uiState.selectedDiscoverType,
-                    options = discoverTypes.map { DiscoverOption(typeLabel(it), it) },
-                    onSelect = { option ->
-                        onFilterEvent(SearchEvent.SelectDiscoverType(option.value))
-                    },
-                    blockFocus = blockFilterFocus
-                )
-
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_filter_catalog),
-                    value = stringResource(selectedCatalog.label),
-                    selectedValue = uiState.selectedDiscoverCatalogKey,
-                    options = catalogOptions.map { DiscoverOption(stringResource(it.label), it.key) },
-                    onSelect = { option ->
-                        onFilterEvent(SearchEvent.SelectDiscoverCatalog(option.value))
-                    },
-                    blockFocus = blockFilterFocus
-                )
-
                 if (uiState.movieReleasesEnabled && uiState.selectedDiscoverType != "series") {
                     MovieReleasePicker(
                         value = uiState.discoverReleaseWindow,
@@ -291,73 +211,17 @@ internal fun DiscoverSection(
                         blockFocus = blockFilterFocus
                     )
                 }
-
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_filter_genre),
-                    value = selectedGenreLabel,
-                    selectedValue = uiState.selectedDiscoverGenre.orEmpty(),
-                    options = listOf(DiscoverOption(anyLabel, "")) + discoverGenres.map {
-                        DiscoverOption(localizedGenreLabel(it), it)
-                    },
-                    onSelect = { option ->
-                        onFilterEvent(SearchEvent.SelectDiscoverGenre(option.value.takeIf { it.isNotEmpty() }))
-                    },
-                    blockFocus = blockFilterFocus
-                )
+                GenreFilter(uiState.selectedDiscoverGenre, blockFilterFocus) {
+                    onFilterEvent(SearchEvent.SelectDiscoverGenre(it))
+                }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-            ) {
-                val periodOptions = DiscoverPeriod.entries.map { DiscoverOption(stringResource(it.labelResource), it.name) }
-                val sortOptions = DiscoverSort.entries.map { DiscoverOption(stringResource(it.labelResource), it.name) }
-                val ratingOptions = listOf(DiscoverOption(anyLabel, "")) + (1..10).map { DiscoverOption("$it+", it.toString()) }
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_watch_status),
-                    value = stringResource(uiState.discoverWatch.labelResource),
-                    selectedValue = uiState.discoverWatch.name,
-                    options = DiscoverWatch.entries.map { DiscoverOption(stringResource(it.labelResource), it.name) },
-                    onSelect = {
-                        onFilterEvent(SearchEvent.SelectDiscoverWatch(DiscoverWatch.valueOf(it.value)))
-                    },
-                    blockFocus = blockFilterFocus
-                )
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_period),
-                    value = stringResource(uiState.discoverPeriod.labelResource),
-                    selectedValue = uiState.discoverPeriod.name,
-                    options = periodOptions,
-                    onSelect = {
-                        onFilterEvent(SearchEvent.SelectDiscoverPeriod(DiscoverPeriod.valueOf(it.value)))
-                    },
-                    blockFocus = blockFilterFocus
-                )
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_min_rating),
-                    value = uiState.discoverMinRating?.let { "$it+" } ?: anyLabel,
-                    selectedValue = uiState.discoverMinRating?.toString().orEmpty(),
-                    options = ratingOptions,
-                    onSelect = {
-                        onFilterEvent(SearchEvent.SelectDiscoverMinRating(it.value.toIntOrNull()))
-                    },
-                    blockFocus = blockFilterFocus
-                )
-                DiscoverDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.discover_sort),
-                    value = stringResource(uiState.discoverSort.labelResource),
-                    selectedValue = uiState.discoverSort.name,
-                    options = sortOptions,
-                    onSelect = {
-                        onFilterEvent(SearchEvent.SelectDiscoverSort(DiscoverSort.valueOf(it.value)))
-                    },
-                    blockFocus = blockFilterFocus
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                WatchFilter(uiState.discoverWatch, blockFilterFocus) { onFilterEvent(SearchEvent.SelectDiscoverWatch(it)) }
+                PeriodFilter(uiState.discoverPeriod, blockFilterFocus) { onFilterEvent(SearchEvent.SelectDiscoverPeriod(it)) }
+                RatingFilter(uiState.discoverMinRating, blockFilterFocus) { onFilterEvent(SearchEvent.SelectDiscoverMinRating(it)) }
+                BrowseFilter(R.string.discover_sort, uiState.discoverSort.name, DiscoverSort.entries.map {
+                    DiscoverOption(stringResource(it.labelResource), it.name)
+                }, blockFilterFocus) { onFilterEvent(SearchEvent.SelectDiscoverSort(DiscoverSort.valueOf(it))) }
             }
         }
 
@@ -438,55 +302,47 @@ internal fun DiscoverSection(
             }
 
             uiState.discoverResults.isNotEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .then(if (controlsVisible) Modifier else Modifier.focusRequester(contentFocusRequester))
-                        .onFocusChanged { gridHasFocus = it.hasFocus }
-                        .focusGroup()
-                ) {
-                    DiscoverGrid(
-                        items = uiState.discoverResults,
-                        resolveArtwork = resolveArtwork,
-                        resolveSeriesBadge = resolveSeriesBadge.takeIf { uiState.discoverWatch == DiscoverWatch.ANY },
-                        movieRelease = uiState::movieRelease,
-                        requestMovieReleases = requestMovieReleases.takeIf {
-                            uiState.lookupDiscoverReleases
-                        },
-                        posterPattern = uiState.discoverPosterPattern,
-                        showLabels = uiState.posterLabelsEnabled,
-                        posterCardStyle = posterCardStyle,
-                        watchedMovieIds = watchedMovieIds,
-                        watchedSeriesIds = watchedSeriesIds,
-                        focusResults = focusResults,
-                        firstItemFocusRequester = firstItemFocusRequester,
-                        focusedItemIndex = focusedItemIndex,
-                        shouldRestoreFocusedItem = shouldRestoreFocusedItem,
-                        onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
-                        onItemFocused = onDiscoverItemFocused,
-                        onUpFromFirstRow = { requestFilterFocus = true },
-                        browsingResults = browsingResults,
-                        pageError = uiState.discoverError,
-                        canLoadMore = uiState.discoverHasMore,
-                        isLoadingMore = uiState.discoverLoadingMore,
-                        onLoadMore = if (uiState.discoverError) {
-                            { onFilterEvent(SearchEvent.RetryDiscover) }
-                        } else onLoadMore,
-                        onItemClick = { _, item ->
-                            HeroBackdropState.update(item.backdropUrl)
-                            onNavigateToDetail(
-                                item.id,
-                                item.apiType,
-                                item.sourceAddonBaseUrl.orEmpty()
-                            )
-                        },
-                        onItemLongPress = { item ->
-                            onItemLongPress(item, item.sourceAddonBaseUrl.orEmpty())
-                        },
-                        filterKey = listOf(uiState.selectedDiscoverType, uiState.selectedDiscoverCatalogKey,
-                            uiState.selectedDiscoverGenre, uiState.discoverKeyword, uiState.discoverPeriod,
-                            uiState.discoverMinRating, uiState.discoverWatch, uiState.discoverSort, uiState.discoverReleaseWindow)
-                    )
-                }
+                DiscoverGrid(
+                    items = uiState.discoverResults,
+                    resolveArtwork = resolveArtwork,
+                    resolveSeriesBadge = resolveSeriesBadge.takeIf { uiState.discoverWatch == DiscoverWatch.ANY },
+                    movieRelease = uiState::movieRelease,
+                    requestMovieReleases = requestMovieReleases.takeIf {
+                        uiState.lookupDiscoverReleases
+                    },
+                    posterPattern = uiState.discoverPosterPattern,
+                    showLabels = uiState.posterLabelsEnabled,
+                    posterCardStyle = posterCardStyle,
+                    watchedMovieIds = watchedMovieIds,
+                    watchedSeriesIds = watchedSeriesIds,
+                    focusResults = focusResults,
+                    firstItemFocusRequester = firstItemFocusRequester,
+                    focusedItemIndex = focusedItemIndex,
+                    shouldRestoreFocusedItem = shouldRestoreFocusedItem,
+                    onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
+                    onItemFocused = onDiscoverItemFocused,
+                    filterFocus = filterFocus,
+                    pageError = uiState.discoverError,
+                    canLoadMore = uiState.discoverHasMore,
+                    isLoadingMore = uiState.discoverLoadingMore,
+                    onLoadMore = if (uiState.discoverError) {
+                        { onFilterEvent(SearchEvent.RetryDiscover) }
+                    } else onLoadMore,
+                    onItemClick = { _, item ->
+                        HeroBackdropState.update(item.backdropUrl)
+                        onNavigateToDetail(
+                            item.id,
+                            item.apiType,
+                            item.sourceAddonBaseUrl.orEmpty()
+                        )
+                    },
+                    onItemLongPress = { item ->
+                        onItemLongPress(item, item.sourceAddonBaseUrl.orEmpty())
+                    },
+                    filterKey = listOf(uiState.selectedDiscoverType, uiState.selectedDiscoverCatalogKey,
+                        uiState.selectedDiscoverGenre, uiState.discoverKeyword, uiState.discoverPeriod,
+                        uiState.discoverMinRating, uiState.discoverWatch, uiState.discoverSort, uiState.discoverReleaseWindow)
+                )
             }
 
             uiState.discoverTotal == 0 && !uiState.discoverReleasePending -> {
@@ -769,8 +625,7 @@ internal fun DiscoverGrid(
     shouldRestoreFocusedItem: Boolean,
     onRestoreFocusedItemHandled: () -> Unit,
     onItemFocused: (Int) -> Unit,
-    onUpFromFirstRow: () -> Unit,
-    browsingResults: Boolean,
+    filterFocus: BrowseFilterFocus,
     pageError: Boolean,
     canLoadMore: Boolean,
     isLoadingMore: Boolean,
@@ -784,6 +639,7 @@ internal fun DiscoverGrid(
     val context = LocalContext.current
     val restoreFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
+    val browsingResults = filterFocus.browsingResults
     if (requestMovieReleases != null) {
         LaunchedEffect(gridState, items, requestMovieReleases) {
             snapshotFlow {
@@ -887,17 +743,8 @@ internal fun DiscoverGrid(
             minSize = if (globalLandscape) posterCardStyle.height else adaptiveStyle.width
         ),
         modifier = Modifier.fillMaxSize()
+            .then(filterFocus.gridModifier(gridState) { it.index == focusedItemIndex })
             .focusRestorer { focusedItemRequester }
-            .onPreviewKeyEvent { event ->
-                val key = event.nativeKeyEvent
-                if (key.action == AndroidKeyEvent.ACTION_DOWN && key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP &&
-                    key.repeatCount == 0 && browsingResults &&
-                    gridState.layoutInfo.visibleItemsInfo.any { it.index == focusedItemIndex && it.row == 0 }
-                ) {
-                    onUpFromFirstRow()
-                    true
-                } else false
-            }
             .dpadVerticalFastScroll(
                 scrollableState = gridState,
                 onFastScrollingChanged = { active ->

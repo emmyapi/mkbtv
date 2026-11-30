@@ -13,8 +13,15 @@ internal data class NativeLibraryOperation(
     val add: Map<String, Long>? = null,
     val remove: List<String>? = null,
     val contentId: String? = null,
-    val contentType: String? = null
+    val contentType: String? = null,
+    val before: NativeLibraryIdentity? = null,
+    val after: NativeLibraryIdentity? = null
 )
+
+// Old playlists and new additions follow membership time until their owner arranges them.
+internal fun <T> manualPlaylistOrder(
+    rank: (T) -> Int?, added: (T) -> Long, type: (T) -> String, id: (T) -> String
+): Comparator<T> = compareBy<T> { rank(it) ?: Int.MAX_VALUE }.thenBy(added).thenBy(type).thenBy(id)
 
 internal data class NativeLibraryRequest(
     val profile: Int,

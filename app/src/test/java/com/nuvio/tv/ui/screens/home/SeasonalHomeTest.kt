@@ -14,7 +14,6 @@ import com.nuvio.tv.domain.model.seasonalHomeOrder
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.screens.addon.collectionMoveTarget
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,60 +31,48 @@ class SeasonalHomeTest {
     private val row = CatalogRow(addon.id, addon.name, addon.baseUrl, "seasonal", "Christmas",
         ContentType.UNKNOWN, "mixed", listOf(card("tt1"), card("tt2"), card("tt3", ContentType.SERIES)),
         seasonalOccurrence = addon.seasonalOccurrence, seasonalValidUntil = addon.seasonalValidUntil,
-        seasonalRevision = addon.configVersion)
+        rowRevision = addon.configVersion)
     private val history = SeasonalHistory(3, addon.baseUrl, emptyMap(), emptySet())
 
-    @Test fun sameWindowAndProfileAreRequiredEvenWhenOffline() {
-        assertTrue(row.validSeasonalWindow(addon, 3, 26_999L))
-        assertFalse(row.validSeasonalWindow(addon, 3, 27_000L))
-        assertFalse(row.validSeasonalWindow(addon.copy(seasonalOccurrence = "new-year"), 3, 26_999L))
-        assertFalse(row.validSeasonalWindow(addon.copy(baseUrl = "other"), 3, 26_999L))
-        assertFalse(row.validSeasonalWindow(addon, 2, 26_999L))
-        assertNull(row.excludeSeasonalHistory(null))
-        assertNull(row.excludeSeasonalHistory(history.copy(profileId = 2)))
-    }
-
-    @Test fun filteringKeepsOneCardThenNoneAndUndoRestoresEligibility() {
-        val played = history.copy(watched = mapOf("tt1" to 10L), startedSeries = setOf("tt3"))
-        assertEquals(listOf("tt2"), row.excludeSeasonalHistory(played)!!.items.map { it.id })
-        assertTrue(row.excludeSeasonalHistory(played.copy(watched = mapOf("tt1" to 10L, "tt2" to 20L)))!!.items.isEmpty())
-        assertEquals(row, row.excludeSeasonalHistory(history))
-        assertEquals("series", row.items.last().apiType)
-    }
-
-    @Test fun rewatchAcceptsOnlyTheRecordedHistoricalWatchUnderEitherAlias() {
-        val row = row.copy(items = listOf(card("tt1").copy(seasonalRewatchAt = 10L, seasonalTmdbId = "tmdb:1")))
-        assertEquals(row, row.excludeSeasonalHistory(history.copy(watched = mapOf("tmdb:1" to 10L))))
-        assertTrue(row.excludeSeasonalHistory(history.copy(watched = mapOf("tmdb:1" to 11L)))!!.items.isEmpty())
+    @Test fun visibleCardsRespectLocalWatchesRewatchesAndStartedSeries() {
+        val rewatch = row.copy(items = listOf(row.items.first().copy(
+            seasonalRewatchAt = 10L, seasonalTmdbId = "tmdb:1")) + row.items.drop(1))
+        val played = history.copy(watched = mapOf("tmdb:1" to 10L, "tt2" to 5L), startedSeries = setOf("tt3"))
+        assertEquals(listOf("tt1"), rewatch.excludeSeasonalHistory(played)!!.items.map { it.id })
+        assertTrue(rewatch.excludeSeasonalHistory(played.copy(watched = played.watched + ("tmdb:1" to 11L)))!!.items.isEmpty())
+        assertEquals(rewatch, rewatch.excludeSeasonalHistory(history))
+        assertNull(rewatch.excludeSeasonalHistory(null))
+        assertNull(rewatch.excludeSeasonalHistory(history.copy(profileId = 2)))
     }
 
     @Test fun removalOrRefillWaitsForFocusReleaseButCalendarExpiryWinsImmediately() {
         val refill = row.copy(items = listOf(card("tt4")))
         assertEquals(row, seasonalSnapshotForDisplay(refill, addon, 3, 25_000L, history, row))
         assertEquals(refill, seasonalSnapshotForDisplay(refill, addon, 3, 25_000L, history, null))
+        val page = row.copy(items = row.items + card("tt4"), currentPage = 1, nextSkip = 4, hasMore = false)
+        val watched = history.copy(watched = mapOf("tt1" to 10L))
+        assertEquals(page, seasonalSnapshotForDisplay(page, addon, 3, 25_000L, watched, row))
+        assertEquals(row.copy(hasMore = false), seasonalSnapshotForDisplay(page.copy(rowRevision = 2), addon, 3, 25_000L, watched, row))
         val exhausted = addon.copy(catalogs = emptyList())
         assertEquals(row, seasonalSnapshotForDisplay(refill, exhausted, 3, 25_000L, history, row))
         assertNull(seasonalSnapshotForDisplay(refill, exhausted, 3, 25_000L, history, null))
         assertNull(seasonalSnapshotForDisplay(refill, addon, 3, 27_000L, history, row))
         assertNull(seasonalSnapshotForDisplay(refill, addon, 4, 25_000L, history, row))
+        assertNull(seasonalSnapshotForDisplay(refill, addon.copy(baseUrl = "other"), 3, 25_000L, history, row))
+        assertNull(seasonalSnapshotForDisplay(refill, addon.copy(seasonalOccurrence = "new-year"), 3, 25_000L, history, row))
     }
 
-    @Test fun seasonalDefaultsToBottomAndFollowsNewCatalogsAndCollections() {
+    @Test fun seasonalPositionFollowsTheSavedHomeOrderWhenNewRowsAppear() {
         val key = row.legacyKey()
-        val merged = listOf("movies", key, "custom-list", "collection_new")
+        val incoming = listOf("movies", key, "custom-list", "collection_new")
         val bottom = listOf("movies", "custom-list", "collection_new", key)
-        assertEquals(bottom, seasonalHomeOrder(merged))
-        assertEquals(bottom, seasonalHomeOrder(merged, listOf("movies")))
-        assertEquals(bottom, seasonalHomeOrder(merged, listOf("movies", key)))
-        assertEquals(listOf("movies"), seasonalHomeOrder(listOf("movies"), listOf(key)))
-    }
-
-    @Test fun manualFirstAndMiddlePositionsSurviveNewRows() {
-        val key = row.legacyKey()
-        for (saved in listOf(listOf(key, "movies"), listOf("movies", key, "custom-list"))) {
-            val merged = saved + "collection_new"
-            assertEquals(merged, seasonalHomeOrder(merged, saved))
+        for (saved in listOf(emptyList(), listOf("movies"), listOf("movies", key))) {
+            assertEquals(bottom, seasonalHomeOrder(incoming, saved))
         }
+        for (saved in listOf(listOf(key, "movies"), listOf("movies", key, "custom-list"))) {
+            assertEquals(saved + "collection_new", seasonalHomeOrder(saved + "collection_new", saved))
+        }
+        assertEquals(listOf("movies"), seasonalHomeOrder(listOf("movies"), listOf(key)))
     }
 
     @Test fun stableIdentitySupportsSettingsDuringCalendarGaps() {

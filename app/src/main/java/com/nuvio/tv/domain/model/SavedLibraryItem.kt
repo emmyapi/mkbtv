@@ -22,7 +22,8 @@ data class SavedLibraryItem(
     val imdbId: String? = null,
     val tmdbId: Int? = null,
     val ageRating: String? = null,
-    val status: String? = null
+    val status: String? = null,
+    val playlistRanks: Map<String, Int>? = null
 ) {
     val memberships: Map<String, Long>
         get() = playlistAddedAt ?: mapOf(LOCAL_LIBRARY_LIST_KEY to addedAt)
@@ -30,7 +31,7 @@ data class SavedLibraryItem(
     fun withoutPlaylist(key: String): SavedLibraryItem? {
         if (key !in memberships) return this
         val remaining = memberships - key
-        return if (remaining.isEmpty()) null else copy(playlistAddedAt = remaining)
+        return if (remaining.isEmpty()) null else copy(playlistAddedAt = remaining, playlistRanks = playlistRanks?.minus(key))
     }
 
     fun toMetaPreview(): MetaPreview {

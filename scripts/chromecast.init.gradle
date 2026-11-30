@@ -4,6 +4,8 @@ gradle.beforeProject { project ->
     project.layout.buildDirectory.set(new File(modules, module))
     project.pluginManager.withPlugin('com.android.application') {
         project.androidComponents.finalizeDsl { android ->
+            // The regular assembly runs release lint. This entry point only packages a local TV update.
+            android.lint.checkReleaseBuilds = false
             android.splits.abi.enable = false
             android.defaultConfig.ndk.abiFilters.clear()
             android.defaultConfig.ndk.abiFilters.add('armeabi-v7a')

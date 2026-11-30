@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+if [[ ${MKBTV_BUILD_ROOT:-} != /* ]]; then
+    echo 'Set MKBTV_BUILD_ROOT to an absolute private directory for this checkout.' >&2
+    exit 2
+fi
+for option in "$@"; do
+    case "$option" in
+        --info|--stacktrace|--full-stacktrace|--profile) ;;
+        *) echo "Unsupported Gradle diagnostic option: $option" >&2; exit 2 ;;
+    esac
+done
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+mkdir -p -- "$MKBTV_BUILD_ROOT"
+MKBTV_BUILD_ROOT=$(cd -- "$MKBTV_BUILD_ROOT" && pwd -P)
+export MKBTV_BUILD_ROOT
+exec 9>"$MKBTV_BUILD_ROOT/build.lock"
+flock 9
+
+export GRADLE_USER_HOME="$MKBTV_BUILD_ROOT/gradle"
+export TMPDIR="$MKBTV_BUILD_ROOT/tmp"
+mkdir -p -- "$TMPDIR"
+./gradlew --console=plain --max-workers=3 \
+    -Dorg.gradle.daemon.idletimeout=300000 \
+    --project-cache-dir "$MKBTV_BUILD_ROOT/project-cache" \
+    --init-script "$PWD/scripts/chromecast.init.gradle" \
+    "-Djava.io.tmpdir=$TMPDIR" \
+    "-Pkotlin.project.persistent.dir=$MKBTV_BUILD_ROOT/kotlin" \
+    "$@" :app:packageFullDebug 9>&- >&2
+
+apk="$MKBTV_BUILD_ROOT/modules/app/outputs/apk/full/debug/app-full-debug.apk"
+if [[ ! -s $apk ]]; then
+    echo "Gradle completed without the expected APK at $apk" >&2
+    exit 1
+fi
+printf '%s\n' "$apk"

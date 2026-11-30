@@ -1,0 +1,12 @@
+def modules = new File(System.getenv('MKBTV_BUILD_ROOT'), 'modules')
+gradle.beforeProject { project ->
+    def module = project.path == ':' ? 'root' : project.path.substring(1).replace(':', '/')
+    project.layout.buildDirectory.set(new File(modules, module))
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            android.splits.abi.enable = false
+            android.defaultConfig.ndk.abiFilters.clear()
+            android.defaultConfig.ndk.abiFilters.add('armeabi-v7a')
+        }
+    }
+}

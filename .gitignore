@@ -42,6 +42,8 @@ db/
 backups/
 .supabase_db.env
 scripts/*
+!scripts/build-chromecast
+!scripts/chromecast.init.gradle
 !scripts/generate-release-notes.sh
 !scripts/generate_release_notes.py
 !scripts/release_notes/

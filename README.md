@@ -24,6 +24,15 @@ cd mkbtv
 
 The mkbtv launcher is in the `fullDebug` variant. Gradle writes the APKs under `app/build/outputs/apk/full/debug/`. Choose the APK for your TV’s CPU architecture or the universal APK. A fresh checkout uses the Android SDK’s local debug signing key. To update an existing installation, supply the keystore that signed it. For cloud login and optional provider integrations, use your own settings in `local.properties`. Available property names are listed in [the example configuration](local.example.properties).
 
+To rebuild an ARMv7 Chromecast APK on Linux, keep the same checkout and dedicate a private build directory to it. Configure the original keystore when building an update.
+
+```sh
+export MKBTV_BUILD_ROOT="$HOME/.cache/mkbtv/chromecast"
+./scripts/build-chromecast
+```
+
+The command runs `:app:packageFullDebug` for `armeabi-v7a`, prints the signed APK path and sends Gradle progress to stderr. Keep the build directory between edits to reuse dependencies, compiled classes and packaged resources. Builds sharing that directory run one at a time. Add `--info` to inspect which tasks reran. Use the `:app:assembleFullDebug` command above for full assembly and verification.
+
 For a small mkbtv change, run the existing tests for the behavior you changed. For example, use `./gradlew :app:testFullDebugUnitTest --tests "*SavedLibraryFiltersTest"` for Library filter logic. Reuse an existing case when it exercises the same path. Add a case when it catches a distinct regression. For clipping or remote navigation, check the affected screen with the relevant control focused.
 
 The Home poster regression test drives both layouts with D-pad input and measures card bounds on animation frames. Run it on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.

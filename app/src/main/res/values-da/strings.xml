@@ -836,9 +836,9 @@
     <string name="layout_section_focused">Fokuseret poster</string>
     <string name="layout_section_focused_desc">Avanceret adfærd for fokuserede posterkort.</string>
     <string name="layout_expand_poster">Udvid fokuseret poster til baggrundsbillede</string>
-    <string name="layout_expand_poster_sub">Udvid fokuseret poster efter inaktivitetsforsinkelse.</string>
+    <string name="layout_expand_poster_sub">På forsiden følger den brede forhåndsvisning med, når du går til en anden plakat i rækken.</string>
     <string name="layout_expand_delay">Forsinkelse for udvidelse af baggrundsbilled</string>
-    <string name="layout_expand_delay_sub">Hvor længe der skal ventes før fokuserede kort udvides.</string>
+    <string name="layout_expand_delay_sub">Hvor længe fokus skal stå på en plakat, før den første forhåndsvisning åbner i rækken.</string>
     <string name="layout_autoplay_trailer">Afspil trailer automatisk</string>
     <string name="layout_autoplay_trailer_expanded">Afspil trailer automatisk i udvidet kort</string>
     <string name="layout_autoplay_trailer_sub">Afspil trailer-forhåndsvisning for fokuseret indhold når tilgængeligt.</string>

@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,6 +63,8 @@ import com.nuvio.tv.ui.util.StableMap
 import com.nuvio.tv.ui.util.StableRef
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import com.nuvio.tv.ui.util.recompositionHighlighter
+import com.nuvio.tv.ui.components.PosterRowExpansion
+import com.nuvio.tv.ui.components.rememberPosterRowExpansion
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -157,6 +160,7 @@ internal fun ModernHomeRowsList(
     val latestOnActiveRowKeyChange = rememberUpdatedState(onActiveRowKeyChange)
     val latestOnActiveItemIndexChange = rememberUpdatedState(onActiveItemIndexChange)
 
+    var focusedRowExpansion by remember { mutableStateOf<PosterRowExpansion?>(null) }
     val rowFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val stableItemFocusRequestersByRow = remember { mutableMapOf<String, StableRef<MutableMap<Int, FocusRequester>>>() }
 
@@ -303,16 +307,17 @@ internal fun ModernHomeRowsList(
                     }
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
+                    val hasExpandedPoster = focusedRowExpansion?.isOpen == true || expandedCatalogFocusKey.value != null
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionUp &&
                         effectiveExpandEnabled &&
-                        expandedCatalogFocusKey.value != null &&
+                        hasExpandedPoster &&
                         activeRowKey.value == firstRowKey
                     ) return@onPreviewKeyEvent true
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionDown &&
                         effectiveExpandEnabled &&
-                        expandedCatalogFocusKey.value != null &&
+                        hasExpandedPoster &&
                         activeRowKey.value == lastRowKey
                     ) return@onPreviewKeyEvent true
                     val blockKey = if (layoutDirection == LayoutDirection.Rtl)
@@ -321,7 +326,7 @@ internal fun ModernHomeRowsList(
                         event.type == KeyEventType.KeyDown &&
                         event.key == blockKey &&
                         effectiveExpandEnabled &&
-                        expandedCatalogFocusKey.value != null &&
+                        hasExpandedPoster &&
                         activeItemIndex.value == 0
                     ) return@onPreviewKeyEvent true
                     false
@@ -380,11 +385,13 @@ internal fun ModernHomeRowsList(
                 key = { index, row -> "${row.key}_$index" },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
             ) { _, row ->
+                val rowExpansion = rememberPosterRowExpansion()
                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
                 }
-                val stableOnRowItemFocused = remember {
+                val stableOnRowItemFocused = remember(rowExpansion) {
                     { rowKey: String, index: Int, isContinueWatchingRow: Boolean ->
+                        focusedRowExpansion = rowExpansion
                         val rowBecameActive = activeRowKey.value != rowKey
                         val itemChanged = activeItemIndex.value != index
                         
@@ -434,6 +441,7 @@ internal fun ModernHomeRowsList(
                 }
                 ModernRowSection(
                     row = row,
+                    rowExpansion = rowExpansion,
                     isActiveRow = isActiveRowLambda,
                     rowFocusRequester = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
                     rowTitleBottom = 14.dp, // rowTitleBottom

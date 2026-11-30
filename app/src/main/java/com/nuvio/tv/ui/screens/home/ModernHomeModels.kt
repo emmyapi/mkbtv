@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.Collection
@@ -281,6 +282,14 @@ internal fun ModernCarouselItem.catalogCardMetrics(
     }
 }
 
+internal fun ModernCarouselItem.expandedCatalogCardWidth(base: ModernCatalogCardMetrics, useLandscapePosters: Boolean): Dp {
+    // The configured landscape width is already the final size, including its pixel rounding.
+    if (payload !is ModernPayload.Catalog || useLandscapePosters || metaPreview?.posterShape == PosterShape.LANDSCAPE) {
+        return base.width
+    }
+    return maxOf(base.width, base.height * (16f / 9f))
+}
+
 internal fun ModernCarouselItem.catalogCardRequestMetrics(
     useLandscapePosters: Boolean,
     portraitCardWidth: androidx.compose.ui.unit.Dp,
@@ -298,12 +307,7 @@ internal fun ModernCarouselItem.catalogCardRequestMetrics(
     )
     if (!expandEnabled) return base
 
-    val expandedWidth = if (useLandscapePosters && payload !is ModernPayload.CollectionFolder) {
-        base.width
-    } else {
-        base.height * (16f / 9f)
-    }
-    return base.copy(width = maxOf(base.width, expandedWidth))
+    return base.copy(width = expandedCatalogCardWidth(base, useLandscapePosters))
 }
 
 

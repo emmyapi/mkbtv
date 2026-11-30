@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,7 +48,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -86,7 +87,7 @@ import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import kotlinx.coroutines.delay
 
 private const val BACKDROP_ASPECT_RATIO = 16f / 9f
-private const val TRAILER_PREVIEW_REQUEST_FOCUS_DEBOUNCE_MS = 140L
+private const val POSTER_ARTWORK_FOCUS_DEBOUNCE_MS = 150L
 private val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 private val YEAR_RANGE_REGEX = Regex("""^((19|20)\d{2})\s*[-–]\s*((19|20)\d{2})?$""")
 
@@ -143,61 +144,81 @@ fun ContentCard(
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
     var interactionNonce by remember { mutableIntStateOf(0) }
-    var isBackdropExpanded by remember { mutableStateOf(false) }
+    val isPlaceholderItem = item.poster == PLACEHOLDER_IMAGE_URL || item.id.startsWith("__placeholder_")
+    val canExpand = effectiveExpandEnabled && !isPlaceholderItem
+    val posterRow = LocalCatalogPosterRow.current
+    val rowExpansion = posterRow?.expansion
+    val slot = if (canExpand && rowExpansion != null) {
+        remember(rowExpansion, focusRequester, item.apiType, item.id) {
+            rowExpansion.slotFor(focusRequester ?: item.id)
+        }
+    } else null
+    val density = LocalDensity.current
+    val extraWidthPx = with(density) {
+        (expandedCardWidth.roundToPx() - baseCardWidth.roundToPx()).coerceAtLeast(0)
+    }
+    fun focusExpansion() {
+        if (rowExpansion == null) return
+        if (slot == null) rowExpansion.clear() else rowExpansion.focus(slot, extraWidthPx)
+    }
+    if (rowExpansion != null) {
+        DisposableEffect(rowExpansion, slot) {
+            if (isFocused && slot == null) rowExpansion.clear()
+            onDispose { if (slot != null) rowExpansion.release(slot) }
+        }
+    }
+
+    var dwellElapsed by remember(item.apiType, item.id, canExpand) { mutableStateOf(false) }
+    val isBackdropExpanded = slot?.showsBackdrop ?: dwellElapsed
+    if (isFocused && isBackdropExpanded && extraWidthPx > 0 && slot != null && posterRow != null) {
+        RevealExpandingPoster(
+            posterRow.listState, posterRow.focusedIndex.intValue, slot,
+            with(density) { expandedCardWidth.roundToPx() }
+        ) { isFocused }
+    }
+    var artworkSettled by remember(slot) { mutableStateOf(false) }
+    val showBackdropArtwork = isBackdropExpanded && (slot == null || artworkSettled)
     var trailerFirstFrameRendered by remember(trailerPreviewUrl) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(isBackdropExpanded) {
-        onBackdropExpandedChanged?.invoke(isBackdropExpanded)
+    if (onBackdropExpandedChanged != null) {
+        LaunchedEffect(isBackdropExpanded) { onBackdropExpandedChanged(isBackdropExpanded) }
     }
-    // The card always tracks live focus so the title marquee can scroll while the card is focused,
-    // even when the backdrop-expand / trailer features (which otherwise drive isFocused) are off.
-    val needsFocusState = true
-    val lastFocusedRef = remember { booleanArrayOf(false) }
-
-    val isPlaceholderItem = item.poster == PLACEHOLDER_IMAGE_URL
-
-    if (effectiveExpandEnabled && !isPlaceholderItem) {
-        LaunchedEffect(
-            focusedPosterBackdropExpandDelaySeconds,
-            isFocused,
-            interactionNonce,
-            item.id
-        ) {
-            if (!isFocused) {
-                isBackdropExpanded = false
-                return@LaunchedEffect
-            }
-
+    if (canExpand && isFocused) {
+        LaunchedEffect(focusedPosterBackdropExpandDelaySeconds, interactionNonce, slot, extraWidthPx, item.id) {
+            // A focused placeholder can become a real card without another focus event.
+            if (!isFocused) return@LaunchedEffect
+            focusExpansion()
             val delaySeconds = focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0)
-
-            isBackdropExpanded = false
-            // Minimum debounce so rapid D-pad scrolling doesn't expand every card.
-            val backdropDelayMs = if (delaySeconds == 0) 370L else delaySeconds * 1000L
-            delay(backdropDelayMs)
-            if (isFocused && effectiveExpandEnabled &&
-                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            ) {
-                isBackdropExpanded = true
+            dwellElapsed = false
+            delay(if (delaySeconds == 0) 370L else delaySeconds * 1000L)
+            if (isFocused && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                if (rowExpansion != null && slot != null) rowExpansion.open(slot)
+                dwellElapsed = true
+            }
+        }
+    }
+    if (slot != null && isFocused) {
+        val latestRequest by rememberUpdatedState(onRequestTrailerPreview)
+        val needsTrailer by rememberUpdatedState(focusedPosterBackdropTrailerEnabled && trailerPreviewUrl == null)
+        LaunchedEffect(slot) {
+            delay(POSTER_ARTWORK_FOCUS_DEBOUNCE_MS)
+            if (isFocused && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                artworkSettled = true
+                if (needsTrailer) latestRequest(item)
             }
         }
     }
 
-    if (focusedPosterBackdropTrailerEnabled) {
-        // Trailer extraction is triggered by ModernHomeContent/ClassicHomeContent
-        // based on actual user focus, not by individual cards becoming visible.
-        // ContentCard only observes trailerPreviewUrl to start playback.
-    }
-
-    // Only pay the animation cost on the card that is actually focused/expanding.
-    // Unfocused cards snap directly to baseCardWidth — no animation state overhead.
-    val animatedCardWidth = when {
-        !effectiveExpandEnabled -> baseCardWidth
-        !isFocused && !isBackdropExpanded -> baseCardWidth
+    val cardWidth = when {
+        slot != null -> Modifier.posterExpansionWidth(baseCardWidth, slot)
+        !canExpand || !isFocused -> Modifier.width(baseCardWidth)
         else -> {
-            val targetCardWidth = if (isBackdropExpanded) expandedCardWidth else baseCardWidth
-            val width by animateDpAsState(targetValue = targetCardWidth, label = "contentCardWidth")
-            width
+            val width by animateDpAsState(
+                targetValue = if (isBackdropExpanded) expandedCardWidth else baseCardWidth,
+                label = "contentCardWidth"
+            )
+            Modifier.width(width)
         }
     }
     val metaTokensContext = LocalContext.current
@@ -239,40 +260,28 @@ fun ContentCard(
     Column(
         horizontalAlignment = Alignment.Start,
         modifier = modifier
-            .width(animatedCardWidth)
+            .then(cardWidth)
             .recompositionHighlighter()
     ) {
         val context = LocalContext.current
-        val density = LocalDensity.current
-        // Keep decode size stable during width animation to avoid recreating requests/painters every frame.
-        val maxRequestCardWidth = if (effectiveExpandEnabled) {
-            maxOf(baseCardWidth, expandedCardWidth)
-        } else {
-            baseCardWidth
-        }
-        val requestWidthPx = remember(maxRequestCardWidth, density) {
-            with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
-        }
-        val requestHeightPx = remember(baseCardHeight, density) {
-            with(density) { baseCardHeight.roundToPx() }.coerceAtLeast(1)
-        }
-
         val alwaysBackdropWithLogo = LocalAlwaysBackdropWithLogo.current
         val effectiveLandscapePoster = if (globalLandscape && alwaysBackdropWithLogo) null else item.landscapePoster
-
-        val useLandscapeAsExpanded = effectiveExpandEnabled && isBackdropExpanded &&
-            !alwaysBackdropWithLogo &&
-            !item.landscapePoster.isNullOrBlank()
-
-        val imageUrl = if (globalLandscape) {
-            effectiveLandscapePoster ?: item.background ?: item.poster
-        } else if (useLandscapeAsExpanded) {
-            item.landscapePoster
-        } else if (effectiveExpandEnabled && isBackdropExpanded) {
-            item.backdropUrl ?: item.poster
-        } else {
-            item.poster
+        val expandedLandscapePoster = item.landscapePoster?.takeUnless { alwaysBackdropWithLogo || it.isBlank() }
+        val expandedImageUrl = expandedLandscapePoster ?: item.backdropUrl
+        val useLandscapeAsExpanded = showBackdropArtwork && expandedLandscapePoster != null
+        val imageUrl = when {
+            globalLandscape -> effectiveLandscapePoster ?: item.background ?: item.poster
+            showBackdropArtwork -> expandedImageUrl
+            else -> item.poster
         }
+        // Keep each URL's decode size fixed even as its measured width changes on every frame.
+        // A portrait that doubles as its own backdrop still needs the full resolution.
+        val maxRequestCardWidth = if (effectiveExpandEnabled) maxOf(baseCardWidth, expandedCardWidth) else baseCardWidth
+        val requestCardWidth = if (slot != null && imageUrl == item.poster && imageUrl != expandedImageUrl) {
+            baseCardWidth
+        } else maxRequestCardWidth
+        val requestWidthPx = with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1)
+        val requestHeightPx = with(density) { baseCardHeight.roundToPx() }.coerceAtLeast(1)
         val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
         val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
             val builder = ImageRequest.Builder(context)
@@ -294,13 +303,14 @@ fun ContentCard(
         val logoRequestHeightPx = remember(density) {
             with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
         }
-        val logoModel = remember(item.logo, requestWidthPx, logoRequestHeightPx) {
+        val logoRequestWidthPx = with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
+        val logoModel = remember(item.logo, logoRequestWidthPx, logoRequestHeightPx) {
             item.logo?.let { logoUrl ->
                 ImageRequest.Builder(context)
                     .data(logoUrl)
                     .crossfade(false)
-                    .memoryCacheKey("${logoUrl}_${requestWidthPx}x${logoRequestHeightPx}")
-                    .size(width = requestWidthPx, height = logoRequestHeightPx)
+                    .memoryCacheKey("${logoUrl}_${logoRequestWidthPx}x${logoRequestHeightPx}")
+                    .size(width = logoRequestWidthPx, height = logoRequestHeightPx)
                     .build()
             }
         }
@@ -308,7 +318,7 @@ fun ContentCard(
         val showExpandedLogo = !item.logo.isNullOrBlank() && !logoLoadFailed
 
         val bgCardColor = NuvioTheme.colors.BackgroundCard
-        val backgroundPainter = remember(bgCardColor) { androidx.compose.ui.graphics.painter.ColorPainter(bgCardColor) }
+        val artworkTransform = rememberPosterArtworkTransform(slot, bgCardColor)
 
         Card(
             onClick = {
@@ -322,27 +332,23 @@ fun ContentCard(
                 .fillMaxWidth()
                 .onFocusChanged { state ->
                     val focusedNow = state.isFocused
-                    if (needsFocusState) {
-                        if (focusedNow != isFocused) {
-                            isFocused = focusedNow
-                            if (focusedNow) {
-                                interactionNonce++
-                                onFocus(item)
-                            } else {
-                                isBackdropExpanded = false
-                            }
-                        }
-                    } else {
-                        if (focusedNow != lastFocusedRef[0]) {
-                            lastFocusedRef[0] = focusedNow
-                            if (focusedNow) onFocus(item)
+                    if (focusedNow != isFocused) {
+                        isFocused = focusedNow
+                        if (focusedNow) {
+                            // A quick reversal can return to a backdrop still visible on the closing card.
+                            if (slot != null && !slot.showsBackdrop) artworkSettled = false
+                            focusExpansion()
+                            interactionNonce++
+                            onFocus(item)
+                        } else {
+                            dwellElapsed = false
                         }
                     }
                 }
                 .onPreviewKeyEvent { keyEvent ->
                     val native = keyEvent.nativeKeyEvent
                     if (native.action == AndroidKeyEvent.ACTION_DOWN) {
-                        if (effectiveExpandEnabled && isFocused && shouldResetBackdropTimer(native)) {
+                        if (canExpand && isFocused && shouldResetBackdropTimer(native)) {
                             interactionNonce++
                         }
                         if (onLongPress != null) {
@@ -374,7 +380,7 @@ fun ContentCard(
                     false
                 }
                 .then(
-                    if (isBackdropExpanded && (expandedDownFocusRequester != null || expandedUpFocusRequester != null)) {
+                    if (isFocused && isBackdropExpanded && (expandedDownFocusRequester != null || expandedUpFocusRequester != null)) {
                         Modifier.focusProperties {
                             if (expandedDownFocusRequester != null) down = expandedDownFocusRequester
                             if (expandedUpFocusRequester != null) up = expandedUpFocusRequester
@@ -428,9 +434,7 @@ fun ContentCard(
                         model = imageModel,
                         contentDescription = item.name,
                         modifier = Modifier.fillMaxSize(),
-                        placeholder = backgroundPainter,
-                        error = backgroundPainter,
-                        fallback = backgroundPainter,
+                        transform = artworkTransform,
                         contentScale = ContentScale.Crop
                     )
                 } else {
@@ -441,7 +445,7 @@ fun ContentCard(
                 val isLandscapeBackdropCard = globalLandscape &&
                     effectiveLandscapePoster.isNullOrBlank()
 
-                val shouldPlayTrailerPreview = isBackdropExpanded &&
+                val shouldPlayTrailerPreview = dwellElapsed && isBackdropExpanded &&
                     focusedPosterBackdropTrailerEnabled &&
                     isFocused &&
                     trailerPreviewUrl != null
@@ -482,7 +486,7 @@ fun ContentCard(
                         isPlaying = true,
                         onEnded = {
                             trailerFirstFrameRendered = false
-                            isBackdropExpanded = false
+                            dwellElapsed = false
                         },
                         onFirstFrameRendered = {
                             trailerFirstFrameRendered = true
@@ -496,6 +500,7 @@ fun ContentCard(
                     AsyncImage(
                         model = imageModel,
                         contentDescription = null,
+                        transform = artworkTransform,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = trailerCoverAlpha },
@@ -503,15 +508,12 @@ fun ContentCard(
                     )
                 }
 
-                if (isBackdropExpanded && !globalLandscape && !(useLandscapeAsExpanded && !trailerFirstFrameRendered)) {
+                if (showBackdropArtwork && !globalLandscape && !(useLandscapeAsExpanded && !trailerFirstFrameRendered)) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(96.dp)
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
                             .drawWithCache {
                                 val gradient = Brush.verticalGradient(
                                     colors = listOf(
@@ -556,7 +558,7 @@ fun ContentCard(
                 // Landscape overlay — rendered AFTER trailer so it stays on top.
                 // Show on backdrop cards always; also show on any landscape card when expanded
                 // (trailer playing) so the logo stays visible over the video.
-                val showLandscapeOverlay = globalLandscape && (isLandscapeBackdropCard || isBackdropExpanded) &&
+                val showLandscapeOverlay = globalLandscape && (isLandscapeBackdropCard || showBackdropArtwork) &&
                     !(useLandscapeAsExpanded && !trailerFirstFrameRendered)
                 val showLandscapeLogoOverlay = showLandscapeOverlay &&
                     !item.logo.isNullOrBlank() && !logoLoadFailed
@@ -565,7 +567,6 @@ fun ContentCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(1.5f)
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithCache {
                                 val gradient = Brush.verticalGradient(
                                     colorStops = arrayOf(
@@ -595,7 +596,6 @@ fun ContentCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(1.5f)
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithCache {
                                 val gradient = Brush.verticalGradient(
                                     colorStops = arrayOf(
@@ -637,7 +637,7 @@ fun ContentCard(
         // expanded state share a single Column with a fixed minimum height
         // so the row never shifts vertically during the expand transition.
         if (showLabels) {
-            Box(modifier = Modifier.fillMaxWidth().clipToBounds().graphicsLayer {}) {
+            Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
             Column(
                 modifier = Modifier
                     .then(if (isBackdropExpanded && !globalLandscape) Modifier.requiredWidth(expandedCardWidth) else Modifier.fillMaxWidth())

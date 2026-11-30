@@ -351,7 +351,7 @@ fun ModernHomeContent(
             // complete while the user is on the Home button (#2815).
             isSidebarExpanded.value
         ) {
-            // Always clear first so sidebar open / selection change collapses immediately.
+            // Clear media authorization while focus settles. Each row owns its visual handoff.
             expandedCatalogFocusKey.value = null
             if (!shouldActivateFocusedPosterFlow) return@LaunchedEffect
             if (isSidebarExpanded.value) return@LaunchedEffect

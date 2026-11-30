@@ -10,6 +10,8 @@ mkbtv is an Android TV fork of [NuvioTV 1.1.0](https://github.com/NuvioMedia/Nuv
 
 The companion Discovery server can show a seasonal Home shelf that opens with up to eight editorial picks and eight related movies. Scroll right for more matches. Seasonal viewing history, audience ratings and current charts influence their order. It refills as you watch, draws from films released anywhere in the world, and follows a Copenhagen-time calendar of Danish and international events. The [seasonal recommendations guide](docs/seasonal-home.md) describes the 41 themes and how their films are selected.
 
+In Classic and Modern Home, pause on a poster to open its wide preview. Once it opens, moving left or right shifts the extra width directly to the next poster. Leaving the row resets the preview delay.
+
 ## Build for Android TV
 
 Use JDK 17, Android SDK 36 and the included Gradle wrapper. From a fresh clone, run:
@@ -23,6 +25,8 @@ cd mkbtv
 The mkbtv launcher is in the `fullDebug` variant. Gradle writes the APKs under `app/build/outputs/apk/full/debug/`. Choose the APK for your TV’s CPU architecture or the universal APK. A fresh checkout uses the Android SDK’s local debug signing key. To update an existing installation, supply the keystore that signed it. For cloud login and optional provider integrations, use your own settings in `local.properties`. Available property names are listed in [the example configuration](local.example.properties).
 
 For a small mkbtv change, run the existing tests for the behavior you changed. For example, use `./gradlew :app:testFullDebugUnitTest --tests "*SavedLibraryFiltersTest"` for Library filter logic. Reuse an existing case when it exercises the same path. Add a case when it catches a distinct regression. For clipping or remote navigation, check the affected screen with the relevant control focused.
+
+The Home poster regression test drives both layouts with D-pad input and measures card bounds on animation frames. Run it on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.
 
 ## Library playlists
 

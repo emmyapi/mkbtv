@@ -435,27 +435,10 @@ fun ClassicHomeContent(
     }
     val savedHeroIndex = rememberSaveable { mutableIntStateOf(0) }
     val latestOnItemFocus by rememberUpdatedState(onItemFocus)
-    val latestOnRequestTrailerPreview by rememberUpdatedState(onRequestTrailerPreview)
-
-    // Track focused catalog item for trailer preview requests (mirrors ModernHomeContent behavior).
-    var focusedCatalogItem by remember { mutableStateOf<MetaPreview?>(null) }
-    if (uiState.focusedPosterBackdropTrailerEnabled) {
-        LaunchedEffect(focusedCatalogItem) {
-            val item = focusedCatalogItem ?: return@LaunchedEffect
-            if (trailerPreviewUrls.containsKey(item.id)) return@LaunchedEffect
-            delay(150)
-            if (focusedCatalogItem?.id != item.id) return@LaunchedEffect
-            latestOnRequestTrailerPreview(item)
-        }
-    }
-
-    val handleMetaFocus: (MetaPreview) -> Unit = remember(uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, uiState.focusedPosterBackdropTrailerEnabled, globalLandscape) {
+    val handleMetaFocus: (MetaPreview) -> Unit = remember(uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, globalLandscape) {
         { item ->
             if (uiState.classicFocusGradientEnabled) {
                 focusedArtwork = item.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled, useLandscape = globalLandscape)
-            }
-            if (uiState.focusedPosterBackdropTrailerEnabled) {
-                focusedCatalogItem = item
             }
             latestOnItemFocus(item)
         }
@@ -884,15 +867,17 @@ fun ClassicHomeContent(
                 is HomeRow.Catalog -> {
                     val catalogRow = homeRow.row
                     val catalogKey = catalogRow.stableKey()
-                    val currentItemKeys = catalogRow.stableItemKeys()
-                    rowFocusedItemIndex[catalogKey]?.let { storedIdx ->
-                        previousRowItemKeys[catalogKey]
-                            ?.getOrNull(storedIdx)
-                            ?.let { currentItemKeys.indexOf(it) }
-                            ?.takeIf { it >= 0 && it != storedIdx }
-                            ?.let { rowFocusedItemIndex[catalogKey] = it }
+                    val currentItemKeys = remember(catalogKey, catalogRow.items) { catalogRow.stableItemKeys() }
+                    val previousKeys = previousRowItemKeys[catalogKey]
+                    if (previousKeys !== currentItemKeys) {
+                        rowFocusedItemIndex[catalogKey]?.let { storedIdx ->
+                            previousKeys?.getOrNull(storedIdx)
+                                ?.let { currentItemKeys.indexOf(it) }
+                                ?.takeIf { it >= 0 && it != storedIdx }
+                                ?.let { rowFocusedItemIndex[catalogKey] = it }
+                        }
+                        previousRowItemKeys[catalogKey] = currentItemKeys
                     }
-                    previousRowItemKeys[catalogKey] = currentItemKeys
                     // Match by saved row key first, fall back to index
                     val shouldRestoreFocus = catalogReturn == null && restoringFocus &&
                         (currentFocusSnapshot.rowKey == catalogKey ||
@@ -930,6 +915,7 @@ fun ClassicHomeContent(
                         showAddonName = uiState.catalogAddonNameEnabled,
                         showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
                         focusedPosterBackdropExpandEnabled = uiState.focusedPosterBackdropExpandEnabled,
+                        slideExpandedPoster = true,
                         focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
                         focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,

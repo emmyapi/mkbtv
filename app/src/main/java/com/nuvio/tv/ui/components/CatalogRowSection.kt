@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.domain.model.isSeasonalCatalog
-import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -27,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -71,7 +72,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.stableKey
-import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.stableItemKey
@@ -85,6 +85,14 @@ import com.nuvio.tv.ui.util.formatAddonTypeLabel
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.contentTextDirection
 import androidx.compose.ui.platform.LocalContext
+
+internal class CatalogPosterRow(
+    val expansion: PosterRowExpansion,
+    val listState: LazyListState,
+    val focusedIndex: IntState
+)
+
+internal val LocalCatalogPosterRow = staticCompositionLocalOf<CatalogPosterRow?> { null }
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -131,10 +139,14 @@ fun CatalogRowSection(
      *  Wide elements above (CW, collections) can point their D-pad down here. */
     entryFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
-    listState: LazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex)
+    listState: LazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex),
+    slideExpandedPoster: Boolean = false
 ) {
     val catalogRowKey = remember(catalogRow) { catalogRow.stableKey() }
-    val rowItemIdentities = remember(catalogRow.items) { catalogRow.stableItemKeys() }
+    val rowItemIdentities = remember(catalogRowKey, catalogRow.items) { catalogRow.stableItemKeys() }
+    val rowExpansion = if (slideExpandedPoster && focusedPosterBackdropExpandEnabled) {
+        rememberPosterRowExpansion()
+    } else null
 
     // Item keys carry item identity, which the placeholder the ring sits on loses when real data
     // arrives: its key changes and Compose tears the focused node down. Lend that one card a
@@ -170,6 +182,9 @@ fun CatalogRowSection(
     val itemFocusRequestersByKey = remember { mutableMapOf<String, FocusRequester>() }
     var lastRequestedFocusItemKey by remember { mutableStateOf<String?>(null) }
     val lastFocusedItemIndex = remember { mutableIntStateOf(-1) }
+    val posterRow = if (rowExpansion != null) {
+        remember(rowExpansion, listState) { CatalogPosterRow(rowExpansion, listState, lastFocusedItemIndex) }
+    } else null
     // Item keys as they were when lastFocusedItemIndex was recorded, so the index can be
     // relocated when the row changes instead of pointing at whatever took that slot.
     val previousRowItemKeys = remember { mutableStateOf<List<String>>(emptyList()) }
@@ -359,13 +374,16 @@ fun CatalogRowSection(
         val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl) {
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl, rowExpansion) {
             val startPx = with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
                 override val scrollAnimationSpec: AnimationSpec<Float> =
                     defaultBringIntoViewSpec.scrollAnimationSpec
                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                    if (rowExpansion?.isOpen == true) {
+                        return posterRevealDistance(offset, size, containerSize)
+                    }
                     val childSize = kotlin.math.abs(size)
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
@@ -395,7 +413,10 @@ fun CatalogRowSection(
             null
         }
 
-        CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalBringIntoViewSpec) {
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides horizontalBringIntoViewSpec,
+            LocalCatalogPosterRow provides posterRow
+        ) {
         LazyRow(
             state = listState,
             modifier = Modifier
@@ -403,7 +424,10 @@ fun CatalogRowSection(
                 .then(tailNavigation)
                 .onFocusChanged {
                     rowHasFocusRef.value = it.hasFocus
-                    if (!it.hasFocus) seasonalFocusedKey = null
+                    if (!it.hasFocus) {
+                        rowExpansion?.clear()
+                        seasonalFocusedKey = null
+                    }
                 }
                 .focusRequester(resolvedRowFocusRequester)
                 .focusRestorer {
@@ -549,6 +573,7 @@ fun CatalogRowSection(
                         onClick = onSeeAll,
                         modifier = Modifier
                             .then(if (catalogRow.items.isEmpty() && entryFocusRequester != null) Modifier.focusRequester(entryFocusRequester) else Modifier)
+                            .onFocusChanged { if (it.isFocused) rowExpansion?.clear() }
                             .width(seeAllCardWidth)
                             .height(seeAllCardHeight)
                             .then(directionalFocusModifier),

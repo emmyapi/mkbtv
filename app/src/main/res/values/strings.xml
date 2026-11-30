@@ -1137,9 +1137,9 @@
     <string name="layout_section_focused">Focused Poster</string>
     <string name="layout_section_focused_desc">Advanced behavior for focused poster cards.</string>
     <string name="layout_expand_poster">Expand Focused Poster to Backdrop</string>
-    <string name="layout_expand_poster_sub">Expand focused poster after idle delay.</string>
+    <string name="layout_expand_poster_sub">On Home, the wide preview follows focus as you move along a row.</string>
     <string name="layout_expand_delay">Backdrop Expand Delay</string>
-    <string name="layout_expand_delay_sub">How long to wait before expanding focused cards.</string>
+    <string name="layout_expand_delay_sub">How long to pause on a poster before the first preview opens in a Home row.</string>
     <string name="layout_autoplay_trailer">Autoplay Trailer</string>
     <string name="layout_autoplay_trailer_expanded">Autoplay Trailer in Expanded Card</string>
     <string name="layout_autoplay_trailer_sub">Play trailer preview for focused content when available.</string>

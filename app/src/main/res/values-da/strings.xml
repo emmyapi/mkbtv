@@ -378,6 +378,15 @@
     <string name="settings_account">Konto</string>
     <string name="settings_profiles">Profiler</string>
     <string name="settings_layout">Layout</string>
+    <string name="settings_focused_poster">Valgt plakat</string>
+    <string name="settings_focused_poster_description">Vælg bredden på den plakat, du står på.</string>
+    <string name="settings_poster_width">Plakatbredde</string>
+    <string name="settings_poster_narrow">Smal</string>
+    <string name="settings_poster_wide">Bred</string>
+    <string name="settings_sources">Indholdskilder</string>
+    <string name="settings_sources_description">Addons leverer filmforslag, afspilningslinks og undertekster.</string>
+    <string name="settings_subtitle_size">Undertekststørrelse</string>
+    <string name="settings_household_playback_description">Lyd, undertekster og afspilning af episoder.</string>
     <string name="settings_content_discovery">Indhold &amp; Opdagelse</string>
     <string name="settings_content_discovery_subtitle">Add-ons, plugins, kataloger og opdagelseskilder</string>
     <string name="settings_content_discovery_addons_subtitle">Administrer add-ons, katalogrækkefølge og samlinger</string>

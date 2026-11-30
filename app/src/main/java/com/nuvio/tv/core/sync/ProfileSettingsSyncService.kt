@@ -16,6 +16,7 @@ import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
 import com.nuvio.tv.data.local.ExperienceModeDataStore
+import com.nuvio.tv.data.local.focusedPosterBackdropExpandEnabledKey
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.local.StreamBadgeSettingsDataStore
@@ -73,9 +74,43 @@ private val catalogKeysExcludedFromProfileSettingsBlob = setOf(
     "custom_catalog_titles"
 )
 
-private val localOnlyLayoutProfileSettingsKeys = setOf(
-    "last_non_off_discover_location"
+// Keep the installed appearance on each profile when a TV running an older build syncs.
+private val preservedThemeAppearanceKeys = setOf(
+    "selected_theme", "custom_theme_colors", "selected_font", "amoled_mode", "amoled_surfaces_mode",
+    "settings_ui_style"
 )
+
+private val retiredLayoutProfileSettingsKeys = setOf(
+    "selected_layout", "has_chosen_layout", "modern_landscape_posters_enabled"
+)
+
+private val preservedLayoutAppearanceKeys = setOf(
+    "sidebar_collapsed_by_default", "modern_sidebar_enabled", "glass_sidepanel_enabled",
+    "modern_sidebar_blur_enabled", "modern_hero_full_screen_backdrop", "classic_focus_gradient_enabled",
+    "poster_card_width_dp", "poster_card_height_dp", "poster_card_corner_radius_dp",
+    "card_depth_enabled", "card_depth_edge_strength", "card_depth_sheen_strength",
+    "card_depth_edge_coverage", "card_depth_posters_enabled", "card_depth_continue_watching_enabled",
+    "card_depth_episode_cards_enabled", "card_depth_cast_enabled", "card_depth_trailers_enabled",
+    "poster_labels_enabled", "always_show_landscape_clearlogo", "continue_watching_card_style",
+    "episode_options_overlay_style", "custom_poster_url_pattern", "custom_poster_enabled_screens",
+    "catalog_type_suffix_enabled", "hero_description_auto_scroll_enabled", "blur_unwatched_episodes",
+    "focused_poster_backdrop_expand_delay_seconds", "catalog_addon_name_enabled",
+    "home_imdb_ratings_visibility", "detail_imdb_ratings_visibility", "use_episode_thumbnails_in_cw",
+    "blur_continue_watching_next_up", "show_full_release_date"
+)
+
+private val localOnlyLayoutProfileSettingsKeys = preservedLayoutAppearanceKeys + "last_non_off_discover_location"
+
+private fun preservesInstalledAppearance(feature: String, keyName: String): Boolean = when (feature) {
+    "theme_settings" -> keyName in preservedThemeAppearanceKeys
+    "layout_settings" -> keyName in preservedLayoutAppearanceKeys
+    else -> false
+}
+
+private fun encodeBooleanPreference(value: Boolean): JsonObject = buildJsonObject {
+    put("type", "boolean")
+    put("value", value)
+}
 
 private val localOnlyPlayerProfileSettingsKeys = setOf(
     "player_preference",
@@ -164,6 +199,8 @@ private val credentialProfileSettingsKeys = mapOf(
 
 internal fun shouldExcludePreferenceFromProfileSettingsSync(feature: String, keyName: String): Boolean {
     return when {
+        feature == "theme_settings" && keyName in preservedThemeAppearanceKeys -> true
+        feature == "layout_settings" && keyName in retiredLayoutProfileSettingsKeys -> true
         feature == "layout_settings" && keyName in catalogKeysExcludedFromProfileSettingsBlob -> true
         feature == "layout_settings" && keyName in localOnlyLayoutProfileSettingsKeys -> true
         feature == "layout_settings" && keyName == "search_discover_enabled" -> true
@@ -258,14 +295,15 @@ class ProfileSettingsSyncService @Inject constructor(
 
                 val featuresJson = blob["features"]?.jsonObject
                     ?: return@withLock Result.success(inheritedPluginSettingsApplied)
-                val remoteSignature = buildSettingsSignature(featuresJson)
+                val incoming = resolveFocusedPosterWidth(profileId, featuresJson)
+                val remoteSignature = buildSettingsSignature(incoming)
                 val localSignature = buildSettingsSignature(profileId)
                 if (remoteSignature == localSignature) {
                     Log.d(TAG, "Remote profile settings already match local for profile $profileId")
                     return@withLock Result.success(inheritedPluginSettingsApplied)
                 }
 
-                applySettingsBlob(profileId, featuresJson, remoteSignature)
+                applySettingsBlob(profileId, incoming, remoteSignature)
                 Log.d(TAG, "Applied remote profile settings blob for profile $profileId")
                 Result.success(true)
             } catch (e: Exception) {
@@ -344,11 +382,9 @@ class ProfileSettingsSyncService @Inject constructor(
                             ?: error("Source TV settings are unavailable")
                     }
 
-                    applySettingsBlob(
-                        profileId = targetProfileId,
-                        featuresJson = targetFeatures,
-                        signature = buildSettingsSignature(targetFeatures)
-                    )
+                    val incoming = resolveFocusedPosterWidth(targetProfileId, targetFeatures)
+                    applySettingsBlob(targetProfileId, incoming, buildSettingsSignature(incoming))
+                    copyInstalledAppearance(sourceProfileId, targetProfileId)
                     if (copyProviderCredentials) {
                         if (authManager.isAuthenticated) {
                             if (profileManager.activeProfileId.value == targetProfileId) {
@@ -416,6 +452,23 @@ class ProfileSettingsSyncService @Inject constructor(
         return response.decodeList<SupabaseProfileSettingsBlob>().firstOrNull()?.settingsJson
     }
 
+    // Older profiles can omit the width. Only an explicit Boolean replaces a saved choice.
+    private suspend fun resolveFocusedPosterWidth(profileId: Int, features: JsonObject): JsonObject {
+        val layout = features["layout_settings"] as? JsonObject ?: return features
+        val key = focusedPosterBackdropExpandEnabledKey
+        val encoded = layout[key.name] as? JsonObject
+        val type = encoded?.get("type") as? JsonPrimitive
+        val value = encoded?.get("value") as? JsonPrimitive
+        if (type?.content == "boolean" && value?.content?.toBooleanStrictOrNull() != null) return features
+
+        val local = profileDataStoreFactory.get(profileId, "layout_settings").data.first()[key]
+        if (local == null && key.name !in layout) return features
+        val resolved = layout.toMutableMap()
+        resolved.remove(key.name)
+        if (local != null) resolved[key.name] = encodeBooleanPreference(local)
+        return JsonObject(features + ("layout_settings" to JsonObject(resolved)))
+    }
+
     private suspend fun applySettingsBlob(
         profileId: Int,
         featuresJson: JsonObject,
@@ -451,6 +504,16 @@ class ProfileSettingsSyncService @Inject constructor(
         return changed
     }
 
+    private suspend fun copyInstalledAppearance(sourceProfileId: Int, targetProfileId: Int) {
+        for (feature in listOf("theme_settings", "layout_settings")) {
+            val saved = profileDataStoreFactory.get(sourceProfileId, feature).data.first()
+                .asMap().filterKeys { preservesInstalledAppearance(feature, it.name) }
+            if (saved.isNotEmpty()) {
+                profileDataStoreFactory.get(targetProfileId, feature).edit { restorePreferenceEntries(it, saved) }
+            }
+        }
+    }
+
     private suspend fun copyProviderCredentialsLocally(sourceProfileId: Int, targetProfileId: Int) {
         credentialProfileSettingsKeys.forEach { (feature, keyNames) ->
             val sourcePreferences = profileDataStoreFactory.get(sourceProfileId, feature).data.first()
@@ -471,14 +534,9 @@ class ProfileSettingsSyncService @Inject constructor(
         val features = buildJsonObject {
             syncedFeatures.forEach { feature ->
                 val prefs = profileDataStoreFactory.get(profileId, feature).data.first()
-                val serialized = buildJsonObject {
-                    prefs.asMap().forEach { (key, rawValue) ->
-                        if (shouldExcludePreferenceFromProfileSettingsSync(feature, key.name)) return@forEach
-                        val encoded = encodePreferenceValue(rawValue) ?: return@forEach
-                        put(key.name, encoded)
-                    }
-                }
-                put(feature, serialized)
+                // Include the installed appearance in backups for other TV clients. Pulls
+                // keep this profile's design, including when another client uses a different one.
+                put(feature, encodeFeature(prefs, feature, includeAppearance = true))
             }
         }
 
@@ -667,21 +725,28 @@ class ProfileSettingsSyncService @Inject constructor(
         }
     }
 
-    private fun buildFeatureSignature(prefs: Preferences, feature: String = ""): String {
-        return prefs.asMap()
-            .entries
-            .mapNotNull { (key, rawValue) ->
-                if (shouldExcludePreferenceFromProfileSettingsSync(feature, key.name)) return@mapNotNull null
-                encodePreferenceValue(rawValue)?.let { encoded ->
-                    key.name to encoded.toString()
+    private fun encodeFeature(prefs: Preferences, feature: String, includeAppearance: Boolean): JsonObject =
+        buildJsonObject {
+            prefs.asMap().forEach { (key, value) ->
+                val backupAppearance = includeAppearance && preservesInstalledAppearance(feature, key.name)
+                if (backupAppearance || !shouldExcludePreferenceFromProfileSettingsSync(feature, key.name)) {
+                    encodePreferenceValue(value)?.let { put(key.name, it) }
                 }
             }
-            .sortedBy { it.first }
-            .joinToString(separator = "|") { (key, value) -> "$key=$value" }
-    }
+            // Default-wide profiles must also copy correctly onto an explicitly narrow profile.
+            if (feature == "layout_settings" && focusedPosterBackdropExpandEnabledKey !in prefs) {
+                put(focusedPosterBackdropExpandEnabledKey.name, encodeBooleanPreference(true))
+            }
+        }
 
-    private fun buildFeatureSignature(featureJson: JsonObject, feature: String = ""): String {
-        return featureJson.entries
+    private fun buildFeatureSignature(prefs: Preferences, feature: String): String =
+        buildFeatureSignature(encodeFeature(prefs, feature, includeAppearance = false), feature)
+
+    private fun buildFeatureSignature(featureJson: JsonObject, feature: String): String {
+        val values = if (feature == "layout_settings" && focusedPosterBackdropExpandEnabledKey.name !in featureJson) {
+            featureJson + (focusedPosterBackdropExpandEnabledKey.name to encodeBooleanPreference(true))
+        } else featureJson
+        return values.entries
             .filterNot { (key, _) -> shouldExcludePreferenceFromProfileSettingsSync(feature, key) }
             .sortedBy { it.key }
             .joinToString(separator = "|") { (key, value) -> "$key=$value" }
@@ -692,30 +757,14 @@ class ProfileSettingsSyncService @Inject constructor(
         mutablePrefs: MutablePreferences
     ): Map<Preferences.Key<*>, Any> {
         val keyNames = when (feature) {
+            "theme_settings" -> preservedThemeAppearanceKeys
             "layout_settings" -> catalogKeysExcludedFromProfileSettingsBlob + localOnlyLayoutProfileSettingsKeys
             PLAYER_SETTINGS_FEATURE -> localOnlyPlayerProfileSettingsKeys
             "trailer_settings" -> localOnlyTrailerProfileSettingsKeys
             else -> credentialProfileSettingsKeys[feature].orEmpty()
         }
         if (keyNames.isEmpty()) return emptyMap()
-        val entries = mutableMapOf<Preferences.Key<*>, Any>()
-        keyNames.forEach { keyName ->
-            val stringKey = stringPreferencesKey(keyName)
-            runCatching { mutablePrefs[stringKey] }.getOrNull()?.let { entries[stringKey] = it }
-            val booleanKey = booleanPreferencesKey(keyName)
-            runCatching { mutablePrefs[booleanKey] }.getOrNull()?.let { entries[booleanKey] = it }
-            val intKey = intPreferencesKey(keyName)
-            runCatching { mutablePrefs[intKey] }.getOrNull()?.let { entries[intKey] = it }
-            val longKey = longPreferencesKey(keyName)
-            runCatching { mutablePrefs[longKey] }.getOrNull()?.let { entries[longKey] = it }
-            val floatKey = floatPreferencesKey(keyName)
-            runCatching { mutablePrefs[floatKey] }.getOrNull()?.let { entries[floatKey] = it }
-            val doubleKey = doublePreferencesKey(keyName)
-            runCatching { mutablePrefs[doubleKey] }.getOrNull()?.let { entries[doubleKey] = it }
-            val stringSetKey = stringSetPreferencesKey(keyName)
-            runCatching { mutablePrefs[stringSetKey] }.getOrNull()?.let { entries[stringSetKey] = it }
-        }
-        return entries
+        return mutablePrefs.asMap().filterKeys { it.name in keyNames }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -754,10 +803,7 @@ class ProfileSettingsSyncService @Inject constructor(
                 put("type", "string")
                 put("value", rawValue)
             }
-            is Boolean -> buildJsonObject {
-                put("type", "boolean")
-                put("value", rawValue)
-            }
+            is Boolean -> encodeBooleanPreference(rawValue)
             is Int -> buildJsonObject {
                 put("type", "int")
                 put("value", rawValue)

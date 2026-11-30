@@ -107,7 +107,6 @@ import androidx.tv.material3.Switch
 import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.Addon
-import com.nuvio.tv.domain.model.ExperienceMode
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -120,12 +119,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
 import com.nuvio.tv.R
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
-
-private sealed interface AddonExperienceModeState {
-    data object Loading : AddonExperienceModeState
-    data class Loaded(val mode: ExperienceMode?) : AddonExperienceModeState
-}
 
 private enum class AddonManagerFocusTarget {
     CatalogOrder,
@@ -147,25 +140,7 @@ fun AddonManagerScreen(
     val collectionsFocusRequester = remember { FocusRequester() }
     var pendingFocusRestore by rememberSaveable { mutableStateOf<AddonManagerFocusTarget?>(null) }
     val listState = rememberLazyListState()
-    val experienceModeState by remember(viewModel) {
-        viewModel.experienceMode.map<ExperienceMode?, AddonExperienceModeState> {
-            AddonExperienceModeState.Loaded(it)
-        }
-    }.collectAsState(initial = AddonExperienceModeState.Loading)
-    val experienceMode = (experienceModeState as? AddonExperienceModeState.Loaded)?.mode
-    if (experienceModeState is AddonExperienceModeState.Loading) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(NuvioTheme.colors.Background),
-            contentAlignment = Alignment.Center
-        ) {
-            LoadingIndicator()
-        }
-        return
-    }
-    val isEssential = experienceMode == ExperienceMode.ESSENTIAL
-    val webConfigMode = viewModel.webConfigMode(experienceMode ?: ExperienceMode.ADVANCED)
+    val webConfigMode = viewModel.webConfigMode
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -503,7 +478,7 @@ fun AddonManagerScreen(
                 )
             }
 
-            if (!viewModel.isReadOnly && !isEssential && hasHomeVisibleCatalogs) {
+            if (!viewModel.isReadOnly && hasHomeVisibleCatalogs) {
                 item {
                     CatalogOrderEntryCard(
                         onClick = {
@@ -515,16 +490,14 @@ fun AddonManagerScreen(
                 }
             }
 
-            if (!isEssential) {
-                item {
-                    CollectionsEntryCard(
-                        onClick = {
-                            pendingFocusRestore = AddonManagerFocusTarget.Collections
-                            onNavigateToCollections()
-                        },
-                        focusRequester = collectionsFocusRequester
-                    )
-                }
+            item {
+                CollectionsEntryCard(
+                    onClick = {
+                        pendingFocusRestore = AddonManagerFocusTarget.Collections
+                        onNavigateToCollections()
+                    },
+                    focusRequester = collectionsFocusRequester
+                )
             }
 
             item {
@@ -593,7 +566,7 @@ fun AddonManagerScreen(
                         onRemove = { addonUrlPendingDeletion = addon.baseUrl },
                         onEnabledChange = { enabled -> viewModel.setAddonEnabled(addon.baseUrl, enabled) },
                         isReadOnly = viewModel.isReadOnly,
-                        showReorder = !isEssential,
+                        showReorder = true,
                         toggleFocusRequester = if (index == 0) firstAddonToggleFocusRequester else null
                     )
                 }

@@ -2,12 +2,15 @@ package com.nuvio.tv.core.sync
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nuvio.tv.TestPreferencesStore
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
+import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.UserProfile
 import com.squareup.moshi.Moshi
 import io.github.jan.supabase.postgrest.Postgrest
@@ -290,6 +293,109 @@ class ProfileSettingsPluginSyncTest {
         assertTrue(harness.remote[2] == null)
     }
 
+    @Test
+    fun `modern portrait and profile poster width survive old settings and sync`() = runTest(dispatcher) {
+        val harness = harness(profileId = 2)
+        val layout = LayoutPreferenceDataStore(harness.factory, harness.profileManager)
+        val prefs = harness.store(2, "layout_settings")
+        val wideKey = booleanPreferencesKey("focused_poster_backdrop_expand_enabled")
+        val trailerKey = booleanPreferencesKey("focused_poster_backdrop_trailer_enabled")
+        val mutedKey = booleanPreferencesKey("focused_poster_backdrop_trailer_muted")
+        val legacyLayout = stringPreferencesKey("selected_layout")
+        val landscape = booleanPreferencesKey("modern_landscape_posters_enabled")
+        val legacyDelay = intPreferencesKey("focused_poster_backdrop_expand_delay_seconds")
+        val backdrop = booleanPreferencesKey("modern_hero_full_screen_backdrop")
+        val localTheme = harness.store(2, "theme_settings")
+        val theme = stringPreferencesKey("selected_theme")
+        assertTrue(layout.focusedPosterBackdropExpandEnabled.first())
+        prefs.edit {
+            it[legacyLayout] = "CLASSIC"
+            it[landscape] = true
+            it[legacyDelay] = 9
+            it[backdrop] = true
+            it[trailerKey] = true
+            it[mutedKey] = false
+        }
+        localTheme.edit { it[theme] = "JADE" }
+        assertEquals(HomeLayout.MODERN, layout.selectedLayout.first())
+        assertFalse(layout.modernLandscapePostersEnabled.first())
+        layout.setFocusedPosterBackdropExpandEnabled(false)
+        assertFalse(layout.focusedPosterBackdropExpandEnabled.first())
+        assertTrue(layout.focusedPosterBackdropTrailerEnabled.first())
+        assertFalse(layout.focusedPosterBackdropTrailerMuted.first())
+
+        harness.service.pushCurrentProfileToRemote().getOrThrow()
+        val exported = harness.remote.getValue(2).getValue("features").jsonObject.getValue("layout_settings").jsonObject
+        assertEquals(encodedBoolean(false), exported[wideKey.name])
+        assertFalse(legacyLayout.name in exported)
+        assertFalse(landscape.name in exported)
+        assertEquals("9", exported.getValue(legacyDelay.name).jsonObject.getValue("value").jsonPrimitive.content)
+        assertEquals(encodedBoolean(true), exported[backdrop.name])
+
+        fun oldCloud(wide: JsonObject?) = buildJsonObject {
+            put("features", buildJsonObject {
+                put("theme_settings", buildJsonObject { put(theme.name, encodedString("GOLD")) })
+                put("layout_settings", buildJsonObject {
+                    put(legacyLayout.name, encodedString("GRID"))
+                    put(landscape.name, encodedBoolean(true))
+                    put(legacyDelay.name, buildJsonObject {
+                        put("type", "int")
+                        put("value", 14)
+                    })
+                    put(backdrop.name, encodedBoolean(false))
+                    put("continue_watching_enabled", encodedBoolean(false))
+                    if (wide != null) put(wideKey.name, wide)
+                })
+            })
+        }
+
+        for (missingOrInvalid in listOf(null, encodedString("true"))) {
+            harness.remote[2] = oldCloud(missingOrInvalid)
+            harness.service.pullCurrentProfileFromRemote().getOrThrow()
+            assertFalse(layout.focusedPosterBackdropExpandEnabled.first())
+            assertEquals(HomeLayout.MODERN, layout.selectedLayout.first())
+            assertFalse(layout.modernLandscapePostersEnabled.first())
+            assertEquals(9, layout.focusedPosterBackdropExpandDelaySeconds.first())
+            assertTrue(layout.modernHeroFullScreenBackdropEnabled.first())
+            assertEquals("JADE", localTheme.value[theme])
+            assertFalse(layout.continueWatchingEnabled.first())
+        }
+        for (wide in listOf(true, false)) {
+            harness.remote[2] = oldCloud(encodedBoolean(wide))
+            assertTrue(harness.service.pullCurrentProfileFromRemote().getOrThrow())
+            assertEquals(wide, layout.focusedPosterBackdropExpandEnabled.first())
+        }
+        harness.activeProfileId.value = 1
+        assertTrue(layout.focusedPosterBackdropExpandEnabled.first())
+    }
+
+    @Test
+    fun `explicit profile copy includes established appearance and default wide focus`() = runTest(dispatcher) {
+        val harness = harness()
+        val theme = stringPreferencesKey("selected_theme")
+        val fullBackdrop = booleanPreferencesKey("modern_hero_full_screen_backdrop")
+        val wide = booleanPreferencesKey("focused_poster_backdrop_expand_enabled")
+        val selectedLayout = stringPreferencesKey("selected_layout")
+        harness.store(1, "theme_settings").edit { it[theme] = "JADE" }
+        harness.store(2, "theme_settings").edit { it[theme] = "WHITE" }
+        harness.store(1, "layout_settings").edit {
+            it[fullBackdrop] = false
+            it[selectedLayout] = "CLASSIC"
+        }
+        harness.store(2, "layout_settings").edit {
+            it[fullBackdrop] = true
+            it[wide] = false
+        }
+
+        harness.service.copyProfileSetup(1, 2).getOrThrow()
+
+        assertEquals("JADE", harness.store(2, "theme_settings").value[theme])
+        val copied = harness.store(2, "layout_settings").value
+        assertEquals(false, copied[fullBackdrop])
+        assertEquals(true, copied[wide])
+        assertFalse(selectedLayout in copied)
+    }
+
     private fun harness(profileId: Int = 1, authenticated: Boolean = false): Harness {
         val stores = mutableMapOf<Pair<Int, String>, TestPreferencesStore>()
         val factory = mockk<ProfileDataStoreFactory>()
@@ -343,7 +449,7 @@ class ProfileSettingsPluginSyncTest {
         )
         services += service
         val plugins = PluginDataStore(mockk(relaxed = true), Moshi.Builder().build(), factory, profileManager)
-        return Harness(service, plugins, factory, activeProfileId, remote, pulls, pushes)
+        return Harness(service, plugins, factory, profileManager, activeProfileId, remote, pulls, pushes)
     }
 
     private fun grouping(enabled: Boolean) = buildJsonObject {
@@ -374,6 +480,7 @@ class ProfileSettingsPluginSyncTest {
         val service: ProfileSettingsSyncService,
         val plugins: PluginDataStore,
         val factory: ProfileDataStoreFactory,
+        val profileManager: ProfileManager,
         val activeProfileId: MutableStateFlow<Int>,
         val remote: MutableMap<Int, JsonObject>,
         val pulls: MutableList<Int>,

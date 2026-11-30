@@ -155,7 +155,6 @@ import com.nuvio.tv.core.tracking.TrackingProgressRefreshCoordinator
 import com.nuvio.tv.core.tracking.TrackingRefreshIntent
 import com.nuvio.tv.data.local.AppOnboardingDataStore
 import com.nuvio.tv.data.local.AuthSessionNoticeDataStore
-import com.nuvio.tv.data.local.ExperienceModeDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.data.local.ThemeDataStore
@@ -169,7 +168,6 @@ import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.CardDepthStyle
 import com.nuvio.tv.domain.model.CosmeticEntitlement
 import com.nuvio.tv.domain.model.DiscoverLocation
-import com.nuvio.tv.domain.model.ExperienceMode
 import com.nuvio.tv.domain.model.MemberAccess
 import com.nuvio.tv.domain.model.ProfileBackgroundSelection
 import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
@@ -177,7 +175,6 @@ import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.domain.model.resolveAppTheme
 import com.nuvio.tv.domain.model.resolveCustomThemeColors
 import com.nuvio.tv.domain.deeplink.AppDeepLink
-import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.ui.components.NuvioScrollDefaults
 import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
@@ -191,7 +188,6 @@ import com.nuvio.tv.ui.navigation.rememberNavSessionViewModelStoreOwner
 import com.nuvio.tv.ui.screens.party.PartyEffects
 import com.nuvio.tv.ui.membership.LocalMemberAccess
 import com.nuvio.tv.ui.screens.account.AuthQrSignInScreen
-import com.nuvio.tv.ui.screens.addon.EssentialAddonSetupScreen
 import com.nuvio.tv.ui.screens.profile.ProfileSelectionScreen
 import com.nuvio.tv.ui.theme.NuvioComponents
 import com.nuvio.tv.ui.theme.NuvioLayout
@@ -252,12 +248,9 @@ private data class MainUiPrefs(
     val customThemeColors: CustomThemeColors = CustomThemeColors.Default,
     val memberAccess: MemberAccess = MemberAccess.None,
     val font: AppFont = AppFont.INTER,
-    val amoledMode: Boolean = false,
-    val amoledSurfacesMode: Boolean = false,
-    val hasChosenLayout: Boolean? = null,
-    val experienceMode: ExperienceMode? = null,
-    val experienceModeLoaded: Boolean = false,
-    val addonSetupSkipped: Boolean = false,
+    val amoledMode: Boolean = true,
+    val amoledSurfacesMode: Boolean = true,
+    val loaded: Boolean = false,
     val sidebarCollapsed: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurPref: Boolean = false,
@@ -290,14 +283,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var layoutPreferenceDataStore: LayoutPreferenceDataStore
 
-    @Inject
-    lateinit var experienceModeDataStore: ExperienceModeDataStore
 
     @Inject
     lateinit var memberAccessRepository: MemberAccessRepository
 
-    @Inject
-    lateinit var addonRepository: AddonRepository
 
     @Inject
     lateinit var trackingProgressRefreshCoordinator: TrackingProgressRefreshCoordinator
@@ -526,7 +515,6 @@ open class MainActivity : ComponentActivity() {
                 startupSession,
                 themeDataStore,
                 layoutPreferenceDataStore,
-                experienceModeDataStore,
                 memberAccessRepository
             ) {
                 val activeThemeFlow = combine(
@@ -541,13 +529,12 @@ open class MainActivity : ComponentActivity() {
                 // Group flows into two batches to reduce intermediate flow allocations.
                 // Each batch uses a single combine() instead of chaining .combine() calls,
                 // which avoids N intermediate flow objects and redundant emissions on startup.
-                val themeAndExperienceFlow = combine(
+                val themePrefsFlow = combine(
                     activeThemeFlow,
                     themeDataStore.selectedFont,
                     themeDataStore.amoledMode,
                     themeDataStore.amoledSurfacesMode,
-                    experienceModeDataStore.mode,
-                ) { themeAndAccess, font, amoledMode, amoledSurfacesMode, experienceMode ->
+                ) { themeAndAccess, font, amoledMode, amoledSurfacesMode ->
                     MainUiPrefs(
                         theme = themeAndAccess.first.theme ?: AppTheme.WHITE,
                         customThemeColors = themeAndAccess.first.customColors,
@@ -555,19 +542,16 @@ open class MainActivity : ComponentActivity() {
                         font = font,
                         amoledMode = amoledMode,
                         amoledSurfacesMode = amoledSurfacesMode,
-                        experienceMode = experienceMode,
-                        experienceModeLoaded = true,
+                        loaded = true,
                     )
                 }
                 val layoutAndFeaturesFlow = combine(
-                    layoutPreferenceDataStore.hasChosenLayout,
                     layoutPreferenceDataStore.sidebarCollapsedByDefault,
                     layoutPreferenceDataStore.modernSidebarEnabled,
                     layoutPreferenceDataStore.modernSidebarBlurEnabled,
                     layoutPreferenceDataStore.discoverLocation,
-                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, discoverLocation ->
+                ) { sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, discoverLocation ->
                     MainUiPrefs(
-                        hasChosenLayout = hasChosenLayout,
                         sidebarCollapsed = sidebarCollapsed,
                         modernSidebarEnabled = modernSidebarEnabled,
                         modernSidebarBlurPref = modernSidebarBlurPref,
@@ -575,14 +559,12 @@ open class MainActivity : ComponentActivity() {
                     )
                 }
                 val extraFeaturesFlow = combine(
-                    experienceModeDataStore.addonSetupSkipped,
                     layoutPreferenceDataStore.smoothBringIntoViewEnabled,
                     layoutPreferenceDataStore.fastHorizontalNavigationEnabled,
                     layoutPreferenceDataStore.composeHighlighterEnabled,
                     themeDataStore.settingsUiStyle,
-                ) { addonSetupSkipped, smoothBringIntoView, fastHorizontalNav, composeHighlighter, settingsUiStyle ->
+                ) { smoothBringIntoView, fastHorizontalNav, composeHighlighter, settingsUiStyle ->
                     MainUiPrefs(
-                        addonSetupSkipped = addonSetupSkipped,
                         smoothBringIntoViewEnabled = smoothBringIntoView,
                         fastHorizontalNavigationEnabled = fastHorizontalNav,
                         composeHighlighterEnabled = composeHighlighter,
@@ -595,19 +577,17 @@ open class MainActivity : ComponentActivity() {
                 ) { landscape, backdropWithLogo -> landscape to backdropWithLogo }
 
                 combine(
-                    themeAndExperienceFlow,
+                    themePrefsFlow,
                     layoutAndFeaturesFlow,
                     extraFeaturesFlow,
                     layoutPreferenceDataStore.cardDepthStyle,
                     landscapePrefsFlow
                 ) { themePrefs, layoutPrefs, extraPrefs, cardDepthStyle, (landscapePosterMode, alwaysBackdropWithLogo) ->
                     themePrefs.copy(
-                        hasChosenLayout = layoutPrefs.hasChosenLayout,
                         sidebarCollapsed = layoutPrefs.sidebarCollapsed,
                         modernSidebarEnabled = layoutPrefs.modernSidebarEnabled,
                         modernSidebarBlurPref = layoutPrefs.modernSidebarBlurPref,
                         discoverLocation = layoutPrefs.discoverLocation,
-                        addonSetupSkipped = extraPrefs.addonSetupSkipped,
                         smoothBringIntoViewEnabled = extraPrefs.smoothBringIntoViewEnabled,
                         fastHorizontalNavigationEnabled = extraPrefs.fastHorizontalNavigationEnabled,
                         composeHighlighterEnabled = extraPrefs.composeHighlighterEnabled,
@@ -619,12 +599,7 @@ open class MainActivity : ComponentActivity() {
                 }
             }
             val mainUiPrefs by key(activeProfileId, startupSession) {
-                mainUiPrefsFlow.collectAsState(initial = MainUiPrefs(hasChosenLayout = null))
-            }
-            val installedAddons by key(activeProfileId, startupSession) {
-                remember(addonRepository) {
-                    addonRepository.getInstalledAddons()
-                }.collectAsState(initial = null)
+                mainUiPrefsFlow.collectAsState(initial = MainUiPrefs())
             }
             val discoverLocation = mainUiPrefs.discoverLocation
 
@@ -662,7 +637,7 @@ open class MainActivity : ComponentActivity() {
                 val splashPrefs = remember {
                     context.getSharedPreferences("startup_splash", android.content.Context.MODE_PRIVATE)
                 }
-                val splashPreferencesReady = mainUiPrefs.hasChosenLayout != null && mainUiPrefs.experienceModeLoaded
+                val splashPreferencesReady = mainUiPrefs.loaded
                 val splashBackground = remember(
                     profileBgSelection, profileBgCatalog, activeProfile, activeProfileId,
                     focusedSplashColor, focusedSplashBgUrl, focusedSplashCacheKey,
@@ -841,54 +816,15 @@ open class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                    } else {
-
-                    val layoutChosen = mainUiPrefs.hasChosenLayout
-                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
-                    if (!prefsLoading) {
-                    val effectiveExperienceMode = mainUiPrefs.experienceMode
-                        ?: if (layoutChosen) ExperienceMode.ADVANCED else null
-                    val needsExperienceSelection = effectiveExperienceMode == null
-                    val needsEssentialAddonSetup =
-                        effectiveExperienceMode == ExperienceMode.ESSENTIAL &&
-                            installedAddons.orEmpty().isEmpty() &&
-                            !mainUiPrefs.addonSetupSkipped
+                    } else if (mainUiPrefs.loaded) {
                     val pendingDeepLink by pendingDeepLinkUrl.collectAsState()
-
-                    LaunchedEffect(pendingDeepLink) {
-                        val url = pendingDeepLink ?: return@LaunchedEffect
-                        val deepLink = DeepLinkParser.parse(url)
-                        if (deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
-                            Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
-                            val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
-                            if (pendingDeepLinkUrl.value == url) {
-                                pendingDeepLinkUrl.value = null
-                            }
-                            Toast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
-                        }
-                    }
-
-                    if (needsEssentialAddonSetup) {
-                        startupDestination = StartupDestination.Setup
-                        EssentialAddonSetupScreen(
-                            onSkip = {
-                                lifecycleScope.launch {
-                                    experienceModeDataStore.setAddonSetupSkipped(true)
-                                }
-                            }
-                        )
-                    } else {
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
                     val modernSidebarBlurEnabled =
                         mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
-                    val startDestination = when {
-                        needsExperienceSelection -> Screen.ExperienceModeSelection.route
-                        layoutChosen -> Screen.Home.route
-                        else -> Screen.LayoutSelection.route
-                    }
+                    val startDestination = Screen.Home.route
                     val navController = rememberNavController()
                     val navViewModelStoreOwner = rememberNavSessionViewModelStoreOwner(navController)
                     var optimisticRoute by remember { mutableStateOf<String?>(null) }
@@ -897,9 +833,8 @@ open class MainActivity : ComponentActivity() {
                     val currentRoute = optimisticRoute ?: actualRoute
                     startupDestination = startupDestinationForRoute(actualRoute ?: startDestination)
 
-                    val discoverAvailable = layoutChosen && !needsExperienceSelection &&
-                        discoverLocation != null && discoverLocation != DiscoverLocation.OFF && actualRoute != null
-                    val libraryVoiceAvailable = layoutChosen && !needsExperienceSelection && actualRoute == Screen.Library.route
+                    val discoverAvailable = discoverLocation != null && discoverLocation != DiscoverLocation.OFF && actualRoute != null
+                    val libraryVoiceAvailable = actualRoute == Screen.Library.route
                     DisposableEffect(discoverAvailable, libraryVoiceAvailable) {
                         discoverSearchReady = discoverAvailable || libraryVoiceAvailable
                         onDispose { discoverSearchReady = false }
@@ -971,7 +906,7 @@ open class MainActivity : ComponentActivity() {
 
                     // Navigate to content when launched from the Continue Watching channel row.
                     LaunchedEffect(navController) {
-                        if (launchContentId != null && launchContentType != null && layoutChosen) {
+                        if (launchContentId != null && launchContentType != null) {
                             if (launchMode == "stream" && launchVideoId != null && launchName != null) {
                                 navController.navigate(
                                     Screen.Stream.createRoute(
@@ -1002,9 +937,8 @@ open class MainActivity : ComponentActivity() {
                     }
 
                     val pendingLaunch by pendingLaunchIntent.collectAsState()
-                    LaunchedEffect(navController, layoutChosen, pendingLaunch) {
+                    LaunchedEffect(navController, pendingLaunch) {
                         val intent = pendingLaunch ?: return@LaunchedEffect
-                        if (!layoutChosen) return@LaunchedEffect
                         pendingLaunchIntent.value = null
                         val contentId = intent.getStringExtra("contentId") ?: return@LaunchedEffect
                         val contentType = intent.getStringExtra("contentType") ?: return@LaunchedEffect
@@ -1038,9 +972,8 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    LaunchedEffect(navController, layoutChosen, pendingDeepLink) {
+                    LaunchedEffect(navController, pendingDeepLink) {
                         val url = pendingDeepLink ?: return@LaunchedEffect
-                        if (!layoutChosen) return@LaunchedEffect
                         when (val deepLink = DeepLinkParser.parse(url)) {
                             is AppDeepLink.Meta -> {
                                 pendingDeepLinkUrl.value = null
@@ -1267,10 +1200,8 @@ open class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                } 
-            } 
-        } 
-    }
+                }
+            }
 
                     LaunchedEffect(startupDestination, startupLoadingState) {
                         if (startupDestination == StartupDestination.Content) {

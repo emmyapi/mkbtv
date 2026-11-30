@@ -170,7 +170,8 @@ fun ModernHomeContent(
     val trailerPlaybackTarget = uiState.focusedPosterBackdropTrailerPlaybackTarget
     val effectiveAutoplayEnabled =
         uiState.focusedPosterBackdropTrailerEnabled &&
-            (useLandscapePosters || uiState.focusedPosterBackdropExpandEnabled)
+            (trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.HERO_MEDIA ||
+                useLandscapePosters || uiState.focusedPosterBackdropExpandEnabled)
     val landscapeExpandedCardMode =
         useLandscapePosters &&
             effectiveAutoplayEnabled &&
@@ -178,10 +179,6 @@ fun ModernHomeContent(
     val effectiveExpandEnabled =
         (uiState.focusedPosterBackdropExpandEnabled && !useLandscapePosters) ||
             landscapeExpandedCardMode
-    val shouldActivateFocusedPosterFlow =
-        effectiveExpandEnabled ||
-            (effectiveAutoplayEnabled &&
-                trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.HERO_MEDIA)
     val presentation = modernPresentation
     val carouselRows = presentation.rows
 
@@ -343,25 +340,24 @@ fun ModernHomeContent(
         LaunchedEffect(
             focusedCatalogSelection.value?.focusKey,
             expansionInteractionNonce.intValue,
-            shouldActivateFocusedPosterFlow,
+            effectiveAutoplayEnabled,
             trailerPlaybackTarget,
             uiState.focusedPosterBackdropExpandDelaySeconds,
             verticalRowListState.isScrollInProgress,
-            // Re-run when the sidebar takes/returns focus so a pending expand cannot
-            // complete while the user is on the Home button (#2815).
+            // Restart the playback timer when focus leaves or returns from the sidebar.
             isSidebarExpanded.value
         ) {
             // Clear media authorization while focus settles. Each row owns its visual handoff.
             expandedCatalogFocusKey.value = null
-            if (!shouldActivateFocusedPosterFlow) return@LaunchedEffect
+            if (!effectiveAutoplayEnabled) return@LaunchedEffect
             if (isSidebarExpanded.value) return@LaunchedEffect
             if (verticalRowListState.isScrollInProgress) return@LaunchedEffect
             val selection = focusedCatalogSelection.value ?: return@LaunchedEffect
             if (selection.payload !is ModernPayload.Catalog) return@LaunchedEffect
-            val expansionDelayMs = (uiState.focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(150L)
-            delay(expansionDelayMs)
+            val trailerDelayMs = (uiState.focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(150L)
+            delay(trailerDelayMs)
             if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-            if (shouldActivateFocusedPosterFlow &&
+            if (effectiveAutoplayEnabled &&
                 !isSidebarExpanded.value &&
                 !verticalRowListState.isScrollInProgress &&
                 focusedCatalogSelection.value?.focusKey == selection.focusKey

@@ -28,11 +28,8 @@ class ThemeDataStore @Inject constructor(
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
         factory.get(profileId, FEATURE)
 
-    private val themeKey = stringPreferencesKey("selected_theme")
     private val customThemeColorsKey = stringPreferencesKey("custom_theme_colors")
     private val fontKey = stringPreferencesKey("selected_font")
-    private val amoledModeKey = booleanPreferencesKey("amoled_mode")
-    private val amoledSurfacesModeKey = booleanPreferencesKey("amoled_surfaces_mode")
     private val settingsUiStyleKey = stringPreferencesKey("settings_ui_style")
 
     val themeSelection: Flow<ThemeSelection> = profileManager.activeProfileId.flatMapLatest { pid ->
@@ -57,13 +54,13 @@ class ThemeDataStore @Inject constructor(
 
     val amoledMode: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
-            prefs[amoledModeKey] ?: false
+            prefs[amoledModeKey] ?: true
         }
     }
 
     val amoledSurfacesMode: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
-            prefs[amoledSurfacesModeKey] ?: false
+            prefs[amoledSurfacesModeKey] ?: true
         }
     }
 
@@ -128,3 +125,7 @@ class ThemeDataStore @Inject constructor(
             prefs[themeKey]?.let { name -> AppTheme.entries.firstOrNull { it.name == name } }
         }
 }
+
+internal val themeKey = stringPreferencesKey("selected_theme")
+internal val amoledModeKey = booleanPreferencesKey("amoled_mode")
+internal val amoledSurfacesModeKey = booleanPreferencesKey("amoled_surfaces_mode")

@@ -28,9 +28,6 @@ class MediaServersViewModel @Inject constructor(
 ) : ViewModel() {
     val uiState: StateFlow<ServersUiState> = repository.uiState
 
-    val providers: List<ServerProvider>
-        get() = repository.providers
-
     private val mutableSignIn = MutableStateFlow(ServerSignInState())
     val signIn: StateFlow<ServerSignInState> = mutableSignIn.asStateFlow()
 

@@ -177,16 +177,17 @@ fun ContentCard(
     if (onBackdropExpandedChanged != null) {
         LaunchedEffect(isBackdropExpanded) { onBackdropExpandedChanged(isBackdropExpanded) }
     }
-    if (canExpand && isFocused) {
-        LaunchedEffect(focusedPosterBackdropExpandDelaySeconds, interactionNonce, slot, extraWidthPx, item.id) {
-            // A focused placeholder can become a real card without another focus event.
-            if (!isFocused) return@LaunchedEffect
-            focusExpansion()
+    if (slot != null && isFocused) {
+        // A focused placeholder can become a real card without another focus event.
+        LaunchedEffect(slot, extraWidthPx) { if (isFocused) focusExpansion() }
+    }
+    // Home rows open on focus. Trailer playback and standalone cards retain their dwell.
+    if (canExpand && isFocused && (slot == null || focusedPosterBackdropTrailerEnabled)) {
+        LaunchedEffect(focusedPosterBackdropExpandDelaySeconds, interactionNonce, item.id) {
             val delaySeconds = focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0)
             dwellElapsed = false
             delay(if (delaySeconds == 0) 370L else delaySeconds * 1000L)
             if (isFocused && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                if (rowExpansion != null && slot != null) rowExpansion.open(slot)
                 dwellElapsed = true
             }
         }

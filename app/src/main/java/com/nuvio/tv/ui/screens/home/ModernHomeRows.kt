@@ -333,9 +333,6 @@ private fun ModernCatalogRowItem(
         }
     }
 
-    val suppressCardExpansionForHeroTrailer =
-        effectiveAutoplayEnabled &&
-                trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.HERO_MEDIA
     val cardMetrics = remember(
         item,
         useLandscapePosters,
@@ -353,7 +350,7 @@ private fun ModernCatalogRowItem(
         )
     }
 
-    val canExpand = effectiveExpandEnabled && !suppressCardExpansionForHeroTrailer &&
+    val canExpand = effectiveExpandEnabled &&
         catalogItemId != null && !catalogItemId.startsWith("__placeholder_")
     val expandedWidth = item.expandedCatalogCardWidth(cardMetrics, useLandscapePosters)
     val density = LocalDensity.current
@@ -369,7 +366,7 @@ private fun ModernCatalogRowItem(
         else rowExpansion.focus(slot, extraWidthPx, rowListState)
     }
 
-    val settledForExpansion by remember(expandedCatalogFocusKey, focusKey, rowListState) {
+    val settledForTrailer by remember(expandedCatalogFocusKey, focusKey, rowListState) {
         derivedStateOf {
             isCardFocused && expandedCatalogFocusKey.value == focusKey &&
                 !rowListState.isScrollInProgress
@@ -378,15 +375,14 @@ private fun ModernCatalogRowItem(
     // A pinned placeholder can become a real title without a new focus event. Settings and
     // card dimensions can also change while the same node retains focus.
     if (isCardFocused) {
-        LaunchedEffect(slot, extraWidthPx, settledForExpansion) {
+        LaunchedEffect(slot, extraWidthPx) {
             if (!isCardFocused) return@LaunchedEffect
             updateExpansionFocus()
-            if (slot != null && settledForExpansion) rowExpansion.open(slot)
         }
     }
     val showsBackdrop = slot?.showsBackdrop == true
     val isSidebarExpanded = LocalSidebarExpanded.current
-    val playTrailerInExpandedCard = showsBackdrop && settledForExpansion && !isSidebarExpanded &&
+    val playTrailerInExpandedCard = showsBackdrop && settledForTrailer && !isSidebarExpanded &&
         effectiveAutoplayEnabled && trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD
     val trailerPreviewUrl = if (playTrailerInExpandedCard) expandedTrailerPreviewUrl() else null
     val trailerPreviewAudioUrl = if (playTrailerInExpandedCard) expandedTrailerPreviewAudioUrl() else null
@@ -421,7 +417,7 @@ private fun ModernCatalogRowItem(
         onFocusStateChanged = { focused ->
             isCardFocused = focused
             if (focused) {
-                if (canExpand && (!rowExpansion.isOpen || expandedCatalogFocusKey.value == focusKey)) {
+                if (effectiveAutoplayEnabled && (!rowExpansion.isOpen || expandedCatalogFocusKey.value == focusKey)) {
                     // Focus can return to the same title before its old media timer is disarmed.
                     onExpandedCatalogFocusKeyChange(null)
                     onBackdropInteraction()
@@ -1475,7 +1471,7 @@ private fun ModernCarouselCard(
 
 
 /**
- * Navigation restarts the dwell timer for the first expansion and trailer playback.
+ * Navigation restarts the trailer playback timer.
  * Holding Center or Enter opens the options menu and should leave that timer alone (#2574).
  */
 private fun shouldResetBackdropTimer(key: Key): Boolean {

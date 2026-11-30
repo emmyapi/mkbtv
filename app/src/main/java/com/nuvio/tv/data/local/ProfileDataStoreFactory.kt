@@ -6,9 +6,10 @@ import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.DiscoverLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 import java.io.File
 
 private class ScopedDataStore(
+    val featureName: String,
     val store: DataStore<Preferences>,
     val scope: CoroutineScope,
     val job: Job
@@ -54,6 +56,49 @@ internal val discoverLocationMigration = object : DataMigration<Preferences> {
     override suspend fun cleanUp() = Unit
 }
 
+// Persist the former implicit values when upgrading an existing profile. New profiles get
+// the household design. Saved choices and recovered shadow-copy entries take precedence.
+internal fun layoutDesignMigration(existingFile: Boolean): DataMigration<Preferences> =
+    designDefaultsMigration(preferencesOf(
+        modernHeroFullScreenBackdropKey to !existingFile,
+        heroDescriptionAutoScrollEnabledKey to !existingFile,
+        catalogTypeSuffixEnabledKey to existingFile,
+        blurUnwatchedEpisodesKey to !existingFile,
+        focusedPosterBackdropExpandDelaySecondsKey to if (existingFile) 3 else 1
+    ))
+
+internal fun themeDesignMigration(existingFile: Boolean): DataMigration<Preferences> {
+    val defaults = preferencesOf(amoledModeKey to !existingFile, amoledSurfacesModeKey to !existingFile)
+    // Legacy profiles without an explicit color keep their existing entitlement-based color.
+    val profileDefaults = defaults.toMutablePreferences()
+    if (!existingFile) profileDefaults[themeKey] = AppTheme.WHITE.name
+    return designDefaultsMigration(profileDefaults)
+}
+
+private fun designDefaultsMigration(defaults: Preferences): DataMigration<Preferences> =
+    object : DataMigration<Preferences> {
+        override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+            !currentData.asMap().keys.containsAll(defaults.asMap().keys)
+
+        override suspend fun migrate(currentData: Preferences): Preferences =
+            defaults.toMutablePreferences().apply { this += currentData }.toPreferences()
+
+        override suspend fun cleanUp() = Unit
+    }
+
+private fun profileDesignMigration(featureName: String, existingFile: Boolean): DataMigration<Preferences>? =
+    when (featureName) {
+        "layout_settings" -> layoutDesignMigration(existingFile)
+        "theme_settings" -> themeDesignMigration(existingFile)
+        else -> null
+    }
+
+private suspend fun ScopedDataStore.resetPreferences() {
+    val defaults = profileDesignMigration(featureName, existingFile = false)?.migrate(emptyPreferences())
+        ?: emptyPreferences()
+    store.updateData { defaults }
+}
+
 @Singleton
 class ProfileDataStoreFactory @Inject constructor(
     @ApplicationContext private val context: Context
@@ -80,7 +125,7 @@ class ProfileDataStoreFactory @Inject constructor(
         val fileName = if (profileId == 1) featureName else "${featureName}_p$profileId"
         synchronized(lock) {
             cache[fileName]?.let { return it.store }
-            return createAndCache(fileName).store
+            return createAndCache(fileName, featureName).store
         }
     }
 
@@ -93,7 +138,7 @@ class ProfileDataStoreFactory @Inject constructor(
         }
         for (key in keysToRemove) {
             val scoped = synchronized(lock) { cache.remove(key) } ?: continue
-            runCatching { scoped.store.edit { it.clear() } }
+            runCatching { scoped.resetPreferences() }
             // Cancel the scope so DataStore releases the file from its active-files
             // registry. Wait for completion before any subsequent get() can create
             // a fresh DataStore for the same path.
@@ -105,7 +150,7 @@ class ProfileDataStoreFactory @Inject constructor(
     suspend fun clearProfileScopedData() = withContext(Dispatchers.IO) {
         val cachedStores = synchronized(lock) { cache.toMap() }
         cachedStores.values.forEach { scoped ->
-            runCatching { scoped.store.edit { it.clear() } }
+            runCatching { scoped.resetPreferences() }
         }
         deletedProfileIds.clear()
         corruptedFileNames.clear()
@@ -132,14 +177,9 @@ class ProfileDataStoreFactory @Inject constructor(
         return dataStoreName !in retainedStandaloneDataStoreNames
     }
 
-    private fun createAndCache(fileName: String): ScopedDataStore {
+    private fun createAndCache(fileName: String, featureName: String): ScopedDataStore {
         val job = SupervisorJob()
         val scope = CoroutineScope(Dispatchers.IO + job)
-        val migrations = if (fileName == "layout_settings" || fileName.startsWith("layout_settings_p")) {
-            listOf(discoverLocationMigration)
-        } else {
-            emptyList()
-        }
         // Ensure the datastore directory exists — prevents ENOENT on first read
         // when a profile-scoped file hasn't been created yet.
         val dataStoreDir = File(context.filesDir, "datastore")
@@ -150,7 +190,12 @@ class ProfileDataStoreFactory @Inject constructor(
         // doesn't exist yet and a race condition occurs. Pre-create an empty file
         // to avoid this edge case (DataStore will overwrite on first write).
         val targetFile = File(dataStoreDir, "$fileName.preferences_pb")
-        if (!targetFile.exists()) {
+        val existingFile = targetFile.exists()
+        val migrations = buildList {
+            if (featureName == "layout_settings") add(discoverLocationMigration)
+            profileDesignMigration(featureName, existingFile)?.let { add(it) }
+        }
+        if (!existingFile) {
             try { targetFile.createNewFile() } catch (_: Exception) { }
         }
         val store = PreferenceDataStoreFactory.create(
@@ -176,7 +221,7 @@ class ProfileDataStoreFactory @Inject constructor(
         // ensuring a consistent backup exists before any corruption can occur.
         val wrappedStore = ShadowCopyDataStore(store, fileName, scope, this)
 
-        val scoped = ScopedDataStore(wrappedStore, scope, job)
+        val scoped = ScopedDataStore(featureName, wrappedStore, scope, job)
         cache[fileName] = scoped
         return scoped
     }

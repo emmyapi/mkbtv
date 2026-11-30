@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -53,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.size.Size
+import com.nuvio.tv.LocalContentFocusRequester
+import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.screens.home.HeroCarouselRow
@@ -80,6 +85,7 @@ class PosterRowExpansionTest {
     private lateinit var composeView: View
     private lateinit var listState: LazyListState
     private lateinit var displayedCatalog: MutableState<CatalogRow>
+    private val wideOnFocus = mutableStateOf(true)
     private var focusedIndex = -1
 
     @Test
@@ -123,7 +129,7 @@ class PosterRowExpansionTest {
         press(Key.DirectionRight, 3)
         checkTransferFrame()
         advanceFrames(4, receiver = 3)
-        assertTrue("The new receiver starts before the configured dwell", geometry()[3].width > folded[3].width)
+        assertTrue("The new receiver grows during the handoff", geometry()[3].width > folded[3].width)
 
         press(Key.DirectionLeft, 2)
         checkTransferFrame()
@@ -135,12 +141,14 @@ class PosterRowExpansionTest {
     }
 
     @Test
-    fun landscapeNeedsNoExtraWidthAndReturningToTheRowWaitsForFocusAgain() {
+    fun landscapeKeepsItsSizeAndReturningToTheRowStartsOpeningImmediately() {
         val folded = setUpRow(listOf(PosterShape.POSTER, PosterShape.LANDSCAPE, PosterShape.POSTER))
         press(Key.DirectionDown, 0)
-        compose.mainClock.advanceTimeBy(2_000)
+        compose.mainClock.advanceTimeBy(64)
+        val firstOpening = geometry().first().width
+        compose.mainClock.advanceTimeBy(224)
         val openWidth = geometry().first().width
-        assertTrue(openWidth > folded.first().width)
+        assertTrue("First focus starts growing immediately", firstOpening in (folded.first().width + 1) until openWidth)
 
         press(Key.DirectionRight, 1)
         var previousWidth = openWidth
@@ -159,19 +167,20 @@ class PosterRowExpansionTest {
 
         press(Key.DirectionRight, 2)
         compose.mainClock.advanceTimeBy(500)
-        assertEquals("The open row hands off to its last poster without another dwell", openWidth, geometry().last().width)
+        assertEquals("The open row hands off to its last poster", openWidth, geometry().last().width)
         press(Key.DirectionUp)
         compose.onNodeWithTag("outside").assertIsFocused()
         compose.mainClock.advanceTimeBy(500)
         assertEquals("Leaving the row closes it", folded, geometry())
 
         press(Key.DirectionDown, 2)
-        compose.mainClock.advanceTimeBy(350)
-        assertEquals("Returning starts a fresh dwell", folded, geometry())
+        compose.mainClock.advanceTimeBy(64)
+        assertTrue("Returning starts opening the remembered card immediately",
+            geometry().last().width in (folded.last().width + 1) until openWidth)
         press(Key.DirectionUp)
         compose.onNodeWithTag("outside").assertIsFocused()
         compose.mainClock.advanceTimeBy(1_500)
-        assertEquals("An abandoned dwell cannot reopen the row", folded, geometry())
+        assertEquals("Leaving mid-animation closes the row", folded, geometry())
         press(Key.DirectionDown, 2)
         compose.mainClock.advanceTimeBy(2_000)
         assertEquals(openWidth, geometry().last().width)
@@ -350,6 +359,7 @@ class PosterRowExpansionTest {
     private fun checkFirstExpansionAtEnd(modern: Boolean) {
         val lastIndex = 10
         val shapes = List(lastIndex + 1) { PosterShape.POSTER }
+        wideOnFocus.value = false
         if (modern) {
             setUpModern(catalog(shapes))
             compose.mainClock.advanceTimeBy(250)
@@ -360,7 +370,6 @@ class PosterRowExpansionTest {
         val first = focusedBounds()
         for (index in 1..lastIndex) {
             press(Key.DirectionRight, if (modern) null else index)
-            // Finish the compact focus scroll before permitting the initial one-second dwell.
             compose.mainClock.advanceTimeBy(400)
         }
 
@@ -374,8 +383,9 @@ class PosterRowExpansionTest {
         }
         assertEquals("The compact row has reached its content end", expectedEnd, compact.left + compact.width)
 
+        compose.runOnIdle { wideOnFocus.value = true }
         val measuredWidths = mutableSetOf<Int>()
-        repeat(95) {
+        repeat(20) {
             compose.mainClock.advanceTimeByFrame()
             val card = focusedBounds()
             measuredWidths.add(card.width)
@@ -387,17 +397,17 @@ class PosterRowExpansionTest {
     }
 
     @Test
-    fun modernHomeWaitsForItsFirstDwellThenSlidesOnDpadAndReversesBeforeTheNextDwell() {
+    fun modernHomeOpensOnFirstFocusAndReversesMidHandoff() {
         setUpModern(catalog(List(4) { PosterShape.POSTER }))
         val cards = rowCards()
-        compose.mainClock.advanceTimeBy(500)
+        awaitCatalogFocus()
         cards[0].assertIsFocused()
-        val folded = rowCardBounds()
-        assertEquals(4, folded.size)
-        assertEquals("The first focus must dwell before opening", folded[1].width, folded[0].width)
-        compose.mainClock.advanceTimeBy(1_500)
+        val compact = rowCardBounds()[1].width
+        compose.mainClock.advanceTimeBy(64)
+        val opening = focusedBounds().width
+        compose.mainClock.advanceTimeBy(224)
         val opened = rowCardBounds()
-        assertTrue(opened[0].width > folded[0].width)
+        assertTrue("The first card starts opening on focus", opening in (compact + 1) until opened[0].width)
 
         fun advanceAndCheckBystanders(frames: Int) {
             repeat(frames) {
@@ -411,12 +421,68 @@ class PosterRowExpansionTest {
         cards[1].assertIsFocused()
         advanceAndCheckBystanders(4)
         val midway = rowCardBounds()
-        assertTrue("Modern starts the handoff during the new title's dwell",
-            midway[0].width > folded[0].width && midway[1].width > folded[1].width)
+        assertTrue("Both titles participate in the same handoff",
+            midway[0].width > compact && midway[1].width > compact)
         press(Key.DirectionLeft)
         cards[0].assertIsFocused()
         advanceAndCheckBystanders(20)
         assertEquals(opened, rowCardBounds())
+    }
+
+    @Test
+    fun modernSidebarAndShelfEntryOpenImmediatelyWithHeroTrailerSelected() {
+        val first = catalog(List(4) { PosterShape.POSTER })
+        val next = first.copy(
+            catalogId = "series", catalogName = "Series",
+            items = listOf(first.items.first().copy(id = "show-0", name = "Show 0"))
+        )
+        setUpModern(first, secondRow = next, heroTrailers = true)
+        compose.mainClock.advanceTimeBy(600)
+        focusedCard().assert(hasContentDescription("Film 0") or hasText("Film 0"))
+        val wide = focusedBounds().width
+        press(Key.DirectionLeft)
+        compose.onNodeWithTag("sidebar").assertIsFocused()
+        compose.mainClock.advanceTimeBy(320)
+        val compact = rowCardBounds().first().width
+        assertTrue(wide > compact)
+
+        fun assertOpensOnEntry(title: String) {
+            compose.mainClock.advanceTimeBy(64)
+            focusedCard().assert(hasContentDescription(title) or hasText(title))
+            assertTrue("$title opens while the trailer is still settling",
+                focusedBounds().width in (compact + 1) until wide)
+            compose.mainClock.advanceTimeBy(224)
+            assertEquals(wide, focusedBounds().width)
+        }
+        press(Key.DirectionRight)
+        assertOpensOnEntry("Film 0")
+        press(Key.DirectionDown)
+        assertOpensOnEntry("Show 0")
+    }
+
+    @Test
+    fun modernNarrowFocusKeepsPostersCompactAndRequestsTheHeroTrailer() {
+        wideOnFocus.value = false
+        var requestedTrailerId: String? = null
+        setUpModern(catalog(List(4) { PosterShape.POSTER }), heroTrailers = true) {
+            requestedTrailerId = it
+        }
+        awaitCatalogFocus()
+        val compact = rowCardBounds()[1].width
+        fun assertCompact() = rowCardBounds().forEach { assertEquals(compact, it.width) }
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            assertCompact()
+        }
+        press(Key.DirectionRight)
+        rowCards()[1].assertIsFocused()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            assertCompact()
+        }
+        compose.mainClock.advanceTimeBy(11_000)
+        assertCompact()
+        compose.runOnIdle { assertEquals("film-1", requestedTrailerId) }
     }
 
     @Test
@@ -447,6 +513,7 @@ class PosterRowExpansionTest {
         })
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         PosterArtworkFixture(context).use { fixture ->
+            wideOnFocus.value = false
             if (modern) {
                 val enriched = listOf(0, 4).associate { index ->
                     val item = catalog.items[index]
@@ -457,21 +524,25 @@ class PosterRowExpansionTest {
                 setUpRow(catalog)
                 press(Key.DirectionDown, 0)
             }
+            awaitCatalogFocus()
             compose.mainClock.advanceTimeBy(500)
             val compact = focusedBounds().width
             assertFocusedArtwork(Color.Red, "First title's compact poster")
-            val opening = mutableListOf<ArtworkSample>()
-            repeat(90) {
+            compose.runOnIdle { wideOnFocus.value = true }
+            val opening = List(32) {
                 compose.mainClock.advanceTimeByFrame()
-                val node = focusedCard().fetchSemanticsNode()
-                if (node.size.width > compact && node.size.width != opening.lastOrNull()?.width) {
-                    opening.add(sampleArtwork(node))
-                }
+                sampleArtwork(focusedCard().fetchSemanticsNode())
             }
             val openCard = focusedCard().fetchSemanticsNode()
             val fullWidth = openCard.size.width
-            assertTrue("Opening included several measured widths", opening.size >= 4)
-            opening.forEach { assertArtworkBlend(it, compact, fullWidth, Color.Red, Color.Green) }
+            assertTrue("Opening included several measured widths", opening.map { it.width }.distinct().size >= 4)
+            assertTrue("The backdrop blends into the portrait over several frames",
+                opening.count { it.color.red in 0.05f..0.95f && it.color.green in 0.05f..0.95f } >= 2)
+            for (frame in opening) {
+                val fraction = (frame.width - compact).toFloat() / (fullWidth - compact)
+                assertTrue("The first backdrop appeared ahead of its width at $fraction: $frame",
+                    frame.color.green <= fraction + 0.10f)
+            }
             assertFocusedArtwork(Color.Green, "First title's settled backdrop")
             val wideRequest = Size(openCard.size.width, openCard.size.height)
             assertTrue("The adjacent landscape image should already be prepared for the full card at $wideRequest, got ${fixture.sizes}",
@@ -623,7 +694,10 @@ class PosterRowExpansionTest {
     private fun setUpModern(
         catalog: CatalogRow,
         enriched: Map<String, MetaPreview> = emptyMap(),
-        direction: LayoutDirection = LayoutDirection.Ltr
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        secondRow: CatalogRow? = null,
+        heroTrailers: Boolean = false,
+        onTrailerRequested: (String) -> Unit = {}
     ) {
         displayedCatalog = mutableStateOf(catalog)
         val enriching = mutableStateOf<String?>(null)
@@ -633,20 +707,27 @@ class PosterRowExpansionTest {
         compose.setContent {
             val focusState = remember { HomeScreenFocusState() }
             val current = displayedCatalog.value
-            val presentation = remember(current) {
-                val row = HeroCarouselRow(
-                    key = "films", title = "Films", globalRowIndex = 0,
-                    items = current.items.map { buildCatalogItem(it, current, false, it.id) }.asStable()
-                )
-                ModernHomePresentationState(listOf(row).asStable(), buildCarouselRowLookups(listOf(row)))
+            val catalogs = remember(current, secondRow) { listOfNotNull(current, secondRow) }
+            val presentation = remember(catalogs) {
+                val rows = catalogs.mapIndexed { index, source ->
+                    HeroCarouselRow(
+                        key = source.catalogId, title = source.catalogName, globalRowIndex = index,
+                        items = source.items.map { buildCatalogItem(it, source, false, it.id) }.asStable()
+                    )
+                }
+                ModernHomePresentationState(rows.asStable(), buildCarouselRowLookups(rows))
             }
-            val uiState = remember(current) {
+            val uiState = remember(catalogs, wideOnFocus.value) {
                 HomeUiState(
-                    isLoading = false, catalogRows = listOf(current), homeRows = listOf(HomeRow.Catalog(current)),
-                    focusedPosterBackdropExpandEnabled = true, focusedPosterBackdropExpandDelaySeconds = 1,
+                    isLoading = false, catalogRows = catalogs, homeRows = catalogs.map { HomeRow.Catalog(it) },
+                    focusedPosterBackdropExpandEnabled = wideOnFocus.value, focusedPosterBackdropExpandDelaySeconds = 10,
+                    focusedPosterBackdropTrailerEnabled = heroTrailers,
+                    focusedPosterBackdropTrailerPlaybackTarget = FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
                     posterCardWidthDp = 88, posterCardHeightDp = 132, posterLabelsEnabled = false
                 )
             }
+            val shelfEntry = remember { FocusRequester() }
+            val sidebarHasFocus = remember { mutableStateOf(false) }
             composeView = LocalView.current
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 val config = Configuration(LocalConfiguration.current).apply {
@@ -656,6 +737,8 @@ class PosterRowExpansionTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(constraints.maxWidth / 960f),
                     LocalConfiguration provides config,
+                    LocalContentFocusRequester provides shelfEntry,
+                    LocalSidebarExpanded provides sidebarHasFocus.value,
                     LocalLayoutDirection provides direction
                 ) {
                     NuvioTheme {
@@ -663,10 +746,15 @@ class PosterRowExpansionTest {
                             uiState = uiState, modernPresentation = presentation, focusState = focusState,
                             enrichingItemId = enriching, enrichedPreviews = previews,
                             failedEnrichmentIds = failed, onNavigateToDetail = { _, _, _ -> },
-                            onContinueWatchingClick = {}, onRequestTrailerPreview = { _, _, _, _ -> },
+                            onContinueWatchingClick = {}, onRequestTrailerPreview = { id, _, _, _ -> onTrailerRequested(id) },
                             onLoadMoreCatalog = { _, _, _ -> }, onRemoveContinueWatching = { _, _, _, _ -> },
                             onSaveFocusState = { _, _, _, _, _, _, _, _ -> }
                         )
+                        if (secondRow != null) {
+                            Box(Modifier.width(24.dp).fillMaxHeight().testTag("sidebar")
+                                .onFocusChanged { sidebarHasFocus.value = it.isFocused }
+                                .focusProperties { right = shelfEntry }.focusable())
+                        }
                     }
                 }
             }
@@ -680,6 +768,15 @@ class PosterRowExpansionTest {
     private fun rowCardBounds() = rowCards().fetchSemanticsNodes()
         .map { CardBounds(it.positionInRoot.x.toInt(), it.size.width) }
         .sortedBy { it.left }
+
+    private fun awaitCatalogFocus() {
+        val focusedCards = compose.onAllNodes(isFocused() and hasClickAction())
+        repeat(60) {
+            if (focusedCards.fetchSemanticsNodes().isNotEmpty()) return
+            compose.mainClock.advanceTimeByFrame()
+        }
+        focusedCard().assertIsFocused()
+    }
 
     private fun focusedCard() = compose.onNode(isFocused() and hasClickAction())
 
@@ -738,7 +835,7 @@ class PosterRowExpansionTest {
                                 modifier = viewportWidth?.let { Modifier.width(it) } ?: Modifier,
                                 listState = listState, entryFocusRequester = entry, upFocusRequester = outside,
                                 onItemFocused = { focusedIndex = it }, slideExpandedPoster = true,
-                                focusedPosterBackdropExpandEnabled = true, focusedPosterBackdropExpandDelaySeconds = 1,
+                                focusedPosterBackdropExpandEnabled = wideOnFocus.value, focusedPosterBackdropExpandDelaySeconds = 10,
                                 posterCardStyle = PosterCardStyle(width = 88.dp, height = 132.dp, focusedScale = 1f),
                                 showPosterLabels = false
                             )

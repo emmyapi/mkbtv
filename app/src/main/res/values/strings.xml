@@ -478,6 +478,15 @@
     <string name="settings_account">Account</string>
     <string name="settings_profiles">Profiles</string>
     <string name="settings_layout">Layout</string>
+    <string name="settings_focused_poster">Focused poster</string>
+    <string name="settings_focused_poster_description">Choose the width of the poster that has focus.</string>
+    <string name="settings_poster_width">Poster width</string>
+    <string name="settings_poster_narrow">Narrow</string>
+    <string name="settings_poster_wide">Wide</string>
+    <string name="settings_sources">Content sources</string>
+    <string name="settings_sources_description">Addons provide catalogs, playback links and subtitles.</string>
+    <string name="settings_subtitle_size">Subtitle size</string>
+    <string name="settings_household_playback_description">Audio, subtitles and episode playback.</string>
     <string name="settings_content_discovery">Content &amp; Discovery</string>
     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
     <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>

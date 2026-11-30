@@ -2,43 +2,32 @@ package com.nuvio.tv.ui.screens.settings
 
 internal enum class SettingsRailGroup {
     YOU,
-    LOOK,
     WATCH,
-    SERVICES,
     SYSTEM
 }
 
-internal enum class SettingsCategory(val group: SettingsRailGroup) {
+internal enum class SettingsPanel(val group: SettingsRailGroup) {
     ACCOUNT(SettingsRailGroup.YOU),
     PROFILES(SettingsRailGroup.YOU),
-    WATCH_PARTY(SettingsRailGroup.YOU),
-    APPEARANCE(SettingsRailGroup.LOOK),
-    LAYOUT(SettingsRailGroup.LOOK),
-    CONTENT_DISCOVERY(SettingsRailGroup.WATCH),
+    FOCUSED_POSTER(SettingsRailGroup.WATCH),
     PLAYBACK(SettingsRailGroup.WATCH),
-    INTEGRATION(SettingsRailGroup.SERVICES),
-    TRACKING(SettingsRailGroup.SERVICES),
-    ADVANCED(SettingsRailGroup.SYSTEM),
-    ABOUT(SettingsRailGroup.SYSTEM),
-    DEBUG(SettingsRailGroup.SYSTEM),
-    EXPERIENCE(SettingsRailGroup.SYSTEM)
+    SOURCES(SettingsRailGroup.WATCH),
+    ABOUT(SettingsRailGroup.SYSTEM)
 }
 
-internal fun visibleSettingsCategories(
-    isPrimaryProfile: Boolean,
-    isEssentialMode: Boolean,
-    isDebugBuild: Boolean,
-    isWatchPartyAvailable: Boolean = false
-): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
-    when (category) {
-        SettingsCategory.ACCOUNT,
-        SettingsCategory.PROFILES -> isPrimaryProfile
-        SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
-        SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
-        SettingsCategory.EXPERIENCE -> false
-        else -> true
-    }
-}
+internal fun visibleSettingsCategories(isPrimaryProfile: Boolean): List<SettingsPanel> =
+    SettingsPanel.entries.filter { isPrimaryProfile || it.group != SettingsRailGroup.YOU }
 
-internal fun List<SettingsCategory>.startsNewGroup(index: Int): Boolean =
+internal fun List<SettingsPanel>.startsNewGroup(index: Int): Boolean =
     index > 0 && this[index - 1].group != this[index].group
+
+internal fun List<SettingsPanel>.restorePanel(savedName: String?): SettingsPanel =
+    firstOrNull { it.name == savedName } ?: first()
+
+// Android can still unmarshal the enum stored in a previous version's saved Settings bundle.
+// New panels are saved by name, so future removals can fall back to the first available panel.
+@Suppress("unused")
+private enum class SettingsCategory {
+    ACCOUNT, PROFILES, WATCH_PARTY, APPEARANCE, LAYOUT, CONTENT_DISCOVERY, PLAYBACK,
+    INTEGRATION, TRACKING, ADVANCED, ABOUT, DEBUG, EXPERIENCE
+}

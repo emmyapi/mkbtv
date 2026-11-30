@@ -88,14 +88,8 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
             else itemKeys.indexOf(slot.key)
         focused = slot
         focusedExtraPx = width
-        if (isOpen) transfer(slot, width)
-    }
-
-    // A delayed callback can open only the card that still owns focus.
-    fun open(slot: PosterExpansionSlot) {
-        if (focused !== slot || isOpen) return
         isOpen = true
-        transfer(slot, focusedExtraPx)
+        transfer(slot, width)
     }
 
     fun clear() {

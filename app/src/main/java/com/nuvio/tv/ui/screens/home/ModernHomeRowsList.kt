@@ -307,7 +307,7 @@ internal fun ModernHomeRowsList(
                     }
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
-                    val hasExpandedPoster = focusedRowExpansion?.isOpen == true || expandedCatalogFocusKey.value != null
+                    val hasExpandedPoster = focusedRowExpansion?.isOpen == true
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionUp &&
                         effectiveExpandEnabled &&

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -77,6 +78,8 @@ import com.nuvio.tv.domain.model.stableItemKey
 import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import kotlinx.coroutines.flow.first
 import com.nuvio.tv.ui.util.formatAddonTypeLabel
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -112,6 +115,8 @@ fun CatalogRowSection(
     initialScrollIndex: Int = 0,
     /** Used only for initial focus restore (e.g. returning from detail screen). */
     focusedItemIndex: Int = -1,
+    /** A poster explicitly opened in Details must be placed and focused on return. */
+    returningToClickedItem: Boolean = false,
     /** Persisted focus index from parent — used only by focusRestorer to
      *  survive LazyColumn recycling.  Does NOT trigger a focus request. */
     restorerFocusedIndex: Int = -1,
@@ -240,12 +245,24 @@ fun CatalogRowSection(
     }
 
     // Restore focus from saved state when focusedItemIndex is set.
-    LaunchedEffect(focusedItemIndex, catalogRow.items) {
+    LaunchedEffect(focusedItemIndex, catalogRow.items, returningToClickedItem) {
         if (focusedItemIndex >= 0 && focusedItemIndex < catalogRow.items.size) {
             val targetItem = catalogRow.items[focusedItemIndex]
             val targetItemKey = rowItemFocusKey(focusedItemIndex, targetItem)
-            if (lastRequestedFocusItemKey == targetItemKey) return@LaunchedEffect
             val requester = itemFocusRequestersByKey.getOrPut(targetItemKey) { FocusRequester() }
+            if (returningToClickedItem) {
+                // Cancel any earlier horizontal scroll, then wait for the actual card's layout.
+                listState.requestScrollToItem(focusedItemIndex)
+                snapshotFlow {
+                    !listState.isScrollInProgress && listState.layoutInfo.visibleItemsInfo.any { it.key == targetItemKey }
+                }.first { it }
+                if (requester.requestFocusAfterFrames()) {
+                    // A card already focused during the pop does not emit another focus event.
+                    latestOnItemFocused(focusedItemIndex)
+                }
+                return@LaunchedEffect
+            }
+            if (lastRequestedFocusItemKey == targetItemKey) return@LaunchedEffect
             if (!listState.isScrollInProgress) {
                 runCatching { listState.scrollToItem(focusedItemIndex) }
             }

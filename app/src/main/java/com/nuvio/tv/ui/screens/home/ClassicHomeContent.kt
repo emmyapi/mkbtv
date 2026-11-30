@@ -106,6 +106,12 @@ internal data class ClassicCatalogReturn(
         matches(row) && row.currentPage < page && row.supportsSkip && row.hasMore
 }
 
+private fun HomeRow.classicRowKey(): String = when (this) {
+    is HomeRow.Catalog -> row.stableKey()
+    is HomeRow.CollectionRow -> "collection_${collection.id}"
+    is HomeRow.PlaceholderCatalog -> stableCatalogKey
+}
+
 private const val CLASSIC_CATALOG_POSTER_SCALE = 1.35f
 private const val CLASSIC_SECONDARY_ROW_POSTER_SCALE = 1.2f
 private val CLASSIC_ROW_HEADER_FOCUS_INSET = 85.dp
@@ -316,13 +322,7 @@ fun ClassicHomeContent(
         }
     }
     val visibleRowKeys = remember(visibleHomeRows) {
-        visibleHomeRows.mapTo(mutableSetOf()) { row ->
-            when (row) {
-                is HomeRow.Catalog -> row.row.stableKey()
-                is HomeRow.CollectionRow -> "collection_${row.collection.id}"
-                is HomeRow.PlaceholderCatalog -> row.stableCatalogKey
-            }
-        }
+        visibleHomeRows.mapTo(mutableSetOf()) { it.classicRowKey() }
     }
 
     val heroVisible = uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()
@@ -331,11 +331,17 @@ fun ClassicHomeContent(
         (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
     val target = catalogReturn
     val returnRowIndex = remember(visibleHomeRows, target) {
-        if (target == null) -1 else visibleHomeRows.indexOfFirst {
-            it is HomeRow.Catalog && target.matches(it.row)
-        }
+        if (target == null) -1 else visibleHomeRows.indexOfFirst { it.classicRowKey() == target.rowKey }
     }
-    val returnRow = (visibleHomeRows.getOrNull(returnRowIndex) as? HomeRow.Catalog)?.row
+    val returnEntry = visibleHomeRows.getOrNull(returnRowIndex)
+    val returnRow = (returnEntry as? HomeRow.Catalog)?.row
+    val placeholderKey = when {
+        returnEntry is HomeRow.PlaceholderCatalog -> returnEntry.catalogKey
+        returnRow?.isLoading == true && returnRow.items.firstOrNull()?.id?.startsWith("__placeholder_") == true ->
+            returnRow.legacyKey()
+        else -> null
+    }
+    val occurrenceChanged = target != null && returnRow != null && placeholderKey == null && !target.matches(returnRow)
     val returnItemIndex = remember(target, returnRow) {
         if (target != null && returnRow != null) target.itemIndex(returnRow) else -1
     }
@@ -343,16 +349,23 @@ fun ClassicHomeContent(
 
     // During the pop animation the outgoing Details screen can still own focus.
     // Bring the keyed row into composition before asking its own LazyRow to focus the card.
-    LaunchedEffect(target, homeResumed, returnRowIndex, leadingSectionCount, uiState.isLoading) {
+    LaunchedEffect(target, homeResumed, returnRowIndex, leadingSectionCount, uiState.isLoading, occurrenceChanged) {
         if (target == null || !homeResumed) return@LaunchedEffect
-        if (returnRowIndex < 0) {
-            if (!uiState.isLoading) catalogReturn = null
+        if (returnRowIndex < 0 || occurrenceChanged) {
+            if (occurrenceChanged || !uiState.isLoading) catalogReturn = null
             return@LaunchedEffect
         }
         columnListState.scrollToItem(leadingSectionCount + returnRowIndex)
     }
-    LaunchedEffect(target, homeResumed, returnRow?.currentPage, returnRow?.nextSkip, returnRow?.hasMore, returnItemIndex) {
-        if (target == null || !homeResumed || returnRow == null || returnItemIndex >= 0) return@LaunchedEffect
+    LaunchedEffect(
+        target, homeResumed, placeholderKey, returnRow?.currentPage, returnRow?.nextSkip, returnRow?.hasMore, returnItemIndex
+    ) {
+        if (target == null || !homeResumed || returnItemIndex >= 0) return@LaunchedEffect
+        if (placeholderKey != null) {
+            onRequestLazyCatalogLoad(placeholderKey)
+            return@LaunchedEffect
+        }
+        if (returnRow == null) return@LaunchedEffect
         // A refreshed first page can precede the saved poster. Advance only to the page
         // the viewer actually visited, through the usual profile- and occurrence-checked loader.
         if (target.needsNextPage(returnRow)) {
@@ -874,16 +887,7 @@ fun ClassicHomeContent(
 
         itemsIndexed(
             items = visibleHomeRows,
-            key = { _, item ->
-                when (item) {
-                    is HomeRow.Catalog -> {
-                        val r = item.row
-                        r.stableKey()
-                    }
-                    is HomeRow.CollectionRow -> "collection_${item.collection.id}"
-                    is HomeRow.PlaceholderCatalog -> item.stableCatalogKey
-                }
-            },
+            key = { _, item -> item.classicRowKey() },
             contentType = { _, item ->
                 when (item) {
                     is HomeRow.Catalog -> "catalog_row"
@@ -974,6 +978,7 @@ fun ClassicHomeContent(
                         listState = listState,
                         enableRowFocusRestorer = true,
                         focusedItemIndex = focusedItemIndex,
+                        returningToClickedItem = target != null && homeResumed && index == returnRowIndex,
                         restorerFocusedIndex = rowFocusedItemIndex[catalogKey] ?: focusedItemIndex,
                         onItemFocused = { itemIndex ->
                             if (catalogReturn != null) {

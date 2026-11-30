@@ -25,6 +25,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
     private val previousLoader = SingletonImageLoader.get(context)
     val sizes = ConcurrentHashMap<String, MutableSet<Size>>()
     val failLastBackdrop = CompletableDeferred<Unit>()
+    val releaseColdBackdrop = CompletableDeferred<Unit>()
 
     private val loader = ImageLoader.Builder(context)
         .interceptorCoroutineContext(Dispatchers.Main.immediate)
@@ -34,6 +35,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     sizes.getOrPut(name) { ConcurrentHashMap.newKeySet() }.add(chain.size)
                     if (name == "slow") failLastBackdrop.await()
+                    if (name == "cold-success") releaseColdBackdrop.await()
                     val color = when (name) {
                         "portrait-0" -> Color.RED
                         "backdrop-0" -> Color.GREEN
@@ -43,8 +45,8 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                         "wide-1" -> Color.MAGENTA
                         "portrait-2" -> Color.CYAN
                         "portrait-3" -> Color.YELLOW
-                        "portrait-4" -> Color.RED
-                        "backdrop-4", "enriched-4" -> Color.GREEN
+                        "portrait-4", "portrait-5" -> Color.RED
+                        "backdrop-4", "enriched-4", "cold-success" -> Color.GREEN
                         else -> return ErrorResult(null, chain.request, IllegalStateException(name))
                     }
                     val portrait = name.startsWith("portrait")
@@ -62,7 +64,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                         }
                     }
                     // Warm portraits are already visible when the viewer starts scrolling.
-                    // Wide results are fresh loads so the first-frame assertion also detects a fade.
+                    // Wide results go through Coil's decoded-image path.
                     val source = if (portrait) DataSource.MEMORY_CACHE else DataSource.DISK
                     return SuccessResult(image.asImage(), chain.request, source)
                 }
@@ -76,6 +78,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
 
     override fun close() {
         failLastBackdrop.complete(Unit)
+        releaseColdBackdrop.complete(Unit)
         SingletonImageLoader.setUnsafe(previousLoader)
         loader.shutdown()
     }

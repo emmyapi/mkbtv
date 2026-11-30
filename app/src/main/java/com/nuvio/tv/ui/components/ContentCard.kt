@@ -103,6 +103,7 @@ fun ContentCard(
     placeholderShimmerOffsetState: State<Float>? = null,
     focusedPosterBackdropExpandEnabled: Boolean = false,
     prepareExpandedArtwork: Boolean = false,
+    posterRowItemKey: String? = null,
     focusedPosterBackdropExpandDelaySeconds: Int = 3,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
@@ -149,19 +150,16 @@ fun ContentCard(
     val canExpand = effectiveExpandEnabled && !isPlaceholderItem
     val posterRow = LocalCatalogPosterRow.current
     val rowExpansion = posterRow?.expansion
-    val slot = if (canExpand && rowExpansion != null) {
-        remember(rowExpansion, focusRequester, item.apiType, item.id) {
-            rowExpansion.slotFor(focusRequester ?: item.id)
-        }
+    val slot = if (canExpand && rowExpansion != null && posterRowItemKey != null) {
+        remember(rowExpansion, posterRowItemKey) { rowExpansion.slotFor(posterRowItemKey) }
     } else null
     val density = LocalDensity.current
     val baseWidthPx = with(density) { baseCardWidth.roundToPx() }
     val extraWidthPx = (with(density) { expandedCardWidth.roundToPx() } - baseWidthPx).coerceAtLeast(0)
     fun focusExpansion() {
         val row = posterRow ?: return
-        if (slot == null) row.expansion.clear() else row.expansion.focus(slot, extraWidthPx) { extra ->
-            if (isFocused) row.listState.keepPosterPivot(row.focusedIndex.intValue, baseWidthPx + extra)
-        }
+        if (slot == null) row.expansion.clear()
+        else row.expansion.focus(slot, extraWidthPx, row.listState)
     }
     if (rowExpansion != null) {
         DisposableEffect(rowExpansion, slot) {
@@ -285,6 +283,7 @@ fun ContentCard(
         val wide = if (wideSources.isNotEmpty() && (isFocused || prepareExpandedArtwork || isBackdropExpanded)) {
             key(item.apiType, item.id) { rememberExpandedPosterPainter(wideSources, maxRequestWidthPx, requestHeightPx) }
         } else null
+        val wideAlpha = rememberPosterArtworkAlpha(slot, extraWidthPx, wide, isFocused)
         val useLandscapeAsExpanded = showBackdropArtwork &&
             (if (wideSources.isNotEmpty()) wide?.hasTitle == true else expandedLandscapePoster != null)
         val logoModel = remember(item.logo, maxRequestWidthPx, logoRequestHeightPx) {
@@ -318,9 +317,9 @@ fun ContentCard(
                     if (focusedNow != isFocused) {
                         isFocused = focusedNow
                         if (focusedNow) {
-                            focusExpansion()
                             interactionNonce++
                             onFocus(item)
+                            focusExpansion()
                         } else {
                             dwellElapsed = false
                         }
@@ -477,6 +476,7 @@ fun ContentCard(
                                 poster = imageModel,
                                 wide = wide?.painter,
                                 expanded = isBackdropExpanded,
+                                wideAlpha = wideAlpha,
                                 posterWidth = baseCardWidth,
                                 description = item.name
                             )
@@ -495,6 +495,7 @@ fun ContentCard(
                 }
 
                 if (showBackdropArtwork && !globalLandscape && !(useLandscapeAsExpanded && !trailerFirstFrameRendered)) {
+                    val blendOverlay = expandingPortrait && !trailerFirstFrameRendered
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -509,13 +510,14 @@ fun ContentCard(
                                     startY = 0f,
                                     endY = size.height
                                 )
-                                onDrawBehind { drawRect(gradient) }
+                                onDrawBehind { drawRect(gradient, alpha = if (blendOverlay) wideAlpha() else 1f) }
                             }
                     )
 
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
+                            .then(if (blendOverlay) Modifier.posterOverlayAlpha(wideAlpha) else Modifier)
                             .padding(start = NuvioTheme.spacing.md, end = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md)
                             .fillMaxWidth(0.75f)
                     ) {

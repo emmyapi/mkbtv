@@ -126,9 +126,8 @@ fun LightweightCard(
                     }
                     onLongClick { false }
                 }
-                .graphicsLayer(scaleX = 1f, scaleY = 1f)
                 .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && glowBlurRadiusPx > 0f && glowColor.alpha > 0f) {
                         CardGlowElement(shape, glowBlurRadiusPx, glowColor)
                     } else {
                         Modifier
@@ -148,7 +147,7 @@ fun LightweightCard(
                 },
             propagateMinConstraints = true
         ) {
-            Box(modifier = Modifier.graphicsLayer { alpha = 1f }) {
+            Box {
                 Column(content = content)
             }
         }

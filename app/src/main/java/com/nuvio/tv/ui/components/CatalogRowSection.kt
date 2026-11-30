@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.IntState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -50,13 +50,8 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
@@ -74,7 +69,6 @@ import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
-import com.nuvio.tv.domain.model.stableItemKey
 import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.PosterShape
@@ -88,8 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 
 internal class CatalogPosterRow(
     val expansion: PosterRowExpansion,
-    val listState: LazyListState,
-    val focusedIndex: IntState
+    val listState: LazyListState
 )
 
 internal val LocalCatalogPosterRow = staticCompositionLocalOf<CatalogPosterRow?> { null }
@@ -165,17 +158,6 @@ fun CatalogRowSection(
         pinnedItemKey.value = rowItemIdentities.firstOrNull()
     }
 
-    fun rowItemFocusKey(index: Int, item: MetaPreview): String {
-        val identity = rowItemIdentities.getOrElse(index) { catalogRow.stableItemKey(item) }
-        if (!pinFirstCard.value) return identity
-        val pinned = pinnedItemKey.value
-        return when {
-            pinned != null -> if (identity == pinned) firstCardKey else identity
-            index == 0 -> firstCardKey
-            else -> identity
-        }
-    }
-
     val seeAllCardShape = RoundedCornerShape(posterCardStyle.cornerRadius)
     val internalRowFocusRequester = remember { FocusRequester() }
     val resolvedRowFocusRequester = rowFocusRequester ?: internalRowFocusRequester
@@ -183,7 +165,7 @@ fun CatalogRowSection(
     var lastRequestedFocusItemKey by remember { mutableStateOf<String?>(null) }
     val lastFocusedItemIndex = remember { mutableIntStateOf(-1) }
     val posterRow = if (rowExpansion != null) {
-        remember(rowExpansion, listState) { CatalogPosterRow(rowExpansion, listState, lastFocusedItemIndex) }
+        remember(rowExpansion, listState) { CatalogPosterRow(rowExpansion, listState) }
     } else null
     // Item keys as they were when lastFocusedItemIndex was recorded, so the index can be
     // relocated when the row changes instead of pointing at whatever took that slot.
@@ -226,12 +208,20 @@ fun CatalogRowSection(
         pinSpent.value = true
     }
 
+    val rowItemKeys = remember(rowItemIdentities, pinFirstCard.value, pinnedItemKey.value, firstCardKey) {
+        val pinned = pinnedItemKey.value ?: rowItemIdentities.firstOrNull()
+        if (!pinFirstCard.value) rowItemIdentities else rowItemIdentities.map { identity ->
+            if (identity == pinned) firstCardKey else identity
+        }
+    }
+    if (rowExpansion != null) SideEffect { rowExpansion.updateItemKeys(rowItemKeys) }
+
     LaunchedEffect(blockingFocusExit.value) {
         if (!blockingFocusExit.value) return@LaunchedEffect
-        val targetKey = rowItemFocusKey(0, catalogRow.items.firstOrNull() ?: run {
+        val targetKey = rowItemKeys.firstOrNull() ?: run {
             blockingFocusExit.value = false
             return@LaunchedEffect
-        })
+        }
         repeat(15) {
             val req = itemFocusRequestersByKey[targetKey]
             if (req != null) {
@@ -253,7 +243,7 @@ fun CatalogRowSection(
     val tailNavigation = if (catalogRow.seasonalOccurrence != null && onSeasonalTail != null) {
         seasonalTailNavigation(catalogRow.seasonalOccurrence, catalogRow.pendingSeasonalRevision ?: catalogRow.rowRevision,
             catalogRow.hasMore, rowItemIdentities, { seasonalFocusedKey }, listState, onSeasonalTail,
-            requester = { index -> itemFocusRequestersByKey[rowItemFocusKey(index, catalogRow.items[index])] },
+            requester = { index -> itemFocusRequestersByKey[rowItemKeys[index]] },
             onFocused = { index ->
                 seasonalFocusedKey = rowItemIdentities[index]
                 lastFocusedItemIndex.intValue = index
@@ -262,10 +252,8 @@ fun CatalogRowSection(
     } else Modifier
     val latestOnRequestTrailerPreview by rememberUpdatedState(onRequestTrailerPreview)
 
-    LaunchedEffect(catalogRow.items) {
-        val validKeys = catalogRow.items.mapIndexedTo(mutableSetOf()) { index, item ->
-            rowItemFocusKey(index, item)
-        }
+    LaunchedEffect(rowItemKeys) {
+        val validKeys = rowItemKeys.toSet()
         itemFocusRequestersByKey.keys.retainAll(validKeys)
         if (lastRequestedFocusItemKey !in validKeys) {
             lastRequestedFocusItemKey = null
@@ -275,8 +263,7 @@ fun CatalogRowSection(
     // Restore focus from saved state when focusedItemIndex is set.
     LaunchedEffect(focusedItemIndex, catalogRow.items, returningToClickedItem) {
         if (focusedItemIndex >= 0 && focusedItemIndex < catalogRow.items.size) {
-            val targetItem = catalogRow.items[focusedItemIndex]
-            val targetItemKey = rowItemFocusKey(focusedItemIndex, targetItem)
+            val targetItemKey = rowItemKeys[focusedItemIndex]
             val requester = itemFocusRequestersByKey.getOrPut(targetItemKey) { FocusRequester() }
             if (returningToClickedItem) {
                 // Cancel any earlier horizontal scroll, then wait for the actual card's layout.
@@ -370,37 +357,7 @@ fun CatalogRowSection(
             }
         }
 
-        val density = LocalDensity.current
-        val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
-        val layoutDirection = LocalLayoutDirection.current
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl) {
-            val startPx = with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
-            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-            object : BringIntoViewSpec {
-                override val scrollAnimationSpec: AnimationSpec<Float> =
-                    defaultBringIntoViewSpec.scrollAnimationSpec
-                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                    val childSize = kotlin.math.abs(size)
-                    if (isRtl) {
-                        val childSmallerThanParent = childSize <= containerSize
-                        val initialTarget = containerSize - startPx.toFloat()
-                        val targetForTrailingEdge =
-                            if (childSmallerThanParent && initialTarget < childSize) {
-                                childSize
-                            } else {
-                                initialTarget
-                            }
-                        return (offset + size) - targetForTrailingEdge
-                    } else {
-                        val target = startPx.toFloat()
-                        val space = containerSize - target
-                        val leading = if (childSize <= containerSize && space < childSize) containerSize - childSize else target
-                        return offset - leading
-                    }
-                }
-            }
-        }
+        val horizontalBringIntoViewSpec = rememberPosterBringIntoViewSpec(NuvioTheme.spacing.xxxl, rowExpansion)
 
         val usesPlaceholderShimmer = catalogRow.isLoading &&
             catalogRow.items.firstOrNull()?.poster == PLACEHOLDER_IMAGE_URL
@@ -439,11 +396,7 @@ fun CatalogRowSection(
                         }
                         val idx = preferredIndex.takeIf { it in visibleIndices }
                             ?: visibleIndices.firstOrNull()
-                        idx?.let { visibleIndex ->
-                            catalogRow.items.getOrNull(visibleIndex)?.let { item ->
-                                itemFocusRequestersByKey[rowItemFocusKey(visibleIndex, item)]
-                            }
-                        }
+                        idx?.let { itemFocusRequestersByKey[rowItemKeys[it]] }
                             ?: FocusRequester.Default
                     } else {
                         FocusRequester.Default
@@ -455,9 +408,7 @@ fun CatalogRowSection(
         ) {
             itemsIndexed(
                 items = catalogRow.items,
-                key = { index, item ->
-                    rowItemFocusKey(index, item)
-                },
+                key = { index, _ -> rowItemKeys[index] },
                 contentType = { _, item -> item.apiType } // Group items by apiType for better recycling
             ) { index, item ->
                 val isEntryTarget by remember(entryFocusRequester, index) {
@@ -470,9 +421,7 @@ fun CatalogRowSection(
                         entryFocusRequester != null && index == targetIndex
                     }
                 }
-                val cardFocusRequester = itemFocusRequestersByKey.getOrPut(
-                    rowItemFocusKey(index, item)
-                ) { FocusRequester() }
+                val cardFocusRequester = itemFocusRequestersByKey.getOrPut(rowItemKeys[index]) { FocusRequester() }
 
                 val isPlaceholder = item.id.startsWith("__placeholder_")
                 val isNonFirstPlaceholder = isPlaceholder && index > 0
@@ -499,6 +448,7 @@ fun CatalogRowSection(
                 }
                 ContentCard(
                     item = item,
+                    posterRowItemKey = rowItemKeys[index],
                     prepareExpandedArtwork = prepareExpandedArtwork,
                     posterCardStyle = posterCardStyle,
                     showLabels = showPosterLabels,

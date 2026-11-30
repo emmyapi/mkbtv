@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -26,14 +28,17 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -43,6 +48,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -61,6 +67,7 @@ import com.nuvio.tv.ui.screens.home.buildCarouselRowLookups
 import com.nuvio.tv.ui.screens.home.buildCatalogItem
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.asStable
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -72,6 +79,7 @@ class PosterRowExpansionTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var composeView: View
     private lateinit var listState: LazyListState
+    private lateinit var displayedCatalog: MutableState<CatalogRow>
     private var focusedIndex = -1
 
     @Test
@@ -242,6 +250,98 @@ class PosterRowExpansionTest {
     }
 
     @Test
+    fun classicRightHandoffScrollsLeftWithoutReversing() = checkForwardHandoff(modern = false)
+
+    @Test
+    fun modernRightHandoffScrollsLeftWithoutReversing() = checkForwardHandoff(modern = true)
+
+    @Test
+    fun classicRtlForwardHandoffScrollsRightWithoutReversing() = checkForwardHandoff(modern = false, rtl = true)
+
+    @Test
+    fun modernRtlForwardHandoffScrollsRightWithoutReversing() = checkForwardHandoff(modern = true, rtl = true)
+
+    private fun checkForwardHandoff(modern: Boolean, rtl: Boolean = false) {
+        val shapes = List(14) { PosterShape.POSTER }
+        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        fun CardBounds.leading() = if (rtl) -(left + width) else left
+        fun nextAfter(leading: Int) = rowCardBounds().map { it.leading() }.filter { it > leading }.min()
+        if (modern) {
+            setUpModern(catalog(shapes), direction = direction)
+        } else {
+            setUpRow(catalog(shapes), viewportWidth = 620.dp, direction = direction)
+            press(Key.DirectionDown, 0)
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val anchor = focusedBounds()
+        press(forward)
+        compose.mainClock.advanceTimeBy(800)
+        assertEquals(anchor, focusedBounds())
+
+        var nearestReceiver = nextAfter(anchor.leading())
+        var nearestBystander = nextAfter(nearestReceiver)
+        var movingFrames = 0
+        press(forward)
+        repeat(41) { frame ->
+            if (frame > 0) compose.mainClock.advanceTimeByFrame()
+            val card = focusedBounds().leading()
+            val next = nextAfter(card)
+            assertTrue("Frame $frame moved the focused poster away from the inset ($nearestReceiver to $card)",
+                card <= nearestReceiver + 1)
+            assertTrue("Frame $frame moved the next poster away from the inset ($nearestBystander to $next)",
+                next <= nearestBystander + 1)
+            assertTrue("Frame $frame passed the inset at ${anchor.leading()}: $card", card >= anchor.leading() - 1)
+            if (card < nearestReceiver) movingFrames++
+            nearestReceiver = minOf(nearestReceiver, card)
+            nearestBystander = minOf(nearestBystander, next)
+        }
+        assertEquals("Handoff settles with the usual inset", anchor, focusedBounds())
+        assertTrue("Focus traveled across multiple frames", movingFrames >= 3)
+    }
+
+    @Test
+    fun classicRerankDuringHandoffKeepsTheFocusedTitleAtTheInset() = checkRerankDuringHandoff(modern = false)
+
+    @Test
+    fun modernRerankDuringHandoffKeepsTheFocusedTitleAtTheInset() = checkRerankDuringHandoff(modern = true)
+
+    private fun checkRerankDuringHandoff(modern: Boolean) {
+        val original = catalog(List(14) { PosterShape.POSTER })
+        if (modern) {
+            setUpModern(original)
+        } else {
+            setUpRow(original, viewportWidth = 620.dp)
+            press(Key.DirectionDown, 0)
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val anchor = focusedBounds()
+        val compact = rowCardBounds().first { it.left > anchor.left }.width
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(400)
+        press(Key.DirectionRight)
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        var previousWidth = focusedBounds().width
+        assertTrue("Rerank lands midway through handoff", previousWidth in (compact + 1) until anchor.width)
+
+        // Film 2 moves into the donor's old slot and Film 1 takes the receiver's old index.
+        val swapped = original.items.toMutableList().apply { java.util.Collections.swap(this, 1, 2) }
+        compose.runOnIdle { displayedCatalog.value = original.copy(items = swapped) }
+        repeat(20) { frame ->
+            compose.mainClock.advanceTimeByFrame()
+            focusedCard().assert(hasContentDescription("Film 2") or hasText("Film 2"))
+            val bounds = focusedBounds()
+            assertTrue("The relocated title continues opening", bounds.width >= previousWidth)
+            if (frame > 0) assertEquals("Frame $frame positions Film 2 at the inset", anchor.left, bounds.left)
+            previousWidth = bounds.width
+        }
+        assertEquals(anchor, focusedBounds())
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(400)
+        focusedCard().assert(hasContentDescription("Film 1") or hasText("Film 1"))
+    }
+
+    @Test
     fun classicLastCardOpensAgainstTheContentEndOnEveryFrame() = checkFirstExpansionAtEnd(modern = false)
 
     @Test
@@ -280,7 +380,7 @@ class PosterRowExpansionTest {
             val card = focusedBounds()
             measuredWidths.add(card.width)
             assertTrue("At width ${card.width}, the content end should stay at $expectedEnd, measured ${card.left + card.width}",
-                kotlin.math.abs(card.left + card.width - expectedEnd) <= 2)
+                abs(card.left + card.width - expectedEnd) <= 2)
         }
         assertTrue("Measured multiple intermediate widths during the opening", measuredWidths.size >= 4)
         assertTrue("The last poster stayed open", focusedBounds().width > compact.width)
@@ -320,13 +420,13 @@ class PosterRowExpansionTest {
     }
 
     @Test
-    fun classicShowsPreparedWideArtworkAsSoonAsTheCardGrows() = checkArtworkHandoff(modern = false)
+    fun classicBlendsPreparedArtworkWithCardWidthAndFadesInLateArtwork() = checkArtworkHandoff(modern = false)
 
     @Test
-    fun modernShowsPreparedWideArtworkAsSoonAsTheCardGrows() = checkArtworkHandoff(modern = true)
+    fun modernBlendsPreparedArtworkWithCardWidthAndFadesInLateArtwork() = checkArtworkHandoff(modern = true)
 
     private fun checkArtworkHandoff(modern: Boolean) {
-        val initial = catalog(List(5) { PosterShape.POSTER })
+        val initial = catalog(List(6) { PosterShape.POSTER })
         val catalog = initial.copy(items = initial.items.mapIndexed { index, item ->
             item.copy(
                 poster = "https://home.invalid/portrait-$index",
@@ -334,10 +434,12 @@ class PosterRowExpansionTest {
                     2 -> "https://home.invalid/slow"
                     3 -> "https://home.invalid/portrait-3"
                     4 -> if (modern) "https://home.invalid/failed-catalog" else "https://home.invalid/backdrop-4"
+                    5 -> "https://home.invalid/cold-success"
                     else -> "https://home.invalid/backdrop-$index"
                 },
                 landscapePoster = when (index) {
                     1 -> "https://home.invalid/wide-1"
+                    2 -> "https://home.invalid/slow"
                     4 -> "https://home.invalid/failed-custom"
                     else -> null
                 }
@@ -358,27 +460,41 @@ class PosterRowExpansionTest {
             compose.mainClock.advanceTimeBy(500)
             val compact = focusedBounds().width
             assertFocusedArtwork(Color.Red, "First title's compact poster")
-            fun advanceToFirstGrowingFrame() {
-                repeat(90) {
-                    compose.mainClock.advanceTimeByFrame()
-                    if (focusedBounds().width > compact) return
+            val opening = mutableListOf<ArtworkSample>()
+            repeat(90) {
+                compose.mainClock.advanceTimeByFrame()
+                val node = focusedCard().fetchSemanticsNode()
+                if (node.size.width > compact && node.size.width != opening.lastOrNull()?.width) {
+                    opening.add(sampleArtwork(node))
                 }
-                throw AssertionError("Focused poster never grew past its compact width")
             }
-            advanceToFirstGrowingFrame()
-            assertFocusedArtwork(Color.Green, "First title's backdrop on the first growing frame")
-            compose.mainClock.advanceTimeBy(400)
             val openCard = focusedCard().fetchSemanticsNode()
+            val fullWidth = openCard.size.width
+            assertTrue("Opening included several measured widths", opening.size >= 4)
+            opening.forEach { assertArtworkBlend(it, compact, fullWidth, Color.Red, Color.Green) }
+            assertFocusedArtwork(Color.Green, "First title's settled backdrop")
             val wideRequest = Size(openCard.size.width, openCard.size.height)
             assertTrue("The adjacent landscape image should already be prepared for the full card at $wideRequest, got ${fixture.sizes}",
                 fixture.sizes["wide-1"]?.contains(wideRequest) == true)
 
             press(Key.DirectionRight)
-            advanceToFirstGrowingFrame()
-            assertFocusedArtwork(Color.Magenta, "Incoming title's custom landscape on its first growing frame")
+            fun sampleHandoff() {
+                val nodes = rowCards().fetchSemanticsNodes().sortedBy { it.positionInRoot.x }
+                assertArtworkBlend(sampleArtwork(nodes[0]), compact, fullWidth, Color.Red, Color.Green)
+                assertArtworkBlend(sampleArtwork(nodes[1]), compact, fullWidth, Color.Blue, Color.Magenta)
+            }
+            repeat(4) {
+                compose.mainClock.advanceTimeByFrame()
+                sampleHandoff()
+            }
+            assertTrue("The reversal starts while both cards are partly open",
+                focusedBounds().width in (compact + 1) until fullWidth)
             press(Key.DirectionLeft)
-            compose.mainClock.advanceTimeByFrame()
-            assertFocusedArtwork(Color.Green, "Reversing restores the first title's own backdrop")
+            repeat(20) {
+                compose.mainClock.advanceTimeByFrame()
+                sampleHandoff()
+            }
+            assertFocusedArtwork(Color.Green, "Reversing completes the first title's backdrop")
             press(Key.DirectionRight)
             compose.mainClock.advanceTimeBy(400)
             assertFocusedArtwork(Color.Magenta, "Second title's settled landscape")
@@ -402,9 +518,27 @@ class PosterRowExpansionTest {
             }
             assertTrue("The third title has an outstanding backdrop request", fixture.sizes.containsKey("slow"))
             assertPortraitFallback("Pending backdrop")
+            fun fallbackTitleBrightness(): Float {
+                val pixels = focusedPixels()
+                // The white title adds red over both the dark margins and the cyan portrait.
+                val titleArea = (pixels.width / 12) until (pixels.width * 2 / 3)
+                return (pixels.height * 2 / 3 until pixels.height - 4).maxOf { y ->
+                    titleArea.maxOf { x -> pixels[x, y].red }
+                }
+            }
+            val beforeFailure = fallbackTitleBrightness()
             compose.runOnIdle { fixture.failLastBackdrop.complete(Unit) }
-            compose.mainClock.advanceTimeBy(500)
+            val titleFrames = List(24) {
+                compose.mainClock.advanceTimeByFrame()
+                fallbackTitleBrightness()
+            }
             assertPortraitFallback("Failed backdrop")
+            focusedCard().assert(hasText("Film 2"))
+            val revealed = titleFrames.last()
+            assertTrue("A title appears over the failed custom landscape ($beforeFailure to $revealed)",
+                revealed - beforeFailure > 0.5f)
+            assertTrue("The fallback title fades in after the failed request: $titleFrames",
+                titleFrames.count { it > beforeFailure + 0.05f && it < revealed - 0.05f } >= 2)
 
             press(Key.DirectionRight)
             compose.mainClock.advanceTimeBy(500)
@@ -420,7 +554,46 @@ class PosterRowExpansionTest {
                 fixture.sizes.containsKey("failed-catalog"))
             assertFocusedArtwork(Color.Green, "Plain backdrop fallback after the custom artwork failed")
             focusedCard().assert(hasText("Film 4"))
+
+            press(Key.DirectionRight)
+            compose.mainClock.advanceTimeBy(400)
+            assertEquals(fullWidth, focusedBounds().width)
+            assertTrue("The cold backdrop is still loading", fixture.sizes.containsKey("cold-success"))
+            assertFocusedArtwork(Color.Red, "Cold backdrop keeps the current title's portrait visible")
+            compose.runOnIdle { fixture.releaseColdBackdrop.complete(Unit) }
+            var previous = 0f
+            var intermediateFrames = 0
+            repeat(30) {
+                compose.mainClock.advanceTimeByFrame()
+                val frame = sampleArtwork(focusedCard().fetchSemanticsNode())
+                assertEquals("The already open card stays at its final width", fullWidth, frame.width)
+                val greenShare = frame.color.green / (frame.color.red + frame.color.green)
+                assertTrue("The late backdrop jumped from $previous to $greenShare",
+                    greenShare >= previous - 0.015f && greenShare <= previous + 0.5f)
+                if (greenShare in 0.05f..0.95f) intermediateFrames++
+                previous = greenShare
+            }
+            assertTrue("A late result blends through intermediate frames", intermediateFrames >= 2)
+            assertFocusedArtwork(Color.Green, "Settled cold backdrop")
         }
+    }
+
+    private data class ArtworkSample(val width: Int, val color: Color)
+
+    private fun sampleArtwork(card: SemanticsNode): ArtworkSample {
+        val pixels = cardPixels(card)
+        return ArtworkSample(pixels.width, pixels[pixels.width / 2, pixels.height / 3])
+    }
+
+    private fun assertArtworkBlend(sample: ArtworkSample, compact: Int, wide: Int, portrait: Color, landscape: Color) {
+        val progress = (sample.width - compact).toFloat() / (wide - compact)
+        fun expected(start: Float, end: Float) = start + progress * (end - start)
+        val actual = sample.color
+        // The theme's overlay can slightly dim a channel at this sample point.
+        assertTrue("Width ${sample.width} ($progress) should render the blend of $portrait and $landscape, got $actual",
+            abs(actual.red - expected(portrait.red, landscape.red)) < 0.10f &&
+                abs(actual.green - expected(portrait.green, landscape.green)) < 0.10f &&
+                abs(actual.blue - expected(portrait.blue, landscape.blue)) < 0.10f)
     }
 
     private fun Color.matches(expected: Color): Boolean =
@@ -430,15 +603,15 @@ class PosterRowExpansionTest {
 
     // Draw the same measured Compose hierarchy without waiting for a PixelCopy / window frame.
     // Reading pixels must leave the manually stepped animation clock at the sampled frame.
-    private fun focusedPixels() = focusedCard().fetchSemanticsNode().let { card ->
+    private fun focusedPixels() = cardPixels(focusedCard().fetchSemanticsNode())
+
+    private fun cardPixels(card: SemanticsNode) = compose.runOnIdle {
         val position = card.positionInRoot
-        compose.runOnIdle {
-            val bitmap = Bitmap.createBitmap(card.size.width, card.size.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            canvas.translate(-position.x, -position.y)
-            composeView.draw(canvas)
-            bitmap.asImageBitmap().toPixelMap()
-        }
+        val bitmap = Bitmap.createBitmap(card.size.width, card.size.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(-position.x, -position.y)
+        composeView.draw(canvas)
+        bitmap.asImageBitmap().toPixelMap()
     }
 
     private fun assertFocusedArtwork(expected: Color, reason: String) {
@@ -447,22 +620,33 @@ class PosterRowExpansionTest {
         assertTrue("$reason should render $expected, got $sample", sample.matches(expected))
     }
 
-    private fun setUpModern(catalog: CatalogRow, enriched: Map<String, MetaPreview> = emptyMap()) {
-        val row = HeroCarouselRow(
-            key = "films", title = "Films", globalRowIndex = 0,
-            items = catalog.items.map { buildCatalogItem(it, catalog, false, it.id) }.asStable()
-        )
-        val presentation = ModernHomePresentationState(listOf(row).asStable(), buildCarouselRowLookups(listOf(row)))
-        val uiState = HomeUiState(
-            isLoading = false, catalogRows = listOf(catalog), homeRows = listOf(HomeRow.Catalog(catalog)),
-            focusedPosterBackdropExpandEnabled = true, focusedPosterBackdropExpandDelaySeconds = 1,
-            posterCardWidthDp = 88, posterCardHeightDp = 132, posterLabelsEnabled = false
-        )
+    private fun setUpModern(
+        catalog: CatalogRow,
+        enriched: Map<String, MetaPreview> = emptyMap(),
+        direction: LayoutDirection = LayoutDirection.Ltr
+    ) {
+        displayedCatalog = mutableStateOf(catalog)
         val enriching = mutableStateOf<String?>(null)
         val previews = mutableStateOf(enriched)
         val failed = mutableStateOf(emptySet<String>())
         compose.mainClock.autoAdvance = false
         compose.setContent {
+            val focusState = remember { HomeScreenFocusState() }
+            val current = displayedCatalog.value
+            val presentation = remember(current) {
+                val row = HeroCarouselRow(
+                    key = "films", title = "Films", globalRowIndex = 0,
+                    items = current.items.map { buildCatalogItem(it, current, false, it.id) }.asStable()
+                )
+                ModernHomePresentationState(listOf(row).asStable(), buildCarouselRowLookups(listOf(row)))
+            }
+            val uiState = remember(current) {
+                HomeUiState(
+                    isLoading = false, catalogRows = listOf(current), homeRows = listOf(HomeRow.Catalog(current)),
+                    focusedPosterBackdropExpandEnabled = true, focusedPosterBackdropExpandDelaySeconds = 1,
+                    posterCardWidthDp = 88, posterCardHeightDp = 132, posterLabelsEnabled = false
+                )
+            }
             composeView = LocalView.current
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 val config = Configuration(LocalConfiguration.current).apply {
@@ -471,11 +655,12 @@ class PosterRowExpansionTest {
                 }
                 CompositionLocalProvider(
                     LocalDensity provides Density(constraints.maxWidth / 960f),
-                    LocalConfiguration provides config
+                    LocalConfiguration provides config,
+                    LocalLayoutDirection provides direction
                 ) {
                     NuvioTheme {
                         ModernHomeContent(
-                            uiState = uiState, modernPresentation = presentation, focusState = HomeScreenFocusState(),
+                            uiState = uiState, modernPresentation = presentation, focusState = focusState,
                             enrichingItemId = enriching, enrichedPreviews = previews,
                             failedEnrichmentIds = failed, onNavigateToDetail = { _, _, _ -> },
                             onContinueWatchingClick = {}, onRequestTrailerPreview = { _, _, _, _ -> },
@@ -528,20 +713,28 @@ class PosterRowExpansionTest {
     private fun setUpRow(shapes: List<PosterShape>, viewportWidth: Dp? = null): List<CardBounds> =
         setUpRow(catalog(shapes), viewportWidth)
 
-    private fun setUpRow(catalog: CatalogRow, viewportWidth: Dp? = null): List<CardBounds> {
+    private fun setUpRow(
+        catalog: CatalogRow,
+        viewportWidth: Dp? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr
+    ): List<CardBounds> {
+        displayedCatalog = mutableStateOf(catalog)
         val outside = FocusRequester()
         val entry = FocusRequester()
         compose.setContent {
             composeView = LocalView.current
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                CompositionLocalProvider(LocalDensity provides Density(constraints.maxWidth / 960f)) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(constraints.maxWidth / 960f),
+                    LocalLayoutDirection provides direction
+                ) {
                     NuvioTheme {
                         Column {
                             Box(Modifier.size(48.dp).testTag("outside").focusRequester(outside)
                                 .focusProperties { down = entry }.focusable())
                             listState = rememberLazyListState()
                             CatalogRowSection(
-                                catalogRow = catalog, onItemClick = { _, _, _ -> },
+                                catalogRow = displayedCatalog.value, onItemClick = { _, _, _ -> },
                                 modifier = viewportWidth?.let { Modifier.width(it) } ?: Modifier,
                                 listState = listState, entryFocusRequester = entry, upFocusRequester = outside,
                                 onItemFocused = { focusedIndex = it }, slideExpandedPoster = true,

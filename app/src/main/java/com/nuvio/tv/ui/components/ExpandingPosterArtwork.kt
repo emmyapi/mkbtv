@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -7,12 +9,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -29,7 +37,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 
 internal data class ExpandedPosterSource(val url: String, val hasTitle: Boolean)
 
-internal data class ExpandedPosterPainter(val painter: AsyncImagePainter, val hasTitle: Boolean)
+internal data class ExpandedPosterPainter(val painter: Painter?, val hasTitle: Boolean, val isLoading: Boolean)
 
 internal fun MetaPreview.expandedPosterSources(
     alwaysBackdropWithLogo: Boolean,
@@ -79,45 +87,91 @@ internal fun rememberExpandedPosterPainter(
     sources: List<ExpandedPosterSource>,
     widthPx: Int,
     heightPx: Int
-): ExpandedPosterPainter? {
+): ExpandedPosterPainter {
     // Adding or replacing a fallback must leave an already prepared primary untouched.
     for (source in sources) {
-        val painter = key(source.url) {
+        val state = key(source.url) {
             val request = rememberPosterImageRequest(source.url, widthPx, heightPx, fallbackUrl = null, crossfade = false)
             val candidate = rememberAsyncImagePainter(model = request, contentScale = ContentScale.Crop)
-            if (candidate.state.collectAsState().value is AsyncImagePainter.State.Error) null else candidate
+            candidate.state.collectAsState().value
         }
-        if (painter != null) return ExpandedPosterPainter(painter, source.hasTitle)
+        if (state !is AsyncImagePainter.State.Error) {
+            val painter = (state as? AsyncImagePainter.State.Success)?.painter
+            return ExpandedPosterPainter(painter, source.hasTitle, isLoading = painter == null)
+        }
     }
-    return null
+    return ExpandedPosterPainter(painter = null, hasTitle = false, isLoading = false)
+}
+
+@Composable
+internal fun rememberPosterArtworkAlpha(
+    slot: PosterExpansionSlot?,
+    fullExtraWidthPx: Int,
+    wide: ExpandedPosterPainter?,
+    isFocused: Boolean
+): () -> Float {
+    if (slot == null || fullExtraWidthPx <= 0) return { 1f }
+    if (wide?.isLoading == true) return { 0f }
+    val lateReveal = remember(slot, wide) {
+        // A late result reveals either the bitmap or the title over the portrait fallback.
+        // Prepared results follow the card's width from its first growing frame.
+        val isAlreadyWide = Snapshot.withoutReadObservation { slot.extraWidthPx > 0 }
+        if (wide != null && isAlreadyWide) Animatable(0f) else null
+    }
+    if (lateReveal != null && isFocused) {
+        LaunchedEffect(lateReveal) {
+            if (slot.extraWidthPx == 0) lateReveal.snapTo(1f)
+            else lateReveal.animateTo(1f, tween(durationMillis = 180))
+        }
+    }
+    return remember(slot, fullExtraWidthPx, lateReveal) {
+        {
+            val widthFraction = (slot.extraWidthPx.toFloat() / fullExtraWidthPx).coerceIn(0f, 1f)
+            widthFraction * (lateReveal?.value ?: 1f)
+        }
+    }
+}
+
+internal fun Modifier.posterOverlayAlpha(opacity: () -> Float): Modifier = graphicsLayer {
+    alpha = opacity()
+    compositingStrategy = CompositingStrategy.ModulateAlpha
 }
 
 @Composable
 internal fun ExpandingPosterArtwork(
     poster: ImageRequest?,
-    wide: AsyncImagePainter?,
+    wide: Painter?,
     expanded: Boolean,
+    wideAlpha: () -> Float,
     posterWidth: Dp,
     description: String,
     modifier: Modifier = Modifier
 ) {
-    val wideState = if (expanded) wide?.state?.collectAsState() else null
     Box(
         modifier = modifier.fillMaxSize().background(NuvioTheme.colors.BackgroundCard),
         contentAlignment = Alignment.Center
     ) {
         // Keep the title's portrait ready for collapse, at its normal aspect ratio on a cold miss.
         val portraitModifier = Modifier.width(posterWidth).fillMaxHeight().drawWithContent {
-            if (wideState?.value !is AsyncImagePainter.State.Success) drawContent()
+            if (!expanded || wide == null || wideAlpha() < 1f) drawContent()
         }
         if (poster != null) {
             AsyncImage(model = poster, contentDescription = description, modifier = portraitModifier, contentScale = ContentScale.Crop)
         } else {
             MonochromePosterPlaceholder(modifier = portraitModifier, contentDescription = description)
         }
-        // Draw even on the painter's first frame: a Coil memory hit can already paint in Empty state.
         if (expanded && wide != null) {
-            Image(painter = wide, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Pass the blend straight to the bitmap draw, without an offscreen buffer.
+            val blended = remember(wide, wideAlpha) {
+                object : Painter() {
+                    override val intrinsicSize get() = wide.intrinsicSize
+                    override fun DrawScope.onDraw() {
+                        val opacity = wideAlpha()
+                        if (opacity > 0f) with(wide) { draw(size, alpha = opacity) }
+                    }
+                }
+            }
+            Image(painter = blended, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }

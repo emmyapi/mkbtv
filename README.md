@@ -10,7 +10,7 @@ mkbtv is an Android TV fork of [NuvioTV 1.1.0](https://github.com/NuvioMedia/Nuv
 
 The companion Discovery server can show a seasonal Home shelf that opens with up to eight editorial picks and eight related movies. Scroll right for more matches. Seasonal viewing history, audience ratings and current charts influence their order. It refills as you watch, draws from films released anywhere in the world, and follows a Copenhagen-time calendar of Danish and international events. The [seasonal recommendations guide](docs/seasonal-home.md) describes the 41 themes and how their films are selected.
 
-In Classic and Modern Home, pause on a poster to open its wide preview. Once it opens, moving left or right transfers the extra width to the next poster. The focused poster stays near the start of the row, with a sliver of the previous poster visible until the row reaches its end. Leaving the row resets the preview delay.
+In Classic and Modern Home, pause on a poster to open its wide preview. Moving left or right then closes one poster as the next one opens. The row scrolls with that movement, and the wide artwork fades in as the poster widens. If the artwork is still loading, the portrait stays visible until it can fade in. The focused poster stays near the start of the row, with a sliver of the previous poster visible until the row reaches its end. Leaving the row resets the preview delay.
 
 ## Build for Android TV
 
@@ -35,7 +35,7 @@ The command runs `:app:packageFullDebug` for `armeabi-v7a`, prints the signed AP
 
 For a small mkbtv change, run the existing tests for the behavior you changed. For example, use `./gradlew :app:testFullDebugUnitTest --tests "*SavedLibraryFiltersTest"` for Library filter logic. Reuse an existing case when it exercises the same path. Add a case when it catches a distinct regression. For clipping or remote navigation, check the affected screen with the relevant control focused.
 
-The Home poster regression tests drive both layouts with D-pad input. They measure card positions during the handoff and check which artwork appears on the first widening frame. Run them on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.
+The Home poster regression tests drive both layouts with D-pad input. They check the direction of movement, the leading and trailing positions, and how the two images blend during a handoff. Run them on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.
 
 ## Library playlists
 

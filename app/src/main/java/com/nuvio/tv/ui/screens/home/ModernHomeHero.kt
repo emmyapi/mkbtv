@@ -176,7 +176,6 @@ internal fun ModernHeroMediaLayer(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
                         alpha = 1f - transitionProgressState.value
                     },
                 contentScale = ContentScale.Crop,

@@ -6,7 +6,6 @@ import com.nuvio.tv.domain.model.isSeasonalCatalog
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -14,7 +13,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +38,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -65,8 +64,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -116,10 +113,12 @@ import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.PosterExpansionSlot
 import com.nuvio.tv.ui.components.ExpandingPosterArtwork
 import com.nuvio.tv.ui.components.expandedPosterSources
+import com.nuvio.tv.ui.components.posterOverlayAlpha
 import com.nuvio.tv.ui.components.rememberExpandedPosterPainter
+import com.nuvio.tv.ui.components.rememberPosterArtworkAlpha
 import com.nuvio.tv.ui.components.rememberPosterImageRequest
 import com.nuvio.tv.ui.components.PosterRowExpansion
-import com.nuvio.tv.ui.components.keepPosterPivot
+import com.nuvio.tv.ui.components.rememberPosterBringIntoViewSpec
 import com.nuvio.tv.ui.components.posterExpansionWidth
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.WatchedMarker
@@ -247,7 +246,7 @@ private fun ModernCatalogRowItem(
     trailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget,
     rowExpansion: PosterRowExpansion,
     rowListState: LazyListState,
-    index: Int,
+    posterRowItemKey: String,
     expandedCatalogFocusKey: State<String?>,
     expandedTrailerPreviewUrl: () -> String?,
     expandedTrailerPreviewAudioUrl: () -> String?,
@@ -360,15 +359,14 @@ private fun ModernCatalogRowItem(
     val density = LocalDensity.current
     val baseWidthPx = with(density) { cardMetrics.width.roundToPx() }
     val extraWidthPx = with(density) { expandedWidth.roundToPx() } - baseWidthPx
-    val slot = if (canExpand) remember(rowExpansion, item.key) { rowExpansion.slotFor(item.key) } else null
+    val slot = if (canExpand) remember(rowExpansion, posterRowItemKey) { rowExpansion.slotFor(posterRowItemKey) } else null
     if (slot != null) {
         DisposableEffect(rowExpansion, slot) { onDispose { rowExpansion.release(slot) } }
     }
 
     fun updateExpansionFocus() {
-        if (slot == null) rowExpansion.clear() else rowExpansion.focus(slot, extraWidthPx) { extra ->
-            if (isCardFocused) rowListState.keepPosterPivot(index, baseWidthPx + extra)
-        }
+        if (slot == null) rowExpansion.clear()
+        else rowExpansion.focus(slot, extraWidthPx, rowListState)
     }
 
     val settledForExpansion by remember(expandedCatalogFocusKey, focusKey, rowListState) {
@@ -824,48 +822,17 @@ internal fun ModernRowSection(
                 }
         }
 
-        val layoutDirection = LocalLayoutDirection.current
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl) {
-            val parentStartOffsetPx = with(density) { rowStartPadding.roundToPx() }
-            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-            object : BringIntoViewSpec {
-                override val scrollAnimationSpec: AnimationSpec<Float> =
-                    defaultBringIntoViewSpec.scrollAnimationSpec
-
-                override fun calculateScrollDistance(
-                    offset: Float,
-                    size: Float,
-                    containerSize: Float
-                ): Float {
-                    val childSize = abs(size)
-                    if (isRtl) {
-                        val childSmallerThanParent = childSize <= containerSize
-                        val initialTarget = containerSize - parentStartOffsetPx.toFloat()
-                        val targetForTrailingEdge =
-                            if (childSmallerThanParent && initialTarget < childSize) {
-                                childSize
-                            } else {
-                                initialTarget
-                            }
-                        return (offset + size) - targetForTrailingEdge
-                    } else {
-                        val childSmallerThanParent = childSize <= containerSize
-                        val initialTarget = parentStartOffsetPx.toFloat()
-                        val spaceAvailable = containerSize - initialTarget
-
-                        val targetForLeadingEdge =
-                            if (childSmallerThanParent && spaceAvailable < childSize) {
-                                containerSize - childSize
-                            } else {
-                                initialTarget
-                            }
-
-                        return offset - targetForLeadingEdge
-                    }
-                }
+        val rowItemKeys = remember(row.items, pinFirstCard.value, pinnedItemKey.value, firstCardKey) {
+            val pinned = pinnedItemKey.value
+            row.items.list.mapIndexed { index, item ->
+                val usePinnedKey = pinFirstCard.value && (if (pinned != null) item.key == pinned else index == 0)
+                if (usePinnedKey) firstCardKey else item.key
             }
         }
+        SideEffect { rowExpansion.updateItemKeys(rowItemKeys) }
+        val horizontalBringIntoViewSpec = rememberPosterBringIntoViewSpec(
+            rowStartPadding, rowExpansion, defaultBringIntoViewSpec
+        )
 
         CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalBringIntoViewSpec) {
             val usesPlaceholderShimmer = row.showsPlaceholderShimmer()
@@ -899,15 +866,7 @@ internal fun ModernRowSection(
             ) {
                 itemsIndexed(
                     items = row.items.list,
-                    key = { index, item ->
-                        val pinned = pinnedItemKey.value
-                        when {
-                            !pinFirstCard.value -> item.key
-                            pinned != null -> if (item.key == pinned) firstCardKey else item.key
-                            index == 0 -> firstCardKey
-                            else -> item.key
-                        }
-                    },
+                    key = { index, _ -> rowItemKeys[index] },
                     contentType = { _, item ->
                         when (val payload = item.payload) {
                             is ModernPayload.ContinueWatching -> "modern_cw_card"
@@ -999,7 +958,7 @@ internal fun ModernRowSection(
                                 trailerPlaybackTarget = trailerPlaybackTarget,
                                 rowExpansion = rowExpansion,
                                 rowListState = rowListState,
-                                index = index,
+                                posterRowItemKey = rowItemKeys[index],
                                 expandedCatalogFocusKey = expandedCatalogFocusKey,
                                 expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
                                 expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
@@ -1168,6 +1127,8 @@ private fun ModernCarouselCard(
     val wide = if (wideSources.isNotEmpty() && (prepareExpandedArtwork || isBackdropExpanded)) {
         key(item.key) { rememberExpandedPosterPainter(wideSources, maxRequestWidthPx, requestHeightPx) }
     } else null
+    val extraWidthPx = maxRequestWidthPx - with(density) { cardWidth.roundToPx() }
+    val wideAlpha = rememberPosterArtworkAlpha(expansionSlot, extraWidthPx, wide, isFocused)
     val useLandscapeAsExpanded = focusedPosterBackdropExpandEnabled && isBackdropExpanded &&
         (if (wideSources.isNotEmpty()) wide?.hasTitle == true else preferLandscape)
 
@@ -1314,21 +1275,24 @@ private fun ModernCarouselCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(cardShape)
                     .nuvioCardDepth(
                         shape = cardShape,
                         surface = CardDepthSurface.POSTERS,
                         style = cardDepthStyle
                     )
             ) {
-                val mediaLayerModifier = remember(hasLandscapeLogo) {
+                val blendOverlay = expandingPortrait && !trailerFirstFrameRendered
+                val mediaLayerModifier = remember(hasLandscapeLogo, blendOverlay, wideAlpha) {
                     if (hasLandscapeLogo) {
                         Modifier
                             .fillMaxSize()
                             .drawWithCache {
                                 onDrawWithContent {
                                     drawContent()
-                                    drawRect(brush = MODERN_LANDSCAPE_LOGO_GRADIENT, size = size)
+                                    drawRect(
+                                        brush = MODERN_LANDSCAPE_LOGO_GRADIENT,
+                                        alpha = if (blendOverlay) wideAlpha() else 1f
+                                    )
                                 }
                             }
                     } else {
@@ -1355,6 +1319,7 @@ private fun ModernCarouselCard(
                                 poster = imageModel,
                                 wide = wide?.painter,
                                 expanded = isBackdropExpanded,
+                                wideAlpha = wideAlpha,
                                 posterWidth = cardWidth,
                                 description = item.title
                             )
@@ -1438,6 +1403,7 @@ private fun ModernCarouselCard(
                         onError = { landscapeLogoLoadFailed = true },
                         modifier = Modifier
                             .align(Alignment.BottomStart)
+                            .then(if (blendOverlay) Modifier.posterOverlayAlpha(wideAlpha) else Modifier)
                             .fillMaxWidth(0.62f)
                             .height(cardHeight * 0.34f)
                             .padding(start = 10.dp, end = 10.dp, bottom = NuvioTheme.spacing.sm),
@@ -1455,6 +1421,7 @@ private fun ModernCarouselCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
+                            .then(if (blendOverlay) Modifier.posterOverlayAlpha(wideAlpha) else Modifier)
                             .fillMaxWidth(0.62f)
                             .padding(start = 10.dp, end = 10.dp, bottom = NuvioTheme.spacing.md)
                     )

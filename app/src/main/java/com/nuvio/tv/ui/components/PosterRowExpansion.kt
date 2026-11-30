@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.components
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,7 +22,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Stable
-internal class PosterExpansionSlot(val key: Any) {
+internal class PosterExpansionSlot(val key: String) {
+    var index: Int = -1
+        internal set
     var extraWidthPx by mutableIntStateOf(0)
         internal set
     var showsBackdrop by mutableStateOf(false)
@@ -38,20 +41,51 @@ internal fun rememberPosterRowExpansion(): PosterRowExpansion {
 internal class PosterRowExpansion(private val scope: CoroutineScope) {
     var isOpen by mutableStateOf(false)
         private set
-    private var keepFocusPosition: ((Int) -> Unit)? = null
+    private var itemKeys: List<String> = emptyList()
+    private var listState: LazyListState? = null
+    private var alignment: PosterRowAlignment? = null
+    val positionsViewport: Boolean get() = alignment != null
     private var focused: PosterExpansionSlot? = null
     private var focusedExtraPx = 0
     private var animation: Job? = null
     private val participants = mutableListOf<PosterExpansionSlot>()
 
     // A LazyRow can recycle and recompose an outgoing poster during a quick reversal.
-    fun slotFor(key: Any): PosterExpansionSlot =
+    fun slotFor(key: String): PosterExpansionSlot =
         participants.firstOrNull { it.key == key } ?: PosterExpansionSlot(key)
 
-    fun focus(slot: PosterExpansionSlot, extraWidthPx: Int, keepPosition: (Int) -> Unit) {
-        keepFocusPosition = keepPosition
+    fun updateItemKeys(keys: List<String>) {
+        if (itemKeys === keys) return
+        val countChanged = keys.size != itemKeys.size
+        itemKeys = keys
+        var moved = false
+        for (slot in participants) {
+            if (keys.getOrNull(slot.index) != slot.key) {
+                slot.index = keys.indexOf(slot.key)
+                moved = true
+            }
+        }
+        val receiver = focused ?: return
+        if (keys.getOrNull(receiver.index) != receiver.key) receiver.index = keys.indexOf(receiver.key)
+        val viewport = alignment ?: return
+        if (!moved && !countChanged) return
+        if (receiver.index < 0) {
+            viewport.preserveSurvivingAnchor(keys)
+            clear()
+        } else {
+            // A catalog update can land after this frame's placement request and
+            // before its measure. Replace the pending numeric index immediately.
+            alignment = viewport.followMovedReceiver(receiver.index)
+        }
+    }
+
+    fun focus(slot: PosterExpansionSlot, extraWidthPx: Int, list: LazyListState) {
         val width = extraWidthPx.coerceAtLeast(0)
-        if (focused === slot && focusedExtraPx == width) return
+        if (focused === slot && focusedExtraPx == width && listState === list) return
+        listState = list
+        val measured = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == slot.key }?.index
+        slot.index = if (measured != null && itemKeys.getOrNull(measured) == slot.key) measured
+            else itemKeys.indexOf(slot.key)
         focused = slot
         focusedExtraPx = width
         if (isOpen) transfer(slot, width)
@@ -65,7 +99,7 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
     }
 
     fun clear() {
-        keepFocusPosition = null
+        listState = null
         focused = null
         if (!isOpen) return
         isOpen = false
@@ -78,6 +112,7 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
 
     private fun transfer(receiver: PosterExpansionSlot?, targetPx: Int) {
         animation?.cancel()
+        alignment = null
         participants.removeAll { slot ->
             if (slot.extraWidthPx == 0 && slot !== receiver) {
                 slot.showsBackdrop = false
@@ -96,6 +131,9 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
         val donorPixels = startingWidths.sum()
         val startPx = donorPixels + (receiver?.extraWidthPx ?: 0)
         if (donors.isEmpty() && startPx == targetPx) return
+        alignment = if (receiver != null) listState?.let {
+            PosterRowAlignment.capture(it, receiver, donors, targetPx)
+        } else null
         animation = scope.launch {
             animate(0f, 1f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) { fraction, _ ->
                 val retained = 1f - fraction
@@ -113,8 +151,9 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
                     remainingPx -= share
                     remainingWeight -= weight
                 }
-                if (receiver != null) keepFocusPosition?.invoke(receiver.extraWidthPx)
+                alignment?.place(fraction)
             }
+            alignment = null
             donors.forEach { it.showsBackdrop = false }
             participants.removeAll(donors)
         }

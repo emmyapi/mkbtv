@@ -8,7 +8,7 @@ import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
-import com.nuvio.tv.domain.model.stableItemKey
+import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.ui.util.asStable
 import kotlinx.coroutines.withContext
@@ -158,7 +158,7 @@ internal fun buildModernHomePresentation(
                             cachedMappedRow.copy(globalRowIndex = index)
                         }
                     } else {
-                        val rowItemOccurrenceCounts = mutableMapOf<String, Int>()
+                        val itemKeys = row.stableItemKeys()
                         val rowItemCache = cache.catalogItemCache.getOrPut(rowKey) { mutableMapOf() }
                         HeroCarouselRow(
                             key = rowKey,
@@ -176,10 +176,10 @@ internal fun buildModernHomePresentation(
                             nextSkip = row.nextSkip,
                             hasMore = row.hasMore,
                             isLoading = row.isLoading,
+                            seasonalOccurrence = row.seasonalOccurrence,
+                            currentPage = row.currentPage,
                             items = row.items.mapIndexed { itemIndex, item ->
-                                val occurrence = rowItemOccurrenceCounts.getOrDefault(item.id, 0)
-                                rowItemOccurrenceCounts[item.id] = occurrence + 1
-                                val cacheKey = "${item.id}_$occurrence"
+                                val cacheKey = itemKeys[itemIndex]
                                 val cachedItem = rowItemCache[cacheKey]
                                 if (cachedItem != null &&
                                     cachedItem.source == item &&
@@ -187,23 +187,19 @@ internal fun buildModernHomePresentation(
                                     cachedItem.showFullReleaseDate == input.showFullReleaseDate &&
                                     cachedItem.showImdbRatings == input.showImdbRatings
                                 ) {
-                                    cachedItem.carouselItem.let { cached ->
-                                        val stableItemKey = row.stableItemKey(item, occurrence)
-                                        if (cached.key == stableItemKey) cached
-                                        else cached.copy(key = stableItemKey)
-                                    }
+                                    cachedItem.carouselItem
                                 } else {
                                     val built = buildCatalogItem(
                                         item = item,
                                         row = row,
                                         useLandscapePosters = input.useLandscapePosters,
-                                        occurrence = occurrence,
+                                        itemKey = cacheKey,
                                         strTypeMovie = strTypeMovie,
                                         strTypeSeries = strTypeSeries,
                                         showFullReleaseDate = input.showFullReleaseDate,
                                         showImdbRatings = input.showImdbRatings,
                                         previousCachedItem = cachedItem?.carouselItem
-                                    ).copy(key = row.stableItemKey(item, occurrence))
+                                    )
                                     rowItemCache[cacheKey] = CachedCarouselItem(
                                         source = item,
                                         useLandscapePosters = input.useLandscapePosters,

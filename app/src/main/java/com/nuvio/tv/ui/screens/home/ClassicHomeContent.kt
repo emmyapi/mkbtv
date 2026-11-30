@@ -57,7 +57,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CollectionFolder
@@ -88,23 +87,6 @@ private class FocusSnapshot(
     var itemIndex: Int,
     var rowKey: String? = null
 )
-
-// Saved with the Home navigation entry. Only an explicit poster click creates a return target.
-internal data class ClassicCatalogReturn(
-    val rowKey: String,
-    val itemKey: String,
-    val seasonalOccurrence: String?,
-    val page: Int
-) : java.io.Serializable {
-    fun matches(row: CatalogRow): Boolean =
-        row.stableKey() == rowKey && row.seasonalOccurrence == seasonalOccurrence
-
-    fun itemIndex(row: CatalogRow): Int =
-        if (matches(row)) row.stableItemKeys().indexOf(itemKey) else -1
-
-    fun needsNextPage(row: CatalogRow): Boolean =
-        matches(row) && row.currentPage < page && row.supportsSkip && row.hasMore
-}
 
 private fun HomeRow.classicRowKey(): String = when (this) {
     is HomeRow.Catalog -> row.stableKey()
@@ -214,7 +196,7 @@ fun ClassicHomeContent(
         }
     }
 
-    var catalogReturn by rememberSaveable { mutableStateOf<ClassicCatalogReturn?>(null) }
+    var catalogReturn by rememberSaveable { mutableStateOf<HomeCatalogReturn?>(null) }
     val returningFromCatalog = remember { catalogReturn != null }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
@@ -961,7 +943,7 @@ fun ClassicHomeContent(
                             val clickedIndex = focusedIndex?.takeIf { catalogRow.items.getOrNull(it)?.let(clickedCard) == true }
                                 ?: catalogRow.items.indexOfFirst(clickedCard)
                             currentItemKeys.getOrNull(clickedIndex)?.let { key ->
-                                catalogReturn = ClassicCatalogReturn(
+                                catalogReturn = HomeCatalogReturn(
                                     catalogKey, key, catalogRow.seasonalOccurrence, catalogRow.currentPage
                                 )
                             }

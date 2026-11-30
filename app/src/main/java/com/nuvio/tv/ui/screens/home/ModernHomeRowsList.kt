@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -128,6 +129,7 @@ internal fun ModernHomeRowsList(
     useEpisodeThumbnails: Boolean,
     continueWatchingCardStyle: ContinueWatchingCardStyle,
     continueWatchingCornerRadius: Dp,
+    catalogReturn: MutableState<HomeCatalogReturn?>?,
     pendingRowFocusKey: State<String?>,
     pendingRowFocusIndex: State<Int?>,
     pendingRowFocusNonce: State<Int>,
@@ -290,6 +292,14 @@ internal fun ModernHomeRowsList(
                 .focusRequester(contentFocusRequester)
                 .focusRestorer { focusRestorerRequester() }
                 .onPreviewKeyEvent { event ->
+                    if (catalogReturn?.value != null && event.type == KeyEventType.KeyDown) {
+                        when (event.key) {
+                            Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> {
+                                catalogReturn.value = null
+                                onPendingRowFocusCleared()
+                            }
+                        }
+                    }
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
                     if (event.type == KeyEventType.KeyDown &&
@@ -431,6 +441,7 @@ internal fun ModernHomeRowsList(
                     focusStateCatalogRowScrollAnchor = focusState.catalogRowScrollAnchors[row.key],
                     focusedItemByRow = focusedItemByRow,
                     rowListStates = rowListStates,
+                    catalogReturn = catalogReturn,
                     pendingRowFocusKey = pendingRowFocusKey,
                     pendingRowFocusIndex = pendingRowFocusIndex,
                     pendingRowFocusNonce = pendingRowFocusNonce,
@@ -465,7 +476,13 @@ internal fun ModernHomeRowsList(
                     onPreloadAdjacentItem = onPreloadAdjacentItem,
                     enrichedPreviews = enrichedPreviews,
                     onCatalogSelectionFocused = stableOnCatalogSelectionFocused,
-                    onNavigateToDetail = onNavigateToDetail,
+                    onOpenCatalogItem = { itemKey, payload ->
+                        if (catalogReturn != null) {
+                            onPendingRowFocusCleared()
+                            catalogReturn.value = HomeCatalogReturn(row.key, itemKey, row.seasonalOccurrence, row.currentPage)
+                        }
+                        onNavigateToDetail(payload.itemId, payload.itemType, payload.addonBaseUrl)
+                    },
                     onNavigateToFolderDetail = onNavigateToFolderDetail,
                     onLoadMoreCatalog = onLoadMoreCatalog,
                     onBackdropInteraction = onBackdropInteraction,

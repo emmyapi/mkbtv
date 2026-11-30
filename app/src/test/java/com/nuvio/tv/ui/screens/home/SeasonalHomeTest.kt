@@ -64,9 +64,9 @@ class SeasonalHomeTest {
         assertNull(seasonalSnapshotForDisplay(refill, addon.copy(seasonalOccurrence = "new-year"), 3, 25_000L, history, row))
     }
 
-    @Test fun classicDetailReturnFindsThePagedPosterAfterRefillAndRejectsOtherProfilesAndOccurrences() {
+    @Test fun homeDetailReturnFindsThePagedPosterAfterRefillAndRejectsOtherProfilesAndOccurrences() {
         val paged = row.copy(items = (1..32).map { card("tt$it") }, supportsSkip = true, currentPage = 1)
-        val target = ClassicCatalogReturn(paged.stableKey(), paged.stableItemKeys()[18], paged.seasonalOccurrence, paged.currentPage)
+        val target = HomeCatalogReturn(paged.stableKey(), paged.stableItemKeys()[18], paged.seasonalOccurrence, paged.currentPage)
         val firstPage = paged.copy(items = paged.items.take(16), currentPage = 0)
         assertEquals(-1, target.itemIndex(firstPage))
         assertTrue(target.needsNextPage(firstPage))

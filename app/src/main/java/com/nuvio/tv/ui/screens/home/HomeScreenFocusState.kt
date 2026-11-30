@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.home
 
 import androidx.compose.runtime.Immutable
+import com.nuvio.tv.domain.model.CatalogRow
+import com.nuvio.tv.domain.model.stableItemKeys
+import com.nuvio.tv.domain.model.stableKey
 
 /**
  * Stores focus and scroll state for the HomeScreen to enable proper state restoration
@@ -58,3 +61,20 @@ data class HomeScreenFocusState(
      */
     val hasSavedFocus: Boolean = false
 )
+
+// Saved with the Home navigation entry. Only an explicit poster click creates a return target.
+internal data class HomeCatalogReturn(
+    val rowKey: String,
+    val itemKey: String,
+    val seasonalOccurrence: String?,
+    val page: Int
+) : java.io.Serializable {
+    fun matches(row: CatalogRow): Boolean =
+        row.stableKey() == rowKey && row.seasonalOccurrence == seasonalOccurrence
+
+    fun itemIndex(row: CatalogRow): Int =
+        if (matches(row)) row.stableItemKeys().indexOf(itemKey) else -1
+
+    fun needsNextPage(row: CatalogRow): Boolean =
+        matches(row) && row.currentPage < page && row.supportsSkip && row.hasMore
+}

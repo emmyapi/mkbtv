@@ -25,6 +25,7 @@ import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
+import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.ContinueWatchingSortMode
@@ -985,12 +986,8 @@ class HomeViewModel @Inject constructor(
     /**
      * Saves the current focus and scroll state for restoration when returning to this screen.
      */
-    // When true, the next saveFocusState call is suppressed and the flag
-    // is reset.  Used during layout switches to prevent the outgoing
-    // layout's onDispose from poisoning the incoming layout's focus state.
-    internal var suppressFocusSave: Boolean = false
-
     fun saveFocusState(
+        layout: HomeLayout,
         verticalScrollIndex: Int,
         verticalScrollOffset: Int,
         focusedRowKey: String?,
@@ -1000,10 +997,8 @@ class HomeViewModel @Inject constructor(
         focusedRowIndex: Int = 0,
         focusedItemIndex: Int = 0
     ) {
-        if (suppressFocusSave) {
-            suppressFocusSave = false
-            return
-        }
+        if (_uiState.value.homeLayout != layout) return
+        setLiveFocusedRowKey(focusedRowKey)
         val nextState = _focusState.value.copy(
             verticalScrollIndex = verticalScrollIndex,
             verticalScrollOffset = verticalScrollOffset,

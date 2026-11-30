@@ -36,6 +36,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.flow.first
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -253,7 +256,7 @@ private fun ModernCatalogRowItem(
     onItemFocus: (MetaPreview) -> Unit,
     onPreloadAdjacentItem: () -> Unit,
     onCatalogSelectionFocused: (FocusedCatalogSelection) -> Unit,
-    onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenCatalogItem: (String, ModernPayload.Catalog) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLongPress: () -> Unit,
     onBackdropInteraction: () -> Unit,
@@ -411,11 +414,7 @@ private fun ModernCatalogRowItem(
             when (payload) {
                 is ModernPayload.Catalog -> {
                     if (!payload.itemId.startsWith("__placeholder_")) {
-                        onNavigateToDetail(
-                            payload.itemId,
-                            payload.itemType,
-                            payload.addonBaseUrl
-                        )
+                        onOpenCatalogItem(item.key, payload)
                     }
                 }
                 is ModernPayload.CollectionFolder -> {
@@ -446,6 +445,7 @@ internal fun ModernRowSection(
     focusStateCatalogRowScrollAnchor: String?,
     focusedItemByRow: StableRef<MutableMap<String, Int>>,
     rowListStates: StableRef<MutableMap<String, LazyListState>>,
+    catalogReturn: MutableState<HomeCatalogReturn?>?,
     pendingRowFocusKey: State<String?>,
     pendingRowFocusIndex: State<Int?>,
     pendingRowFocusNonce: State<Int>,
@@ -480,7 +480,7 @@ internal fun ModernRowSection(
     onPreloadAdjacentItem: (MetaPreview) -> Unit,
     enrichedPreviews: State<StableMap<String, MetaPreview>> = androidx.compose.runtime.mutableStateOf(StableMap()),
     onCatalogSelectionFocused: (FocusedCatalogSelection) -> Unit,
-    onNavigateToDetail: (String, String, String) -> Unit,
+    onOpenCatalogItem: (String, ModernPayload.Catalog) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
     onBackdropInteraction: () -> Unit,
@@ -602,11 +602,24 @@ internal fun ModernRowSection(
             !loadMoreAddonId.isNullOrBlank() &&
             !loadMoreApiType.isNullOrBlank()
 
-        LaunchedEffect(row.key, pendingRowFocusNonce.value) {
+        val clicked = catalogReturn?.value
+        LaunchedEffect(row.key, pendingRowFocusNonce.value, clicked, if (clicked?.rowKey == row.key) row.items else null) {
             if (pendingRowFocusKey.value != row.key) return@LaunchedEffect
             val targetIndex = (pendingRowFocusIndex.value ?: 0)
                 .coerceIn(0, (row.items.list.size - 1).coerceAtLeast(0))
-            if (!rowListState.isScrollInProgress) {
+            if (catalogReturn != null && clicked != null) {
+                if (clicked.rowKey != row.key || clicked.seasonalOccurrence != row.seasonalOccurrence ||
+                    row.items.getOrNull(targetIndex)?.key != clicked.itemKey) return@LaunchedEffect
+                rowListState.requestScrollToItem(targetIndex)
+                snapshotFlow {
+                    !rowListState.isScrollInProgress && rowListState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+                }.first { it }
+                if (itemFocusRequesters[targetIndex]?.requestFocusAfterFrames() == true && catalogReturn.value == clicked) {
+                    onRowItemFocused(row.key, targetIndex, false)
+                    onPendingRowFocusCleared()
+                    catalogReturn.value = null
+                }
+            } else if (!rowListState.isScrollInProgress) {
                 runCatching { rowListState.scrollToItem(targetIndex) }
             }
         }
@@ -909,7 +922,8 @@ internal fun ModernRowSection(
                     val requester = itemFocusRequesters.getOrPut(index) { FocusRequester() }
                     val isContinueWatchingRow = row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY
                     val onFocused = remember(row.key, index, isContinueWatchingRow) {
-                        {
+                        focused@{
+                            if (catalogReturn?.value != null) return@focused
                             onRowItemFocused(row.key, index, isContinueWatchingRow)
                             if (pendingRowFocusKey.value == row.key && (pendingRowFocusIndex.value ?: 0) == index) {
                                 onPendingRowFocusCleared()
@@ -925,7 +939,7 @@ internal fun ModernRowSection(
                                 (pendingRowFocusIndex.value ?: 0) == index
                             val isCurrent = isActiveRow() &&
                                 rowFocusedIndex.value == index
-                            isPending || isCurrent
+                            catalogReturn?.value == null && (isPending || isCurrent)
                         }
                     }
 
@@ -1014,7 +1028,7 @@ internal fun ModernRowSection(
                                      }
                                 },
                                 onCatalogSelectionFocused = onCatalogSelectionFocused,
-                                onNavigateToDetail = onNavigateToDetail,
+                                onOpenCatalogItem = onOpenCatalogItem,
                                 onNavigateToFolderDetail = onNavigateToFolderDetail,
                                 onLongPress = onLongPress,
                                 onBackdropInteraction = onBackdropInteraction,

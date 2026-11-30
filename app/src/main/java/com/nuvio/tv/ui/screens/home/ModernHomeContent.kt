@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.flow.first
 import androidx.metrics.performance.PerformanceMetricsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -149,13 +152,17 @@ fun ModernHomeContent(
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
     blockLeftOnFirstExpandedItem: Boolean = false,
-    observeMovieRelease: ((String) -> Flow<MovieRelease?>)? = null
+    observeMovieRelease: ((String) -> Flow<MovieRelease?>)? = null,
+    restoreOpenedCatalogPoster: Boolean = false
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val sidebarExpanded = LocalSidebarExpanded.current
     val isSidebarExpanded = remember(sidebarExpanded) { derivedStateOf { sidebarExpanded } }
     val lifecycleOwner = LocalLifecycleOwner.current
+    // The Home entry owns this across navigation and partial carousel projections.
+    val catalogReturn = rememberSaveable { mutableStateOf<HomeCatalogReturn?>(null) }
+    val clicked = catalogReturn.value
     val useLandscapePosters = uiState.modernLandscapePostersEnabled
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
     val fullScreenBackdrop = uiState.modernHeroFullScreenBackdropEnabled
@@ -304,8 +311,11 @@ fun ModernHomeContent(
         }
     }
 
+    var handledScrollToTop by rememberSaveable { mutableIntStateOf(scrollToTopTrigger) }
     LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
+        if (scrollToTopTrigger != handledScrollToTop) {
+            handledScrollToTop = scrollToTopTrigger
+            catalogReturn.value = null
             verticalRowListState.scrollToItem(0, 0)
         }
     }
@@ -416,7 +426,7 @@ fun ModernHomeContent(
         itemIdentitySnapshot.byRow = currentItemIdentitiesByRow
     }
 
-    LaunchedEffect(carouselRows, focusState.hasSavedFocus) {
+    LaunchedEffect(carouselRows, focusState.hasSavedFocus, clicked != null) {
         rowListStates.keys.retainAll(activeRowKeys)
         val staleSelection = focusedCatalogSelection.value?.let { selection ->
             when (val payload = selection.payload) {
@@ -457,6 +467,7 @@ fun ModernHomeContent(
             }
         }
 
+        if (clicked != null) return@LaunchedEffect
         if (!restoredFromSavedState.value && focusState.hasSavedFocus) {
             val savedRowKey = focusState.focusedRowKey ?: when {
                 focusState.focusedRowIndex == -1 && uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty() -> "continue_watching"
@@ -525,7 +536,61 @@ fun ModernHomeContent(
         }
     }
 
+    if (clicked != null) {
+        val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+        val source = remember(uiState.catalogRows, clicked) {
+            uiState.catalogRows.firstOrNull { catalogRowKey(it) == clicked.rowKey }
+        }
+        var requestedPage by remember(clicked) { mutableIntStateOf(-1) }
+        val skeleton = remember(uiState.homeRows, clicked) {
+            uiState.homeRows.filterIsInstance<HomeRow.PlaceholderCatalog>().firstOrNull { it.stableCatalogKey == clicked.rowKey }
+        }
+        val rendered = rowByKey.map[clicked.rowKey]
+        val itemIndex = remember(rendered, clicked) {
+            rendered?.items?.list?.indexOfFirst { it.key == clicked.itemKey } ?: -1
+        }
+        val rowIndex = rowIndexByKey.map[clicked.rowKey]
+        LaunchedEffect(clicked, lifecycleState, source, skeleton, rendered, rowIndex, uiState.isLoading) {
+            if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
+            restoredFromSavedState.value = true
+            if (skeleton != null && source == null) {
+                onRequestLazyCatalogLoad(skeleton.catalogKey)
+                return@LaunchedEffect
+            }
+            if (source == null && uiState.isLoading) return@LaunchedEffect
+            if (source != null && clicked.matches(source)) {
+                if (clicked.itemIndex(source) >= 0) {
+                    // Modern initially publishes only its first few rows. The matching source
+                    // can already exist while its carousel or the new page is still being built.
+                    if (rowIndex == null || rendered?.seasonalOccurrence != clicked.seasonalOccurrence ||
+                        itemIndex < 0) return@LaunchedEffect
+                    verticalRowListState.requestScrollToItem(rowIndex)
+                    snapshotFlow {
+                        !verticalRowListState.isScrollInProgress &&
+                            verticalRowListState.layoutInfo.visibleItemsInfo.any { it.key == "${clicked.rowKey}_$rowIndex" }
+                    }.first { it }
+                    pendingRowFocusKey.value = clicked.rowKey
+                    pendingRowFocusIndex.value = itemIndex
+                    pendingRowFocusNonce.intValue++
+                    return@LaunchedEffect
+                }
+                if (clicked.needsNextPage(source)) {
+                    if (!source.isLoading && requestedPage != source.currentPage) {
+                        requestedPage = source.currentPage
+                        onLoadMoreCatalog(source.catalogId, source.addonId, source.apiType)
+                    }
+                    return@LaunchedEffect
+                }
+            }
+            // A removed card or an expired occurrence releases the request.
+            pendingRowFocusKey.value = null
+            pendingRowFocusIndex.value = null
+            catalogReturn.value = null
+        }
+    }
+
     LaunchedEffect(focusState.verticalScrollIndex, focusState.verticalScrollOffset) {
+        if (catalogReturn.value != null) return@LaunchedEffect
         val targetIndex = focusState.verticalScrollIndex
         val targetOffset = focusState.verticalScrollOffset
         if (verticalRowListState.firstVisibleItemIndex == targetIndex &&
@@ -1255,6 +1320,7 @@ fun ModernHomeContent(
                 useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                 continueWatchingCardStyle = continueWatchingStyle,
                 continueWatchingCornerRadius = uiState.posterCardCornerRadiusDp.dp,
+                catalogReturn = if (restoreOpenedCatalogPoster) catalogReturn else null,
                 pendingRowFocusKey = pendingRowFocusKey,
                 pendingRowFocusIndex = pendingRowFocusIndex,
                 pendingRowFocusNonce = pendingRowFocusNonce,

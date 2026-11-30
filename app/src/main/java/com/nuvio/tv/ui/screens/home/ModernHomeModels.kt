@@ -145,7 +145,9 @@ data class HeroCarouselRow(
     val supportsSkip: Boolean = false,
     val nextSkip: Int = 0,
     val hasMore: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val seasonalOccurrence: String? = null,
+    val currentPage: Int = 0
 )
 
 @Immutable
@@ -481,7 +483,7 @@ internal fun buildCatalogItem(
     item: MetaPreview,
     row: CatalogRow,
     useLandscapePosters: Boolean,
-    occurrence: Int,
+    itemKey: String,
     strTypeMovie: String = "",
     strTypeSeries: String = "",
     showFullReleaseDate: Boolean = true,
@@ -537,7 +539,7 @@ internal fun buildCatalogItem(
     )
 
     return ModernCarouselItem(
-        key = "catalog_${row.key()}_${item.id}_${occurrence}",
+        key = itemKey,
         title = item.name,
         subtitle = item.releaseInfo,
         imageUrl = if (useLandscapePosters) {

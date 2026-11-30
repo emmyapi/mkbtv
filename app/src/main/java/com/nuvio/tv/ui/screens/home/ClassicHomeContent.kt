@@ -44,11 +44,20 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import com.nuvio.tv.ui.util.asStable
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CollectionFolder
@@ -79,6 +88,23 @@ private class FocusSnapshot(
     var itemIndex: Int,
     var rowKey: String? = null
 )
+
+// Saved with the Home navigation entry. Only an explicit poster click creates a return target.
+internal data class ClassicCatalogReturn(
+    val rowKey: String,
+    val itemKey: String,
+    val seasonalOccurrence: String?,
+    val page: Int
+) : java.io.Serializable {
+    fun matches(row: CatalogRow): Boolean =
+        row.stableKey() == rowKey && row.seasonalOccurrence == seasonalOccurrence
+
+    fun itemIndex(row: CatalogRow): Int =
+        if (matches(row)) row.stableItemKeys().indexOf(itemKey) else -1
+
+    fun needsNextPage(row: CatalogRow): Boolean =
+        matches(row) && row.currentPage < page && row.supportsSkip && row.hasMore
+}
 
 private const val CLASSIC_CATALOG_POSTER_SCALE = 1.35f
 private const val CLASSIC_SECONDARY_ROW_POSTER_SCALE = 1.2f
@@ -182,14 +208,23 @@ fun ClassicHomeContent(
         }
     }
 
+    var catalogReturn by rememberSaveable { mutableStateOf<ClassicCatalogReturn?>(null) }
+    val returningFromCatalog = remember { catalogReturn != null }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    // A Home reselect is an event. Its counter can still be nonzero when Details pops.
+    var handledScrollToTop by rememberSaveable { mutableIntStateOf(scrollToTopTrigger) }
     // Scroll to top when triggered from sidebar Home button.
     LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
+        if (scrollToTopTrigger != handledScrollToTop) {
+            handledScrollToTop = scrollToTopTrigger
+            catalogReturn = null
             columnListState.scrollToItem(0, 0)
         }
     }
 
     LaunchedEffect(focusState.verticalScrollIndex, focusState.verticalScrollOffset) {
+        if (catalogReturn != null) return@LaunchedEffect
         val targetIndex = focusState.verticalScrollIndex
         val targetOffset = focusState.verticalScrollOffset
         if (columnListState.firstVisibleItemIndex == targetIndex &&
@@ -266,10 +301,10 @@ fun ClassicHomeContent(
         }
     }
 
-    var restoringFocus by remember { mutableStateOf(focusState.hasSavedFocus) }
+    var restoringFocus by remember { mutableStateOf(focusState.hasSavedFocus && !returningFromCatalog) }
     val heroFocusRequester = remember { FocusRequester() }
     val shouldRequestInitialFocus = remember(focusState) {
-        !focusState.hasSavedFocus &&
+        !returningFromCatalog && !focusState.hasSavedFocus &&
             focusState.verticalScrollIndex == 0 &&
             focusState.verticalScrollOffset == 0
     }
@@ -287,6 +322,43 @@ fun ClassicHomeContent(
                 is HomeRow.CollectionRow -> "collection_${row.collection.id}"
                 is HomeRow.PlaceholderCatalog -> row.stableCatalogKey
             }
+        }
+    }
+
+    val heroVisible = uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()
+    val leadingSectionCount = (if (heroVisible) 1 else 0) +
+        (if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0) +
+        (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
+    val target = catalogReturn
+    val returnRowIndex = remember(visibleHomeRows, target) {
+        if (target == null) -1 else visibleHomeRows.indexOfFirst {
+            it is HomeRow.Catalog && target.matches(it.row)
+        }
+    }
+    val returnRow = (visibleHomeRows.getOrNull(returnRowIndex) as? HomeRow.Catalog)?.row
+    val returnItemIndex = remember(target, returnRow) {
+        if (target != null && returnRow != null) target.itemIndex(returnRow) else -1
+    }
+    val homeResumed = lifecycleState == Lifecycle.State.RESUMED
+
+    // During the pop animation the outgoing Details screen can still own focus.
+    // Bring the keyed row into composition before asking its own LazyRow to focus the card.
+    LaunchedEffect(target, homeResumed, returnRowIndex, leadingSectionCount, uiState.isLoading) {
+        if (target == null || !homeResumed) return@LaunchedEffect
+        if (returnRowIndex < 0) {
+            if (!uiState.isLoading) catalogReturn = null
+            return@LaunchedEffect
+        }
+        columnListState.scrollToItem(leadingSectionCount + returnRowIndex)
+    }
+    LaunchedEffect(target, homeResumed, returnRow?.currentPage, returnRow?.nextSkip, returnRow?.hasMore, returnItemIndex) {
+        if (target == null || !homeResumed || returnRow == null || returnItemIndex >= 0) return@LaunchedEffect
+        // A refreshed first page can precede the saved poster. Advance only to the page
+        // the viewer actually visited, through the usual profile- and occurrence-checked loader.
+        if (target.needsNextPage(returnRow)) {
+            onLoadMoreCatalog(returnRow.catalogId, returnRow.addonId, returnRow.apiType)
+        } else {
+            catalogReturn = null
         }
     }
 
@@ -309,8 +381,6 @@ fun ClassicHomeContent(
             )
         }
     }
-
-    val heroVisible = uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()
 
     val heroExpected = uiState.heroSectionEnabled
     val heroResolved = !heroExpected || heroVisible
@@ -431,11 +501,7 @@ fun ClassicHomeContent(
     // Lazy catalog loading: trigger load when rows approach visibility
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
-    val leadingSections = rememberUpdatedState(
-        (if (uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()) 1 else 0) +
-            (if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0) +
-            (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
-    )
+    val leadingSections = rememberUpdatedState(leadingSectionCount)
     LaunchedEffect(columnListState) {
         val prefetchAhead = 1
         snapshotFlow {
@@ -534,6 +600,15 @@ fun ClassicHomeContent(
         state = columnListState,
         modifier = Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                // If a page is slow or unavailable, a new D-pad move takes precedence.
+                if (event.type == KeyEventType.KeyDown && catalogReturn != null && homeResumed) {
+                    when (event.key) {
+                        Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown -> catalogReturn = null
+                    }
+                }
+                false
+            }
             .onFocusChanged { contentHasFocus.value = it.hasFocus }
             .focusRequester(contentFocusRequester)
             .focusRestorer()
@@ -682,6 +757,7 @@ fun ClassicHomeContent(
                         onRemoveContinueWatching(contentId, season, episode, isNextUp)
                     },
                     focusedItemIndex = when {
+                        target != null -> -1
                         focusState.hasSavedFocus && focusState.focusedRowIndex == -1 -> focusState.focusedItemIndex
                         shouldRequestInitialFocus && !heroVisible -> 0
                         else -> -1
@@ -830,7 +906,7 @@ fun ClassicHomeContent(
                     }
                     previousRowItemKeys[catalogKey] = currentItemKeys
                     // Match by saved row key first, fall back to index
-                    val shouldRestoreFocus = restoringFocus &&
+                    val shouldRestoreFocus = catalogReturn == null && restoringFocus &&
                         (currentFocusSnapshot.rowKey == catalogKey ||
                             (currentFocusSnapshot.rowKey !in visibleRowKeys && index == focusState.focusedRowIndex))
                     val shouldInitialFocusFirstCatalogRow =
@@ -839,6 +915,7 @@ fun ClassicHomeContent(
                             (!uiState.continueWatchingEnabled || uiState.continueWatchingItems.isEmpty()) &&
                             index == 0
                     val focusedItemIndex = when {
+                        target != null -> if (homeResumed && index == returnRowIndex) returnItemIndex else -1
                         shouldRestoreFocus -> focusState.focusedItemIndex
                         shouldInitialFocusFirstCatalogRow -> 0
                         else -> -1
@@ -875,6 +952,15 @@ fun ClassicHomeContent(
                         onItemLongPress = onCatalogItemLongPress,
                         seeAllLabel = catalogSeeAllLabel,
                         onItemClick = { id, type, addonBaseUrl ->
+                            val clickedCard: (MetaPreview) -> Boolean = { it.id == id && it.apiType == type }
+                            val focusedIndex = rowFocusedItemIndex[catalogKey]
+                            val clickedIndex = focusedIndex?.takeIf { catalogRow.items.getOrNull(it)?.let(clickedCard) == true }
+                                ?: catalogRow.items.indexOfFirst(clickedCard)
+                            currentItemKeys.getOrNull(clickedIndex)?.let { key ->
+                                catalogReturn = ClassicCatalogReturn(
+                                    catalogKey, key, catalogRow.seasonalOccurrence, catalogRow.currentPage
+                                )
+                            }
                             onNavigateToDetail(id, type, addonBaseUrl)
                         },
                         onSeeAll = {
@@ -890,6 +976,12 @@ fun ClassicHomeContent(
                         focusedItemIndex = focusedItemIndex,
                         restorerFocusedIndex = rowFocusedItemIndex[catalogKey] ?: focusedItemIndex,
                         onItemFocused = { itemIndex ->
+                            if (catalogReturn != null) {
+                                if (lifecycle.currentState != Lifecycle.State.RESUMED ||
+                                    index != returnRowIndex || itemIndex != returnItemIndex
+                                ) return@CatalogRowSection
+                                catalogReturn = null
+                            }
                             if (!shouldRestoreFocus || itemIndex == focusedItemIndex) {
                                 if (restoringFocus) restoringFocus = false
                                 currentFocusSnapshot.rowIndex = index
@@ -906,7 +998,7 @@ fun ClassicHomeContent(
                 is HomeRow.CollectionRow -> {
                     val collectionKey = "collection_${homeRow.collection.id}"
                     // Match by saved row key first, fall back to index
-                    val shouldRestoreCollectionFocus = restoringFocus &&
+                    val shouldRestoreCollectionFocus = target == null && restoringFocus &&
                         (currentFocusSnapshot.rowKey == collectionKey ||
                             (currentFocusSnapshot.rowKey !in visibleRowKeys && index == focusState.focusedRowIndex))
                     val collectionFocusedItemIndex = if (shouldRestoreCollectionFocus) {

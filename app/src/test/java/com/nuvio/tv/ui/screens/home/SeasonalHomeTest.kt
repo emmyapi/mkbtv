@@ -11,9 +11,11 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.catalogsForHomeSettings
 import com.nuvio.tv.domain.model.legacyKey
 import com.nuvio.tv.domain.model.seasonalHomeOrder
+import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.screens.addon.collectionMoveTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,6 +62,23 @@ class SeasonalHomeTest {
         assertNull(seasonalSnapshotForDisplay(refill, addon, 4, 25_000L, history, row))
         assertNull(seasonalSnapshotForDisplay(refill, addon.copy(baseUrl = "other"), 3, 25_000L, history, row))
         assertNull(seasonalSnapshotForDisplay(refill, addon.copy(seasonalOccurrence = "new-year"), 3, 25_000L, history, row))
+    }
+
+    @Test fun classicDetailReturnFindsThePagedPosterAfterRefillAndRejectsOtherProfilesAndOccurrences() {
+        val paged = row.copy(items = (1..32).map { card("tt$it") }, supportsSkip = true, currentPage = 1)
+        val target = ClassicCatalogReturn(paged.stableKey(), paged.stableItemKeys()[18], paged.seasonalOccurrence, paged.currentPage)
+        val firstPage = paged.copy(items = paged.items.take(16), currentPage = 0)
+        assertEquals(-1, target.itemIndex(firstPage))
+        assertTrue(target.needsNextPage(firstPage))
+        assertEquals(18, target.itemIndex(paged))
+        assertEquals(17, target.itemIndex(paged.copy(items = paged.items.drop(1))))
+        assertFalse(target.needsNextPage(paged))
+        assertFalse(target.needsNextPage(firstPage.copy(hasMore = false)))
+        for (other in listOf(paged.copy(addonId = "dk.mkb.nuvio.discovery.p2"),
+            paged.copy(addonBaseUrl = "other"), paged.copy(seasonalOccurrence = "new-year"))) {
+            assertEquals(-1, target.itemIndex(other))
+            assertFalse(target.needsNextPage(other.copy(currentPage = 0)))
+        }
     }
 
     @Test fun seasonalPositionFollowsTheSavedHomeOrderWhenNewRowsAppear() {

@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from seasonal_calendar import (
-    COPENHAGEN, THEMES, current_occurrence, next_calendar_boundary, upcoming_occurrences, year_preview,
+    COPENHAGEN, INTERNATIONAL_EVENTS, THEMES, current_occurrence, next_calendar_boundary, upcoming_occurrences, year_preview,
 )
 
 
@@ -21,7 +21,7 @@ def windows(year, config=None):
 
 class CalendarTests(unittest.TestCase):
     def test_editorial_identity_and_factual_gates(self):
-        self.assertEqual(len(THEMES), 27)
+        self.assertEqual(len(THEMES), 41)
         series = []
         for slug, theme in THEMES.items():
             with self.subTest(theme=slug):
@@ -29,6 +29,15 @@ class CalendarTests(unittest.TestCase):
                 titles = theme["references"] + theme["reserves"]
                 self.assertEqual(len({t["id"] for t in titles}), 10)
                 self.assertTrue(theme["rule"] and theme["signals"])
+                if slug in INTERNATIONAL_EVENTS:
+                    traits = {t for film in theme["references"] for t in film["traits"]}
+                    discoveries = theme["discoveries"]
+                    self.assertEqual(len({f["id"] for f in titles + discoveries}), 10 + len(discoveries))
+                    for film in titles + discoveries:
+                        self.assertEqual(film["type"], "movie")
+                        self.assertTrue(film["source"].startswith("https://"))
+                    for film in discoveries:
+                        self.assertTrue(traits.intersection(film["traits"]), film["title"])
                 for t in titles:
                     self.assertRegex(t["id"], r"^tt\d{7,}$")
                     self.assertTrue(t["title"] and t["traits"] and t["note"])
@@ -79,18 +88,37 @@ class CalendarTests(unittest.TestCase):
             "until-sunrise": ("12-22T18:00", "12-23T06:00"),
             "one-last-movie-before-new-year": ("12-27", "2028-01-01"),
             "unlucky-friday": ("08-13", "08-14"),
+            "burns-night": ("01-22", "01-26"), "chinese-new-year": ("02-03", "02-05"),
+            "rio-carnival": ("02-08", "02-10"), "st-patricks-day": ("03-16", "03-18"),
+            "holi": ("03-18", "03-21"), "nowruz": ("03-30", "04-01"), "sakura": ("04-02", "04-09"),
+            "jeonju": ("04-28", "05-03"), "cannes": ("05-17", "05-23"),
+            "matariki": ("05-28", "06-01"), "ferragosto": ("08-16", "08-19"),
+            "mid-autumn": ("09-11", "09-15"), "chuseok": ("09-15", "09-19"),
+            "dia-de-muertos": ("11-01", "11-03"),
         }
         actual = {w["theme"]: (w["start"], w["end"]) for w in windows(2027) if w["start"].year == 2027}
         expected = {slug: tuple(local(s if s.startswith("2028-") else "2027-" + s) for s in dates)
                     for slug, dates in expected.items()}
         self.assertEqual(actual, expected)
+        baseline = year_preview(2027, {"events": {"2027": dict.fromkeys(INTERNATIONAL_EVENTS)}})
+        full = year_preview(2027)
+        added_days = 0
+        for day, segments in full["days"].items():
+            if segments[0]["winner"] and segments[0]["winner"].split(":")[0] in INTERNATIONAL_EVENTS:
+                self.assertEqual(len(segments), 1, day)
+                self.assertIsNone(baseline["days"][day][0]["winner"], day)
+                self.assertEqual(len(baseline["days"][day]), 1, day)
+                added_days += 1
+            else:
+                self.assertEqual(segments, baseline["days"][day])
+        self.assertEqual(added_days, 50)
 
     def test_absolute_clocks_and_midnight_boundaries(self):
         self.assertIsNone(winner("2027-01-01T07:59:59"))
         utc = datetime(2027, 1, 1, 7, tzinfo=timezone.utc)
         self.assertEqual(current_occurrence(utc)["theme"], "the-morning-after")
         self.assertEqual(next_calendar_boundary(utc), local("2027-01-02"))
-        self.assertEqual(next_calendar_boundary(local("2027-01-02")), local("2027-02-02"))
+        self.assertEqual(next_calendar_boundary(local("2027-01-02")), local("2027-01-22"))
         self.assertIsNone(winner("2027-05-03T15:59:59"))
         self.assertEqual(winner("2027-05-03T16:00"), "may-the-fourth")
         self.assertEqual(winner("2027-12-26T23:59:59"), "christmas-favorites")
@@ -180,6 +208,16 @@ class CalendarTests(unittest.TestCase):
         halloween = preview["days"]["2027-10-31"][0]
         self.assertEqual(halloween["winner"], "halloween-after-dark:2027")
         self.assertEqual(halloween["displaced"], ["the-extra-hour:2027"])
+        self.assertEqual(preview["programme"]["matariki:2027"]["event"]["event_first"], "2027-06-25")
+        override = {"school_years": {"2026-2027": {"winter": {"first": "2027-02-01", "last": "2027-02-05"}}}}
+        blocked = year_preview(2027, override)
+        self.assertIn("chinese-new-year:2027", blocked["never_selected"])
+        self.assertIn("chinese-new-year:2027", blocked["days"]["2027-02-04"][0]["displaced"])
+        # A new edition uses its own verified window. The 2027 lunar dates never recur by default.
+        self.assertEqual(winner("2028-01-26"), "chinese-new-year")
+        self.assertIn("chuseok", year_preview(2028)["unscheduled"])
+        edition = {"events": {"2028": {"chuseok": {"first": "2028-09-19", "last": "2028-09-22", "source": "fixture"}}}}
+        self.assertEqual(winner("2028-09-20", edition), "chuseok")
         # Same four-day window and peak as One More Song. Earlier declaration wins.
         config = {"events": {"2027": {"oscars": {
             "date": "2027-06-26", "zone": "America/Los_Angeles", "source": "fixture",

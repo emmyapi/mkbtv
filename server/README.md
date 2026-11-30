@@ -107,7 +107,7 @@ python nuvio-discovery/discovery.py for-you-preview --profile 1 --visits 3
 
 ## Seasonal Home shelf
 
-The Discovery server prepares the current calendar theme and the next 45 days of public movie data in the background. Keep the Python modules and `seasonal_themes.json` from the same revision together under `nuvio-discovery/`. All season calculations use the system time-zone database for Europe/Copenhagen. The worker stores provider data under the Discovery state directory. The existing profile token controls access to the lineup and viewing feedback.
+The Discovery server prepares the current calendar theme and the next 45 days of public movie data in the background. Keep the Python modules and both `seasonal_*.json` files from the same revision together under `nuvio-discovery/`. All season calculations use the system time-zone database for Europe/Copenhagen. The worker stores provider data under the Discovery state directory. The existing profile token controls access to the lineup and viewing feedback.
 
 The first page combines up to eight editorial choices and eight discoveries. Later pages draw from the remaining eligible titles in the same profile and calendar occurrence. The client uses the usual film or whole-series details screen and places the combined row at the bottom of Home by default. Watching a title refills its place from the same theme when a suitable replacement exists. A short row stays visible. An exhausted occurrence stays hidden for that profile until the calendar changes. New films can join an open occurrence on a successful catalog import.
 
@@ -115,7 +115,7 @@ From the server directory, inspect the schedule without a TV, or advance a bound
 
 ```sh
 python nuvio-discovery/discovery.py seasonal-preview --at 2027-12-24T20:00:00+01:00 --theme christmas-favorites
-python nuvio-discovery/seasonal_calendar.py 2027
+python nuvio-discovery/seasonal_calendar.py 2027 --programme
 python nuvio-discovery/discovery.py refresh-seasonal
 ```
 
@@ -132,7 +132,7 @@ To override the editorial school-break defaults, add a `seasonal_calendar` objec
 }
 ```
 
-The object also accepts `events` by year with organizer-confirmed Oscar and Eurovision dates, and `solstices` by year with an offset-bearing instant. The [calendar and editorial guide](../docs/seasonal-home.md) lists all 27 themes and explains scheduling priorities and how movies qualify.
+The object also accepts `events` by year with organizer-confirmed Oscar and Eurovision dates, and `solstices` by year with an offset-bearing instant. The [calendar and editorial guide](../docs/seasonal-home.md) covers the 41 themes, scheduling priorities and how movies qualify. The calendar preview lists each international event’s English title, sourced local occasion and inclusive TV dates. Its daily segments show which occurrence wins a conflict. To renew a movable event, add its verified edition to `seasonal_events.json` or supply the corresponding record in `events[year][slug]` with full ISO `first` and `last` TV dates, the occasion and source. Use `null` to suspend one edition. Annual entries cover fixed holidays from 2027. Movable events require an independently checked window for each year.
 
 To remove an incorrect match, add its IMDb or `tmdb:` ID to the list for that theme in the top-level `seasonal_exclusions` object. Discovery applies an exclusion on the next Home refresh. Seasonal previews show each eligible discovery's original references and the matched story trait. A public release in any country qualifies a title for consideration. The shelf uses worldwide release metadata across theatrical, digital and other releases. Playback uses the household’s configured sources, including TorBox. The Copenhagen calendar determines when a theme appears.
 

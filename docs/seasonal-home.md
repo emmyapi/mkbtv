@@ -2,7 +2,7 @@
 
 The calendar selects the current theme in **Europe/Copenhagen**. Each profile opens on up to eight editorial choices and eight related films. Scrolling right loads more eligible titles from the same ranked pool until it is exhausted. Show the current theme with however many eligible titles remain, down to its last film. When the profile has watched or excluded every eligible title and the catalog is complete, hide the shelf until the next scheduled theme.
 
-Across the 27 themes, 214 of the 216 opening selections are movies. The two deliberate whole-series choices are *Borgen* and the 1991 Danish *The Julekalender*. The TV opens the ordinary movie or series details page. Episodes, individual seasons, specials attached to a series and trailers are ineligible.
+Across the 41 themes, 326 of the 328 reference titles are films. The two deliberate whole-series choices are *Borgen* and the 1991 Danish *The Julekalender*. The TV opens the ordinary movie or series details page. Episodes, individual seasons, specials attached to a series and trailers are ineligible.
 
 ## What viewers see
 
@@ -15,7 +15,7 @@ Every theme below supplies eight editorial examples, two editorial reserves, a c
 1. **Retrieve from the eight.** Query related movies for each reference. Also search new worldwide releases and the wider catalog using the examples' theme-relevant traits. This second path lets a new movie enter before providers have accumulated votes or recommendation links. Alternate source and seed when gathering candidates. Keep which seed contributed which signal. Store the theme relationships independently of current posters, per-profile watch history and shelf occurrence. Removing a poster only changes what is shown. The eight references keep their full editorial influence across refills and future years.
    Keep a record of previously shown discoveries and their verified connections to the eight. They remain usable as secondary lookup sources after rotation. A movie that this profile actually watched can additionally influence ranking for this profile, including across annual windows. Mere display or rotation is neutral. Keep presentation exclusions separate from reference lookup and suppress a personal boost if the watch is undone or the viewer rejected that title. Every new result must still pass the original theme and seed checks, however many replacements occurred.
 2. **Qualify the movie twice.** Require evidence that it meets the shelf's written rule and a specific connection to at least one of the original eight. For Christmas that might be a documented Christmas plot and the family-reunion premise shared with *Home Alone*. For the Oscars, verify the nomination and that year's different winner, then match a storytelling trait of a seed. A sequel, shared actor, generic genre or similar poster alone cannot pass. A release in the right month is insufficient. A constrained theme may use a documented franchise or subject connection. Two copies of one synopsis count once. Allow an editor to exclude a false match by ID.
-3. **Rank for this profile.** Apply profile exclusions, worldwide release eligibility, known watch history and canonical deduplication first. Rank eligible films using their thematic fit, the profile’s watched seasonal films, release freshness and audience signals such as ratings and chart position. Break ties deterministically by canonical ID. As a diversity target, cover at least three different reference titles across the eight dynamic picks when possible. Normally cap a franchise at two titles in the opening selection, with an exception for *May the Fourth*. Further franchise matches can appear as the viewer scrolls right. Keep at least one place among the dynamic eight for a qualifying release from the last 90 days when available. Low vote counts are expected for premieres.
+3. **Rank for this profile.** Apply profile exclusions, worldwide release eligibility, known watch history and canonical deduplication first. Rank eligible films using their thematic fit, the profile’s watched seasonal films, release freshness and audience signals such as ratings and chart position. Break ties deterministically by canonical ID. As a diversity target, cover at least three different reference titles across the eight dynamic picks when possible. Normally cap a franchise at two titles in the opening selection, with an exception for *Star Wars Day – May the Fourth*. Further franchise matches can appear as the viewer scrolls right. Keep at least one place among the dynamic eight for a qualifying release from the last 90 days when available. Low vote counts are expected for premieres.
 4. **Keep the explanation.** Record target ID, editorial or dynamic slot, reference IDs, matched traits, title-level evidence, release evidence and why the next alternative lost. On TV an optional English reason should describe the connection in plain language, for example **Christmas through a child's eyes**. Keep plot twists out of reasons.
 
 ## What happens when someone watches a title
@@ -44,7 +44,7 @@ Resolve the calendar winner **before** looking at catalog counts or profile hist
 
 A depleted cache during an interrupted import is an unknown supply. Keep still-valid cards for the current profile and occurrence, remove watched or ineligible ones, and retry discovery for the same theme. If none can currently be shown, hide the row while retrying. Record exhaustion only after a successful check of both pools and their eligible replacements. A confirmed exhaustion survives a restart and later catalog refreshes. Other profiles keep their own lineup.
 
-For example, if a profile finishes the last available Christmas movie on December 24, its seasonal row stays hidden on December 25 and 26. *One Last Movie Before New Year* can appear on December 27. If the profile instead has three Christmas movies left, all three stay on Home.
+For example, if a profile finishes the last available Christmas movie on December 24, its seasonal row stays hidden on December 25 and 26. *New Year’s Eve – Cue the Countdown* can appear on December 27. If the profile instead has three Christmas movies left, all three stay on Home.
 
 ## Annual programming calendar
 
@@ -52,7 +52,7 @@ All windows use **Europe/Copenhagen**. Date ranges include the last named civil 
 
 ### Winter and spring
 
-#### The Morning After
+#### New Year’s Day on the Couch
 
 **When** — January 1, 08:00 to midnight.
 
@@ -62,7 +62,7 @@ All windows use **Europe/Copenhagen**. Date ranges include the last named civil 
 
 Easy-entry comfort watch. Require a self-contained, warm comedy or family adventure with friendship, purpose or kindness at its center. A recognizable franchise on its own tells us little about tone.
 
-#### Groundhog Day on Repeat
+#### Groundhog Day, Again
 
 **When** — February 2 only.
 
@@ -72,7 +72,7 @@ Easy-entry comfort watch. Require a self-contained, warm comedy or family advent
 
 The protagonist or another central character actually relives a period of time. Borrow the comic reset, puzzle or escalating survival premise from a seed. Ordinary time travel is too broad.
 
-#### Behind the Mask
+#### Masks On for Fastelavn
 
 **When** — Friday 16:00 before Fastelavn through Fastelavn Sunday. Fastelavn is Easter Sunday minus 49 days.
 
@@ -82,7 +82,7 @@ The protagonist or another central character actually relives a period of time. 
 
 A mask, disguise, masquerade or double life materially changes relationships or drives the action. A costume in one scene is insufficient.
 
-#### It's Complicated
+#### Valentine’s Day, It’s Complicated
 
 **When** — February 10–14.
 
@@ -92,7 +92,7 @@ A mask, disguise, masquerade or double life materially changes relationships or 
 
 Love is the central story. Use the references to span first love, misunderstandings, queer romance and adult relationships. A romance subplot in an action picture is too weak.
 
-#### Snowed In
+#### Snowed In for Winter Break
 
 **When** — Winter school break including the surrounding weekends. Editorial fallback is Saturday before ISO week 7 through its Sunday.
 
@@ -102,7 +102,7 @@ Love is the central story. Use the references to span first love, misunderstandi
 
 Winter conditions, isolation or being stranded must change the choices people make. Allow warm winter company and tense survival films. A snowy establishing shot is weak evidence.
 
-#### The One That Got Away
+#### Oscar Night – Almost Best Picture
 
 **When** — Two calendar days before the official Oscar ceremony's host-city date through the day after it, shown on Danish civil dates.
 
@@ -112,7 +112,7 @@ Winter conditions, isolation or being stranded must change the choices people ma
 
 Confirm a Best Picture nomination and a different winner for that ceremony. Then compare the filmmaking or story with one of the eight. Admit current-year non-winners only after the result is official. [Academy Awards database](https://awardsdatabase.oscars.org/)
 
-#### Under 90 Minutes
+#### Spring Forward – Movies Under 90 Minutes
 
 **When** — Friday 16:00 before the spring clock change through the Sunday of the change.
 
@@ -122,7 +122,7 @@ Confirm a Best Picture nomination and a different winner for that ceremony. Then
 
 Verify the feature's actual edition runs under 90 minutes. Match the examples' compact storytelling across animation, thrillers, romance and comedy. Exclude runtimes rounded down from 90 and unverified cuts. [Before Sunset](https://www.criterion.com/films/28693-before-sunset) · [My Neighbor Totoro](https://gkids.com/films/my-neighbor-totoro/) · [Rye Lane](https://www.bbfc.co.uk/release/rye-lane-q29sbgvjdglvbjpwwc0xmda1otuz)
 
-#### The Easter Mystery Club
+#### The Easter Whodunit Club
 
 **When** — Palm Sunday through Easter Monday, inclusive.
 
@@ -132,7 +132,7 @@ Verify the feature's actual edition runs under 90 minutes. Match the examples' c
 
 A complete mystery with a question, investigation and resolution. Draw from manor-house suspects, family sleuths and modern detective comedies. A crime backdrop alone is insufficient.
 
-#### Trust No One
+#### April Fools’ Day – Trust No One
 
 **When** — April 1 only.
 
@@ -142,7 +142,7 @@ A complete mystery with a question, investigation and resolution. Draw from mano
 
 Look for a con, manufactured reality, deception or unreliable point of view at the heart of the film. Keep the explanation spoiler-safe.
 
-#### One Wild Planet
+#### Earth Day on the Wild Side
 
 **When** — April 20–22, ending on Earth Day.
 
@@ -152,7 +152,7 @@ Look for a con, manufactured reality, deception or unreliable point of view at t
 
 Look for human impact on an ecosystem, survival within one, or sustained observation of nature. Link a title to a specific seed through ecology, conservation or wildlife. Landscapes alone are insufficient.
 
-#### May the Fourth
+#### Star Wars Day – May the Fourth
 
 **When** — May 3 at 16:00 through May 4.
 
@@ -162,7 +162,7 @@ Look for human impact on an ecosystem, survival within one, or sustained observa
 
 Use canonical Star Wars story films and independently cataloged feature documentaries about making those films or the franchise itself. A documentary can match a specific opening film through its documented subject. General space opera, short featurettes and TV installments are out. The single-franchise exception applies here. [Official films](https://www.starwars.com/films) · [Example of a standalone franchise documentary](https://www.disturbanceintheforce.com/)
 
-#### Twelve Points!
+#### Eurovision – Twelve Points!
 
 **When** — First official Eurovision semifinal through the day after the Grand Final.
 
@@ -174,7 +174,7 @@ Require Eurovision, a stage competition, or a musical act actually working towar
 
 ### Summer and autumn
 
-#### Pride on Screen
+#### Pride Month on Screen
 
 **When** — June 1–30, resuming between shorter events.
 
@@ -184,7 +184,7 @@ Require Eurovision, a stage competition, or a musical act actually working towar
 
 An LGBTQ+ character, relationship, community or documented history is central to the story. Use an explicit synopsis or credible editorial evidence. Vary intimate romance, comedy and community history.
 
-#### Made in Denmark
+#### Danish Cinema for Constitution Day
 
 **When** — June 4–6, centered on Constitution Day on June 5.
 
@@ -194,7 +194,7 @@ An LGBTQ+ character, relationship, community or documented history is central to
 
 Confirm Danish production or a documented Danish-led co-production. Use the opening picks to bridge crime, dry comedy, family cinema and character drama. A Danish actor alone is insufficient. [Borgen](https://drsales.dk/programmes/borgen-government-i-ii-iii/) · [Flee](https://www.norden.org/en/nominerade/flee-denmark)
 
-#### Midsummer After Dark
+#### Sankt Hans – Witches After Dark
 
 **When** — June 20–23, peaking on Sankt Hans Eve, June 23.
 
@@ -204,7 +204,7 @@ Confirm Danish production or a documented Danish-led co-production. Use the open
 
 A folk ritual, local legend or witchcraft drives the story. Distinguish a story set at midsummer from a folk-horror or family-folklore neighbor. The Wicker Man qualifies through its May Day ritual.
 
-#### One More Song
+#### Summer Music Festivals – One More Song
 
 **When** — Last Thursday of June through the following Sunday, an editorial festival weekend.
 
@@ -214,7 +214,7 @@ A folk ritual, local legend or witchcraft drives the story. Distinguish a story 
 
 Give concert films, festival documentaries and fictional band stories distinct routes in. Confirm that the performance or the musicians' shared life is central. A hit soundtrack is insufficient.
 
-#### Out of Town
+#### Summer Vacation – Are We There Yet?
 
 **When** — Summer school break. Fallback is the last Saturday of June through the Sunday six weeks later (43 days after that Saturday).
 
@@ -224,7 +224,7 @@ Give concert films, festival documentaries and fictional band stories distinct r
 
 Travel, a summer stay or a holiday must change the story. Match new picks to road-trip comedy, family holidays or tense trips. Alternate those strands over a long summer window.
 
-#### Fourth of July
+#### Fourth of July at the Movies
 
 **When** — July 2–5 every year, including years when July 4 falls midweek.
 
@@ -234,7 +234,7 @@ Travel, a summer stay or a holiday must change the story. Match new picks to roa
 
 Require a verified July Fourth setting, celebration, or Independence Day connection that materially affects the story, character or a memorable set piece. Cite the actual scene or biographical connection. An American setting or a July release is insufficient. In *The Sandlot*, fireworks give the kids their one nighttime game. [The Fourth of July scene](https://www.mlb.com/news/top-five-scenes-from-the-sandlot/c-43380712)
 
-#### Back to School
+#### Back to School, Back to Drama
 
 **When** — Three days before the first day back after summer through six days after it. Fallback first day back is the Monday immediately following the fallback summer window.
 
@@ -244,7 +244,7 @@ Require a verified July Fourth setting, celebration, or Independence Day connect
 
 Require school life or the student/teacher experience to drive the main story. Alternate teen friendships, first-day nerves, classroom comedy and teacher dramas.
 
-#### Halloween After Dark
+#### Halloween – Tricks, Treats & Terror
 
 **When** — October 1–31, with October 30–31 reserved for Halloween.
 
@@ -254,7 +254,7 @@ Require school life or the student/teacher experience to drive the main story. A
 
 Give priority to films with a Halloween night, costume tradition or seasonal celebration central to the action. Allow editorially reviewed spooky-season traditions with specific thematic proof. An October release or horror label alone does not qualify.
 
-#### Cabin Weekend
+#### Autumn Break at the Cabin
 
 **When** — Autumn school break including the surrounding weekends. Fallback is Saturday before ISO week 42 through its Sunday.
 
@@ -264,7 +264,7 @@ Give priority to films with a Halloween night, costume tradition or seasonal cel
 
 Require a cabin, forest getaway or isolated retreat that shapes the action. Match the relevant family-comedy, group-tension or woodland-survival strand.
 
-#### The Extra Hour
+#### Clocks Back – Time for an Epic
 
 **When** — Friday 16:00 before the autumn clock change through the Sunday of the change.
 
@@ -276,7 +276,7 @@ Verify at least 150 minutes for the available feature edition and match an epic-
 
 ### Late autumn, Christmas and pop-ups
 
-#### Dinner Is Served
+#### Thanksgiving – Dinner Is Served
 
 **When** — Wednesday through Sunday around US Thanksgiving, the fourth Thursday of November.
 
@@ -286,7 +286,7 @@ Verify at least 150 minutes for the available feature edition and match an epic-
 
 Thanksgiving changes the journey, reunion or gathering. A Thanksgiving horror film can qualify through its holiday premise. A restaurant, a turkey or a meal alone is insufficient. [The Humans](https://a24films.com/films/the-humans) · [Krisha](https://a24films.com/films/krisha)
 
-#### Christmas Favorites
+#### Home for Christmas
 
 **When** — From the earlier of December 1 and the first Sunday of Advent through December 26. The first Sunday of Advent falls between November 27 and December 3.
 
@@ -296,7 +296,7 @@ Thanksgiving changes the journey, reunion or gathering. A Thanksgiving horror fi
 
 Christmas or Advent must drive the story or be a documented household tradition. Balance family reunions, holiday romance, Christmas fantasy and comedy. A December premiere without a holiday premise stays out.
 
-#### Until Sunrise
+#### Winter Solstice – Tales of One Night
 
 **When** — 18:00 on the local date of the December solstice to 06:00 the next day.
 
@@ -306,7 +306,7 @@ Christmas or Advent must drive the story or be a documented household tradition.
 
 The principal action spans one night. Use the overnight pursuit, party, crime or first-date structure of a reference. Night photography alone is insufficient.
 
-#### One Last Movie Before New Year
+#### New Year’s Eve – Cue the Countdown
 
 **When** — December 27–31.
 
@@ -316,7 +316,7 @@ The principal action spans one night. Use the overnight pursuit, party, crime or
 
 New Year's Eve, midnight or the turn of the year changes the story or provides its decisive scene. Alternate celebration, romance and countdown thrillers. A general late-December release is too broad. [Y2K](https://a24films.com/films/y2k)
 
-#### Unlucky Friday
+#### Friday the 13th – What Could Go Wrong?
 
 **When** — Each Friday the 13th, 00:00 to the next midnight.
 
@@ -326,13 +326,19 @@ New Year's Eve, midnight or the turn of the year changes the story or provides i
 
 Require a Friday-the-13th story, curse, fatal coincidence or exceptionally bad luck that drives the plot. Vary slashers, supernatural rules and dark comedy. A scary poster alone is too weak.
 
+### International events
+
+The 2027 calendar adds 14 programmes in 50 open days. They include Chinese New Year, Rio Carnival, Holi, Nowruz, Sakura, Jeonju, Cannes, Matariki, Mid-Autumn and Chuseok, as well as Burns Night, St. Patrick’s Day, Ferragosto and Día de Muertos. The year preview shows the English TV title, the dates reserved on Home, the occasion in its own country and the source. For example, China’s Mid-Autumn shelf runs September 11–14 and South Korea’s Chuseok shelf follows on September 15–18. [Viewing windows and sources](../server/nuvio-discovery/seasonal_events.json)
+
+Each programme uses eight feature films as references and two reserves. Title-level evidence can establish a particular festival screening, prize, holiday audience or scene. Discovery looks those films up by IMDb ID, checks their edition and release and matches additional films to the story traits of an original reference. Cannes requires a feature Palme d’Or. Jeonju requires a documented South Korean independent selection. When a new winner or selection is announced, add its film ID and official festival record to the theme so the worker can import it. The public records include the reason and source for each reviewed film. [Film selections and eligibility rules](../server/nuvio-discovery/seasonal_themes.json)
+
 ## Calendar ownership and collisions
 
 Compute Easter and its offsets for each Gregorian year. Use the Copenhagen time-zone database for actual clock-change weekends. Apply the household school calendar by school year when configured, including its first day back. Take the first and last school weekdays of a full break and include the adjacent weekends once. The fallback weeks are product defaults. School dates vary even within a municipality. Store organizer-announced Oscar and Eurovision dates with their year, host zone and source. Cache the astronomical December solstice and convert to local date. Omit an unconfirmed event until its date is known. [Fastelavn](https://www.folkekirken.dk/aarets-hoejtider/fastelavn) · [Danish clock changes](https://www.borger.dk/miljoe-og-energi/Energi/Sommertid) · [Example school calendar](https://www.kk.dk/borger/dagtilbud-og-skole/skole-og-fritid/vejledende-ferieplan-for-skoleaaret-i-koebenhavns-kommune) · [Solstice data](https://aa.usno.navy.mil/data/Earth_Seasons)
 
-Select at most one calendar occurrence from the windows active at the viewer's local time. First protect Easter Sunday and Monday, June 23, July 4, October 30–31 and December 23–26 for their named holiday. Otherwise prefer the shortest active window, then the nearest local event date, then the declaration order in this calendar. The calendar winner is the same for all profiles using that calendar. Catalog depth, watch history and source failures affect only the winner's length or visibility. Leave the slot empty when that winner is exhausted, including while a lower-priority window overlaps. At the next scheduled change, evaluate the newly selected occurrence. For example, *Made in Denmark* takes June 4–6 inside Pride month. A profile that exhausts it on June 4 waits until June 7 for *Pride on Screen* to resume, provided its June occurrence still has titles for that profile. Outside all windows, Home omits the seasonal row. Keep a date-indexed preview of the winners and displaced events for editorial review, including themes that get no screen time that year.
+Select one occurrence in Copenhagen time. The original 27 themes take precedence whenever an international viewing window meets a school holiday or another existing event. Within the original programme, first protect Easter Sunday and Monday, June 23, July 4, October 30–31 and December 23–26 for their named holiday. Otherwise prefer the shortest active window, then the nearest local event date, then the declaration order in this calendar. The calendar winner is the same for all profiles using that calendar. Catalog depth, watch history and source failures affect only the winner's length or visibility. Leave the slot empty when that winner is exhausted, including while a lower-priority window overlaps. At the next scheduled change, evaluate the newly selected occurrence. For example, *Danish Cinema for Constitution Day* takes June 4–6 inside Pride month. A profile that exhausts it on June 4 waits until June 7 for *Pride Month on Screen* to resume, provided its June occurrence still has titles for that profile. Outside all windows, Home omits the seasonal row. Keep a date-indexed preview of the winners and displaced events for editorial review, including themes that get no screen time that year.
 
-Two real collision tests fall in 2027. Protect Easter Sunday on March 28 over *Under 90 Minutes* and Halloween on October 31 over *The Extra Hour*. *Twelve Points!* runs May 11–16 inclusive, with its final on May 15. The March 14 US Oscar ceremony gives a March 12–15 Danish shelf. [Danish holiday dates](https://www.visitdenmark.dk/danmark/explore/helligdage-i-danmark-gdk1101954) · [Danish clock changes](https://www.borger.dk/miljoe-og-energi/Energi/Sommertid) · [Eurovision organizer](https://www.eurovision.com/newsroom/frequently-asked-questions/faqs-burgas-2027/) · [Oscar broadcaster](https://abc.com/news/555def93-aaa1-481a-b981-61865c6724ba/category/1138628)
+Two real collision tests fall in 2027. Protect Easter Sunday on March 28 over *Spring Forward – Movies Under 90 Minutes* and Halloween on October 31 over *Clocks Back – Time for an Epic*. *Eurovision – Twelve Points!* runs May 11–16 inclusive, with its final on May 15. The March 14 US Oscar ceremony gives a March 12–15 Danish shelf. [Danish holiday dates](https://www.visitdenmark.dk/danmark/explore/helligdage-i-danmark-gdk1101954) · [Danish clock changes](https://www.borger.dk/miljoe-og-energi/Energi/Sommertid) · [Eurovision organizer](https://www.eurovision.com/newsroom/frequently-asked-questions/faqs-burgas-2027/) · [Oscar broadcaster](https://abc.com/news/555def93-aaa1-481a-b981-61865c6724ba/category/1138628)
 
 ## Catalog refresh and implementation
 
@@ -343,12 +349,14 @@ Two real collision tests fall in 2027. Protect Easter Sunday on March 28 over *U
 
 ## Development sequence
 
-1. **Calendar and editorial data.** Register the 27 theme definitions in this plan with stable occurrence and title identities. Resolve the eight reference titles and two reserves for each theme. Produce a year preview and a clock-driven selector with deterministic overlap rules.
+1. **Calendar and editorial data.** Register theme definitions with stable occurrence and title identities. Resolve the eight reference titles and two reserves for each theme. Produce a year preview and a clock-driven selector with deterministic overlap rules.
 2. **Candidate discovery.** Extend the companion service's existing catalog refresh with related movies, new worldwide releases, evidence of thematic fit and per-theme pools of replacements. Make Christmas the first end-to-end fixture.
 3. **Profile selection and refill.** Select up to eight per group for the opening page, rank the remaining eligible titles for scrolling, and refill on the existing history sync. Support short rows, confirmed exhaustion and source recovery across devices.
-4. **Android Home and verification.** Integrate the English shelf with normal title details, row ordering, focus, profile switching and time-bound cache expiry. Validate the pilot on TV and run the calendar and selection checks for all 27 themes.
+4. **Android Home and verification.** Integrate the English shelf with normal title details, row ordering, focus, profile switching and time-bound cache expiry. Validate the pilot on TV and run the calendar and selection checks for all scheduled themes.
 
 ## Acceptance checks
+
+The 2027 preview covers 365 Copenhagen dates. The international windows occupy 50 previously free days, including the two distinct September programmes. The label change preserved the public cache revisions of all 27 original themes and every ordered card on three test profiles using a copy of the earlier Christmas catalog. In a public-provider rehearsal, Cannes served 51 distinct films in pages of 16, 16, 16 and 3. Matariki served 15 and 2. Eligible depth varies with the public providers, exclusions and viewing history.
 
 Home ordering checks cover automatic and manual placement, later catalogs and collections, hidden rows and cloud sync. The same seasonal identity keeps its position when the theme changes. Discovery's manifest lists the active shelf after its ordinary rows and omits it during a calendar gap.
 

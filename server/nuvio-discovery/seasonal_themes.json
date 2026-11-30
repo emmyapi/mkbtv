@@ -1,7 +1,7 @@
 [
   {
     "slug": "the-morning-after",
-    "title": "The Morning After",
+    "title": "New Year’s Day on the Couch",
     "rule": "Easy-entry comfort watch. Require a self-contained, warm comedy or family adventure with friendship, purpose or kindness at its center. A recognizable franchise on its own tells us little about tone.",
     "signals": [
       "found family",
@@ -133,11 +133,12 @@
         ],
         "note": "Friends reunite the Muppets for a show to save their theater."
       }
-    ]
+    ],
+    "legacy_title": "The Morning After"
   },
   {
     "slug": "groundhog-day-on-repeat",
-    "title": "Groundhog Day on Repeat",
+    "title": "Groundhog Day, Again",
     "rule": "The protagonist or another central character actually relives a period of time. Borrow the comic reset, puzzle or escalating survival premise from a seed. Ordinary time travel is too broad.",
     "signals": [
       "time loop",
@@ -268,11 +269,12 @@
         ],
         "note": "A cab driver and passenger meet again on the same stretch of road."
       }
-    ]
+    ],
+    "legacy_title": "Groundhog Day on Repeat"
   },
   {
     "slug": "behind-the-mask",
-    "title": "Behind the Mask",
+    "title": "Masks On for Fastelavn",
     "rule": "A mask, disguise, masquerade or double life materially changes relationships or drives the action. A costume in one scene is insufficient.",
     "signals": [
       "secret identity",
@@ -404,11 +406,12 @@
         ],
         "note": "A lawman and a criminal wear one another's faces."
       }
-    ]
+    ],
+    "legacy_title": "Behind the Mask"
   },
   {
     "slug": "its-complicated",
-    "title": "It's Complicated",
+    "title": "Valentine’s Day, It’s Complicated",
     "rule": "Love is the central story. Use the references to span first love, misunderstandings, queer romance and adult relationships. A romance subplot in an action picture is too weak.",
     "signals": [
       "love story",
@@ -540,11 +543,12 @@
         ],
         "note": "Two assistants play matchmaker while growing closer to each other."
       }
-    ]
+    ],
+    "legacy_title": "It's Complicated"
   },
   {
     "slug": "snowed-in",
-    "title": "Snowed In",
+    "title": "Snowed In for Winter Break",
     "rule": "Winter conditions, isolation or being stranded must change the choices people make. Allow warm winter company and tense survival films. A snowy establishing shot is weak evidence.",
     "signals": [
       "blizzard",
@@ -676,11 +680,12 @@
         ],
         "note": "A near avalanche strains a family on a ski holiday."
       }
-    ]
+    ],
+    "legacy_title": "Snowed In"
   },
   {
     "slug": "the-one-that-got-away",
-    "title": "The One That Got Away",
+    "title": "Oscar Night – Almost Best Picture",
     "rule": "Confirm a Best Picture nomination and a different winner for that ceremony. Then compare the filmmaking or story with one of the eight. Admit current-year non-winners only after the result is official.",
     "signals": [
       "best picture nominee",
@@ -860,11 +865,12 @@
           "source": "https://www.oscars.org/oscars/ceremonies/2018"
         }
       }
-    ]
+    ],
+    "legacy_title": "The One That Got Away"
   },
   {
     "slug": "under-90-minutes",
-    "title": "Under 90 Minutes",
+    "title": "Spring Forward – Movies Under 90 Minutes",
     "rule": "Verify the feature's actual edition runs under 90 minutes. Match the examples' compact storytelling across animation, thrillers, romance and comedy. Exclude runtimes rounded down from 90 and unverified cuts.",
     "signals": [
       "compact storytelling",
@@ -1015,11 +1021,12 @@
         "runtime_minutes": 85,
         "edition": "standard theatrical"
       }
-    ]
+    ],
+    "legacy_title": "Under 90 Minutes"
   },
   {
     "slug": "the-easter-mystery-club",
-    "title": "The Easter Mystery Club",
+    "title": "The Easter Whodunit Club",
     "rule": "A complete mystery with a question, investigation and resolution. Draw from manor-house suspects, family sleuths and modern detective comedies. A crime backdrop alone is insufficient.",
     "signals": [
       "murder mystery",
@@ -1151,11 +1158,12 @@
         ],
         "note": "A murder suspect investigates an art theft to clear his name."
       }
-    ]
+    ],
+    "legacy_title": "The Easter Mystery Club"
   },
   {
     "slug": "trust-no-one",
-    "title": "Trust No One",
+    "title": "April Fools’ Day – Trust No One",
     "rule": "Look for a con, manufactured reality, deception or unreliable point of view at the heart of the film. Keep the explanation spoiler-safe.",
     "signals": [
       "confidence trick",
@@ -1287,11 +1295,12 @@
         ],
         "note": "A businessman's encounters draw him into a web of confidence tricks."
       }
-    ]
+    ],
+    "legacy_title": "Trust No One"
   },
   {
     "slug": "one-wild-planet",
-    "title": "One Wild Planet",
+    "title": "Earth Day on the Wild Side",
     "rule": "Look for human impact on an ecosystem, survival within one, or sustained observation of nature. Link a title to a specific seed through ecology, conservation or wildlife. Landscapes alone are insufficient.",
     "signals": [
       "ecosystem",
@@ -1423,11 +1432,12 @@
         ],
         "note": "The documentary follows birds along their migration routes."
       }
-    ]
+    ],
+    "legacy_title": "One Wild Planet"
   },
   {
     "slug": "may-the-fourth",
-    "title": "May the Fourth",
+    "title": "Star Wars Day – May the Fourth",
     "rule": "Use canonical Star Wars story films and independently cataloged feature documentaries about making those films or the franchise itself. A documentary can match a specific opening film through its documented subject. General space opera, short featurettes and TV installments are out. The single-franchise exception applies here.",
     "signals": [
       "star wars",
@@ -1558,11 +1568,12 @@
         ],
         "note": "The feature follows Han Solo's early life in the galactic underworld."
       }
-    ]
+    ],
+    "legacy_title": "May the Fourth"
   },
   {
     "slug": "twelve-points",
-    "title": "Twelve Points!",
+    "title": "Eurovision – Twelve Points!",
     "rule": "Require Eurovision, a stage competition, or a musical act actually working towards a competitive performance. A pop soundtrack by itself is insufficient.",
     "signals": [
       "song contest",
@@ -1694,11 +1705,12 @@
         ],
         "note": "A musician recruits a choir for a gospel competition."
       }
-    ]
+    ],
+    "legacy_title": "Twelve Points!"
   },
   {
     "slug": "pride-on-screen",
-    "title": "Pride on Screen",
+    "title": "Pride Month on Screen",
     "rule": "An LGBTQ+ character, relationship, community or documented history is central to the story. Use an explicit synopsis or credible editorial evidence. Vary intimate romance, comedy and community history.",
     "signals": [
       "lgbtq",
@@ -1831,11 +1843,12 @@
         ],
         "note": "A teenager writes love letters to the girl she also likes."
       }
-    ]
+    ],
+    "legacy_title": "Pride on Screen"
   },
   {
     "slug": "made-in-denmark",
-    "title": "Made in Denmark",
+    "title": "Danish Cinema for Constitution Day",
     "rule": "Confirm Danish production or a documented Danish-led co-production. Use the opening picks to bridge crime, dry comedy, family cinema and character drama. A Danish actor alone is insufficient.",
     "signals": [
       "danish production",
@@ -1965,11 +1978,12 @@
         ],
         "note": "A Danish soldier joins an unusual group after a family tragedy."
       }
-    ]
+    ],
+    "legacy_title": "Made in Denmark"
   },
   {
     "slug": "midsummer-after-dark",
-    "title": "Midsummer After Dark",
+    "title": "Sankt Hans – Witches After Dark",
     "rule": "A folk ritual, local legend or witchcraft drives the story. Distinguish a story set at midsummer from a folk-horror or family-folklore neighbor. The Wicker Man qualifies through its May Day ritual.",
     "signals": [
       "folk ritual",
@@ -2101,11 +2115,12 @@
         ],
         "note": "Hikers in Sweden enter a forest shaped by an old local belief."
       }
-    ]
+    ],
+    "legacy_title": "Midsummer After Dark"
   },
   {
     "slug": "one-more-song",
-    "title": "One More Song",
+    "title": "Summer Music Festivals – One More Song",
     "rule": "Give concert films, festival documentaries and fictional band stories distinct routes in. Confirm that the performance or the musicians' shared life is central. A hit soundtrack is insufficient.",
     "signals": [
       "concert film",
@@ -2237,11 +2252,12 @@
         ],
         "note": "The feature follows Freddie Mercury and Queen toward their Live Aid set."
       }
-    ]
+    ],
+    "legacy_title": "One More Song"
   },
   {
     "slug": "out-of-town",
-    "title": "Out of Town",
+    "title": "Summer Vacation – Are We There Yet?",
     "rule": "Travel, a summer stay or a holiday must change the story. Match new picks to road-trip comedy, family holidays or tense trips. Alternate those strands over a long summer window.",
     "signals": [
       "family vacation",
@@ -2373,11 +2389,12 @@
         ],
         "note": "Three brothers attempt to reconnect during a railway journey through India."
       }
-    ]
+    ],
+    "legacy_title": "Out of Town"
   },
   {
     "slug": "fourth-of-july",
-    "title": "Fourth of July",
+    "title": "Fourth of July at the Movies",
     "rule": "Require a verified July Fourth setting, celebration, or Independence Day connection that materially affects the story, character or a memorable set piece. Cite the actual scene or biographical connection. An American setting or a July release is insufficient. In *The Sandlot*, fireworks give the kids their one nighttime game.",
     "signals": [
       "fourth of july",
@@ -2508,11 +2525,12 @@
         ],
         "note": "A family's Fourth of July birthday gathering coincides with a wildlife threat."
       }
-    ]
+    ],
+    "legacy_title": "Fourth of July"
   },
   {
     "slug": "back-to-school",
-    "title": "Back to School",
+    "title": "Back to School, Back to Drama",
     "rule": "Require school life or the student/teacher experience to drive the main story. Alternate teen friendships, first-day nerves, classroom comedy and teacher dramas.",
     "signals": [
       "school life",
@@ -2645,11 +2663,12 @@
         ],
         "note": "A Paris teacher and his students work through a contentious school year."
       }
-    ]
+    ],
+    "legacy_title": "Back to School"
   },
   {
     "slug": "halloween-after-dark",
-    "title": "Halloween After Dark",
+    "title": "Halloween – Tricks, Treats & Terror",
     "rule": "Give priority to films with a Halloween night, costume tradition or seasonal celebration central to the action. Allow editorially reviewed spooky-season traditions with specific thematic proof. An October release or horror label alone does not qualify.",
     "signals": [
       "halloween",
@@ -2781,11 +2800,12 @@
         ],
         "note": "A Salem resident patrols the town during its Halloween celebration."
       }
-    ]
+    ],
+    "legacy_title": "Halloween After Dark"
   },
   {
     "slug": "cabin-weekend",
-    "title": "Cabin Weekend",
+    "title": "Autumn Break at the Cabin",
     "rule": "Require a cabin, forest getaway or isolated retreat that shapes the action. Match the relevant family-comedy, group-tension or woodland-survival strand.",
     "signals": [
       "isolated cabin",
@@ -2917,11 +2937,12 @@
         ],
         "note": "A winter lodge strands two children with their father's fiancée."
       }
-    ]
+    ],
+    "legacy_title": "Cabin Weekend"
   },
   {
     "slug": "the-extra-hour",
-    "title": "The Extra Hour",
+    "title": "Clocks Back – Time for an Epic",
     "rule": "Verify at least 150 minutes for the available feature edition and match an epic-scale story, ensemble or spectacle. Advertise a named longer cut only when the card can resolve that edition.",
     "signals": [
       "epic journey",
@@ -3073,11 +3094,12 @@
         "runtime_minutes": 202,
         "edition": "standard theatrical"
       }
-    ]
+    ],
+    "legacy_title": "The Extra Hour"
   },
   {
     "slug": "dinner-is-served",
-    "title": "Dinner Is Served",
+    "title": "Thanksgiving – Dinner Is Served",
     "rule": "Thanksgiving changes the journey, reunion or gathering. A Thanksgiving horror film can qualify through its holiday premise. A restaurant, a turkey or a meal alone is insufficient.",
     "signals": [
       "thanksgiving",
@@ -3227,11 +3249,12 @@
         ],
         "note": "A college student brings an unexpected guest to the family farm for Thanksgiving."
       }
-    ]
+    ],
+    "legacy_title": "Dinner Is Served"
   },
   {
     "slug": "christmas-favorites",
-    "title": "Christmas Favorites",
+    "title": "Home for Christmas",
     "rule": "Christmas or Advent must drive the story or be a documented household tradition. Balance family reunions, holiday romance, Christmas fantasy and comedy. A December premiere without a holiday premise stays out.",
     "signals": [
       "christmas",
@@ -3363,11 +3386,12 @@
         ],
         "note": "Children board a train to the North Pole on Christmas Eve."
       }
-    ]
+    ],
+    "legacy_title": "Christmas Favorites"
   },
   {
     "slug": "until-sunrise",
-    "title": "Until Sunrise",
+    "title": "Winter Solstice – Tales of One Night",
     "rule": "The principal action spans one night. Use the overnight pursuit, party, crime or first-date structure of a reference. Night photography alone is insufficient.",
     "signals": [
       "one night",
@@ -3499,11 +3523,12 @@
         ],
         "note": "A couple's evening out becomes an overnight chase through New York."
       }
-    ]
+    ],
+    "legacy_title": "Until Sunrise"
   },
   {
     "slug": "one-last-movie-before-new-year",
-    "title": "One Last Movie Before New Year",
+    "title": "New Year’s Eve – Cue the Countdown",
     "rule": "New Year's Eve, midnight or the turn of the year changes the story or provides its decisive scene. Alternate celebration, romance and countdown thrillers. A general late-December release is too broad.",
     "signals": [
       "new year's eve",
@@ -3634,11 +3659,12 @@
         ],
         "note": "Partygoers cross New York seeking companionship on New Year's Eve."
       }
-    ]
+    ],
+    "legacy_title": "One Last Movie Before New Year"
   },
   {
     "slug": "unlucky-friday",
-    "title": "Unlucky Friday",
+    "title": "Friday the 13th – What Could Go Wrong?",
     "rule": "Require a Friday-the-13th story, curse, fatal coincidence or exceptionally bad luck that drives the plot. Vary slashers, supernatural rules and dark comedy. A scary poster alone is too weak.",
     "signals": [
       "friday the 13th",
@@ -3770,6 +3796,3986 @@
         ],
         "note": "A house transmits the consequences of a violent curse to its visitors."
       }
-    ]
+    ],
+    "legacy_title": "Unlucky Friday"
+  },
+  {
+    "slug": "burns-night",
+    "title": "Burns Night – Scotland on Screen",
+    "rule": "Choose Scottish filmmaking or a documented Scottish story. Connect a character, a community or a storytelling choice to one of the reference films.",
+    "signals": [
+      "outsider in a Scottish coastal community",
+      "local bargaining",
+      "Scottish school friends",
+      "friends planning a heist",
+      "Edinburgh friendships under strain",
+      "child's-eye view of Glasgow",
+      "Scottish music ambitions"
+    ],
+    "references": [
+      {
+        "id": "tt0085859",
+        "title": "Local Hero",
+        "type": "movie",
+        "year": 1983,
+        "traits": [
+          "outsider in a Scottish coastal community",
+          "local bargaining"
+        ],
+        "note": "A Texan oil executive travels to the fishing village of Ferness to buy its land for a refinery. The villagers have plans of their own.",
+        "source": "https://www.bfi.org.uk/film/fa05bb27-bc41-57d8-9a39-ba0c31bc6976/local-hero"
+      },
+      {
+        "id": "tt0082477",
+        "title": "Gregory's Girl",
+        "type": "movie",
+        "year": 1980,
+        "traits": [
+          "Scottish school friends",
+          "first crush"
+        ],
+        "note": "At a Scottish comprehensive, the footballer who takes Gregory's place at centre forward also becomes the object of his first crush.",
+        "source": "https://www.bfi.org.uk/lists/10-great-scottish-romances",
+        "alternate_release_years": {
+          "1982": "https://v3-cinemeta.strem.io/meta/movie/tt0082477.json"
+        }
+      },
+      {
+        "id": "tt0117951",
+        "title": "Trainspotting",
+        "type": "movie",
+        "year": 1996,
+        "traits": [
+          "Edinburgh friendships under strain",
+          "drug dependence"
+        ],
+        "note": "Mark Renton tries to imagine a life outside heroin use while the bonds among his Edinburgh friends unravel.",
+        "source": "https://www.sonyclassics.com/film/trainspotting/"
+      },
+      {
+        "id": "tt0042040",
+        "title": "Whisky Galore!",
+        "type": "movie",
+        "year": 1949,
+        "traits": [
+          "Hebridean island life",
+          "community caper"
+        ],
+        "note": "Wartime rationing gives the islanders of Todday a pressing reason to salvage the whisky aboard a wreck before the authorities arrive.",
+        "source": "https://player.bfi.org.uk/rentals/film/watch-whisky-galore-1949-online"
+      },
+      {
+        "id": "tt0171685",
+        "title": "Ratcatcher",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "Scottish childhood in poverty",
+          "child's-eye view of Glasgow"
+        ],
+        "note": "During a Glasgow refuse strike, a boy living in poor housing struggles with guilt and dreams of a different home.",
+        "source": "https://www.festival-cannes.com/en/f/ratcatcher/"
+      },
+      {
+        "id": "tt0037800",
+        "title": "I Know Where I'm Going!",
+        "type": "movie",
+        "year": 1945,
+        "traits": [
+          "outsider in a Scottish coastal community",
+          "Hebridean island life"
+        ],
+        "note": "Joan sets out to marry a wealthy man on a Scottish island. A storm strands her short of her destination with a naval officer.",
+        "source": "https://player.bfi.org.uk/rentals/film/watch-i-know-where-im-going-1945-online"
+      },
+      {
+        "id": "tt1924394",
+        "title": "The Angels' Share",
+        "type": "movie",
+        "year": 2012,
+        "traits": [
+          "friends planning a heist",
+          "whisky culture"
+        ],
+        "note": "Community service introduces Glaswegian Robbie to whisky tasting, and his new companions see a way to turn his talent into a heist.",
+        "source": "https://www.torinofilmfest.org/en/30-torino-film-festival/film/the-angels%27-share/10212/"
+      },
+      {
+        "id": "tt5117428",
+        "title": "Wild Rose",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "Scottish music ambitions",
+          "Glasgow family obligations"
+        ],
+        "note": "Glasgow singer Rose-Lynn wants to reach Nashville while her mother expects her to take responsibility for her two children.",
+        "source": "https://www.screen.scot/film-in-scotland/made-in-scotland/film/2018/wild-rose"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0080012",
+        "title": "That Sinking Feeling",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "friends planning a heist",
+          "Glasgow unemployment"
+        ],
+        "note": "Ronnie and his unemployed friends devise a plan to remove stainless-steel sinks from a Glasgow warehouse.",
+        "source": "https://www.bfi.org.uk/lists/10-great-films-set-glasgow"
+      },
+      {
+        "id": "tt9138170",
+        "title": "Limbo",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "outsider in a Scottish coastal community",
+          "isolation while awaiting asylum"
+        ],
+        "note": "Omar, a Syrian musician, arrives on a remote Scottish island with his grandfather's oud while his asylum claim is decided.",
+        "source": "https://www.focusfeatures.com/limbo"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt2763304",
+        "title": "T2 Trainspotting",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "Edinburgh friendships under strain",
+          "drug dependence"
+        ],
+        "note": "Twenty years after leaving, Renton returns to Edinburgh and has to face the men he betrayed.",
+        "source": "https://www.screen.scot/film-in-scotland/made-in-scotland/film/2017/t2-trainspotting"
+      },
+      {
+        "id": "tt9489598",
+        "title": "Our Ladies",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "Scottish school friends",
+          "choir outing"
+        ],
+        "note": "A Highland school's choir trip to Edinburgh gives its teenage singers one day to pursue their own pleasures and ambitions.",
+        "source": "https://www.screen.scot/film-in-scotland/made-in-scotland/film/2019/our-ladies"
+      },
+      {
+        "id": "tt0068983",
+        "title": "My Childhood",
+        "type": "movie",
+        "year": 1972,
+        "traits": [
+          "Scottish childhood in poverty",
+          "wartime mining village"
+        ],
+        "note": "In a Scottish mining community near the end of the war, young Jamie seeks companionship while his family struggles to get by.",
+        "source": "https://www.bfi.org.uk/lists/10-great-scottish-youth-films"
+      },
+      {
+        "id": "tt0089904",
+        "title": "Restless Natives",
+        "type": "movie",
+        "year": 1985,
+        "traits": [
+          "friends planning a heist",
+          "Highland tourism"
+        ],
+        "note": "Two friends from Edinburgh don masks to rob tourist coaches in the Highlands, where the outlaws themselves become an attraction.",
+        "source": "https://lanntair.com/events/event/restless-natives/",
+        "alternate_release_years": {
+          "1986": "https://v3-cinemeta.strem.io/meta/movie/tt0089904.json"
+        }
+      },
+      {
+        "id": "tt6107796",
+        "title": "Schemers",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "Scottish music ambitions",
+          "gig promotion"
+        ],
+        "note": "In Dundee, aspiring promoter Davie and his friends gamble on booking a much bigger band than their experience would suggest.",
+        "source": "https://www.strike-media.com/work/schemers/"
+      },
+      {
+        "id": "tt0070917",
+        "title": "The Wicker Man",
+        "type": "movie",
+        "year": 1973,
+        "traits": [
+          "outsider in a Scottish coastal community",
+          "missing child"
+        ],
+        "note": "A mainland policeman investigating a girl's disappearance on a Scottish island finds his assumptions challenged by the islanders' beliefs.",
+        "source": "https://www.bfi.org.uk/film/8f483b1c-9b99-5949-8e59-ae73d1477ccb/the-wicker-man",
+        "alternate_release_years": {
+          "1974": "https://v3-cinemeta.strem.io/meta/movie/tt0070917.json"
+        }
+      },
+      {
+        "id": "tt0047085",
+        "title": "The Maggie",
+        "type": "movie",
+        "year": 1954,
+        "traits": [
+          "local bargaining",
+          "outsider in a Scottish coastal community"
+        ],
+        "note": "An American businessman unwittingly hires a wily Scottish skipper and his battered Clyde puffer to deliver a cargo to an island home.",
+        "source": "https://player.bfi.org.uk/rentals/film/watch-the-maggie-1954-online"
+      },
+      {
+        "id": "tt0064840",
+        "title": "The Prime of Miss Jean Brodie",
+        "type": "movie",
+        "year": 1969,
+        "traits": [
+          "Scottish school friends",
+          "teacher's influence"
+        ],
+        "note": "At an Edinburgh girls' school, a teacher singles out a group of pupils and tries to shape their political and personal loyalties.",
+        "source": "https://www.bfi.org.uk/lists/10-great-films-set-edinburgh"
+      },
+      {
+        "id": "tt0114474",
+        "title": "Small Faces",
+        "type": "movie",
+        "year": 1995,
+        "traits": [
+          "child's-eye view of Glasgow",
+          "brothers caught in gang rivalry"
+        ],
+        "note": "In 1960s Glasgow, thirteen-year-old Lex finds that his own mischief can have lasting consequences for his brothers in the city's gang disputes.",
+        "source": "https://iffr.com/en/iffr/1996/films/small-faces",
+        "alternate_release_years": {
+          "1996": "https://v3-cinemeta.strem.io/meta/movie/tt0114474.json"
+        }
+      },
+      {
+        "id": "tt36980182",
+        "title": "The Incomer",
+        "type": "movie",
+        "year": 2026,
+        "traits": [
+          "outsider in a Scottish coastal community",
+          "local bargaining"
+        ],
+        "note": "An official sent to relocate two siblings from their remote Scottish island has underestimated the islanders' commitment to staying put.",
+        "source": "https://filmsandfestivals.britishcouncil.org/projects/the-incomer"
+      },
+      {
+        "id": "tt6433880",
+        "title": "Anna and the Apocalypse",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "Scottish school friends",
+          "school musical"
+        ],
+        "note": "In John McPhail's Scottish musical, Anna and her school friends sing and fight their way across Little Haven when zombies interrupt Christmas.",
+        "source": "https://www.screen.scot/film-in-scotland/made-in-scotland/film/2017/anna-and-the-apocalypse",
+        "alternate_release_years": {
+          "2018": "https://v3-cinemeta.strem.io/meta/movie/tt6433880.json"
+        }
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "in the scottish highlands",
+          "set in scotland",
+          "returns to scotland",
+          "moves to scotland",
+          "growing up in glasgow",
+          "in glasgow",
+          "in edinburgh",
+          "scottish village",
+          "scottish island"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "chinese-new-year",
+    "title": "Chinese New Year at the Movies",
+    "rule": "The story must involve Chinese New Year or the film must have a documented release for Chinese New Year audiences. Use the holiday practice or a story connection to a reference to explain each choice.",
+    "signals": [
+      "Chinese New Year",
+      "Spring Festival cinema",
+      "New Year reunion dinner",
+      "chunyun"
+    ],
+    "references": [
+      {
+        "id": "tt0104553",
+        "title": "All’s Well, Ends Well",
+        "type": "movie",
+        "year": 1992,
+        "traits": [
+          "brothers in love",
+          "family interference"
+        ],
+        "note": "Three brothers’ tangled romances spill into the family home in Clifton Ko’s 1992 Hong Kong Lunar New Year comedy.",
+        "source": "https://www.filmarchive.gov.hk/documents/6.-Research-and-Publication/06-03_newsletter/newsletter76_e.pdf"
+      },
+      {
+        "id": "tt1512201",
+        "title": "Last Train Home",
+        "type": "movie",
+        "year": 2009,
+        "traits": [
+          "holiday journey home",
+          "parents separated from children"
+        ],
+        "note": "Chinese New Year brings migrant factory workers back to the village and daughter they left behind. Lixin Fan follows one family across successive reunions.",
+        "source": "https://new.eyesteelfilm.com/distribution/last-train-home/?lang=en",
+        "alternate_release_years": {
+          "2010": "https://v3-cinemeta.strem.io/meta/movie/tt1512201.json"
+        }
+      },
+      {
+        "id": "tt0206313",
+        "title": "The Spring Festival",
+        "type": "movie",
+        "year": 1991,
+        "traits": [
+          "reunion dinner",
+          "family interference"
+        ],
+        "note": "Children and in-laws gather for New Year at their parents’ house. Tensions over money and obligations surface as the family tries to celebrate.",
+        "source": "https://www.acmi.net.au/works/115748--the-spring-festival-guo-nian/"
+      },
+      {
+        "id": "tt13364790",
+        "title": "Hi, Mom",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "mother and daughter",
+          "changing the past"
+        ],
+        "note": "In this 2021 Spring Festival release, a grieving daughter goes back to 1981 and befriends her young mother.",
+        "source": "https://en.chinaculture.org/a/202102/25/WS603736cda31024ad0baab0a5.html"
+      },
+      {
+        "id": "tt28151876",
+        "title": "YOLO",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "sporting comeback",
+          "training for competition"
+        ],
+        "note": "A woman who has withdrawn from her family starts boxing. Jia Ling’s film led China’s 2024 Spring Festival box office.",
+        "source": "https://english.www.gov.cn/news/202402/19/content_WS65d2a86ec6d0868f4e8e422b.html"
+      },
+      {
+        "id": "tt10370822",
+        "title": "Detective Chinatown 3",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "murder investigation",
+          "detective partnership"
+        ],
+        "note": "Tang Ren and Qin Feng head to Tokyo to investigate a locked-room murder in this 2021 Spring Festival release.",
+        "source": "https://en.chinaculture.org/a/202102/25/WS603736cda31024ad0baab0a5.html"
+      },
+      {
+        "id": "tt13539646",
+        "title": "The Wandering Earth II",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "planetary rescue",
+          "parents separated from children"
+        ],
+        "note": "Engineers and astronauts test how to move Earth away from the failing Sun. The China Film Administration records it in the 2023 Spring Festival slate.",
+        "source": "https://www.chinafilm.gov.cn/xwzx/gzdt/202302/t20230222_667400.html"
+      },
+      {
+        "id": "tt8033592",
+        "title": "Us and Them",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "holiday journey home",
+          "lovers reunited"
+        ],
+        "note": "Two strangers meet on a train during the Chinese New Year travel rush. Their encounter grows into a relationship they revisit years later.",
+        "source": "https://media.netflix.com/en/only-on-netflix/80993655"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt21148018",
+        "title": "Full River Red",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "murder investigation",
+          "hidden loyalties"
+        ],
+        "note": "A murder and a missing letter set off a hunt inside a Song-dynasty military compound. The film led the 2023 Spring Festival slate.",
+        "source": "https://www.chinafilm.gov.cn/xwzx/gzdt/202302/t20230222_667400.html"
+      },
+      {
+        "id": "tt16529274",
+        "title": "Reunion Dinner",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "reunion dinner",
+          "family interference"
+        ],
+        "note": "Ahead of a Chinese New Year dinner with his future in-laws, Chaoyang tries to conceal his estrangement from his mother by hiring a substitute family.",
+        "source": "https://www.youtube.com/watch?v=LGq-rFxWdgU"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt1737237",
+        "title": "Lost on Journey",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "holiday journey home",
+          "unlikely traveling companions"
+        ],
+        "note": "A businessman and a dairy worker repeatedly cross paths as the Spring Festival rush derails both men’s travel plans.",
+        "source": "https://www.1905.com/mdb/film/351757/info/"
+      },
+      {
+        "id": "tt0213695",
+        "title": "Seventeen Years",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "holiday journey home",
+          "parents separated from children"
+        ],
+        "note": "Granted New Year leave from prison, Tao Lan goes home to face the family broken by her stepsister’s death.",
+        "source": "https://search.worldcat.org/title/Seventeen-years/oclc/277052302"
+      },
+      {
+        "id": "tt30829309",
+        "title": "Pegasus 2",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "sporting comeback",
+          "training for competition"
+        ],
+        "note": "A former rally driver gets a chance to assemble a team and race again in the second-ranked film of China’s 2024 Spring Festival.",
+        "source": "https://english.www.gov.cn/news/202402/19/content_WS65d2a86ec6d0868f4e8e422b.html"
+      },
+      {
+        "id": "tt34463310",
+        "title": "Detective Chinatown 1900",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "murder investigation",
+          "detective partnership"
+        ],
+        "note": "A murder in San Francisco brings two unlikely investigators together and threatens Chinatown in this 2025 Spring Festival release.",
+        "source": "https://english.www.gov.cn/news/202502/01/content_WS679dcfcdc6d0868f4e8ef4e5.html"
+      },
+      {
+        "id": "tt7752454",
+        "title": "Detective Chinatown 2",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "murder investigation",
+          "detective partnership"
+        ],
+        "note": "Tang Ren and Qin Feng join the hunt for a killer in New York. The Bucheon festival’s industry survey lists the film among China’s 2018 New Year releases.",
+        "source": "https://plus.bifan.kr/download/Made_in_Asia_2019.pdf"
+      },
+      {
+        "id": "tt0094695",
+        "title": "The Eighth Happiness",
+        "type": "movie",
+        "year": 1988,
+        "traits": [
+          "brothers in love",
+          "family interference"
+        ],
+        "note": "Three brothers juggle romances and domestic obligations in Cinema City’s Hong Kong Lunar New Year hit.",
+        "source": "https://www.filmarchive.gov.hk/documents/6.-Research-and-Publication/06-03_newsletter/newsletter76_e.pdf"
+      },
+      {
+        "id": "tt25981462",
+        "title": "Boonie Bears: Guardian Code",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "parents separated from children",
+          "family reunion"
+        ],
+        "note": "Bear brothers investigate the circumstances of their mother’s disappearance in the third-place release of China’s 2023 Spring Festival.",
+        "source": "https://www.chinafilm.gov.cn/xwzx/gzdt/202302/t20230222_667400.html"
+      },
+      {
+        "id": "tt29632994",
+        "title": "Boonie Bears: Time Twist",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "changing the past",
+          "saving friends"
+        ],
+        "note": "An alternate career leaves Vick trying to repair the fate of his old bear friends. The film placed third at the 2024 Spring Festival.",
+        "source": "https://english.www.gov.cn/news/202402/19/content_WS65d2a86ec6d0868f4e8e422b.html"
+      },
+      {
+        "id": "tt25434854",
+        "title": "Deep Sea",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "mother and daughter",
+          "search for a parent"
+        ],
+        "note": "A child longing for her absent mother finds an undersea world. The China Film Administration lists the animation among the 2023 Spring Festival releases.",
+        "source": "https://www.chinafilm.gov.cn/xwzx/gzdt/202302/t20230222_667400.html"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "chinese new year",
+          "spring festival in china",
+          "lunar new year in hong kong",
+          "lunar new year in china",
+          "chinese lunar new year"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "rio-carnival",
+    "title": "Rio Carnival – Follow the Samba",
+    "rule": "Rio de Janeiro’s Carnival must shape the action or be the subject of the film. Follow what happens to a particular performer, neighbourhood, samba school or parade participant.",
+    "signals": [
+      "Rio Carnival",
+      "Carnaval carioca",
+      "Sambódromo",
+      "Rio samba school"
+    ],
+    "references": [
+      {
+        "id": "tt0053146",
+        "title": "Black Orpheus",
+        "type": "movie",
+        "year": 1959,
+        "traits": [
+          "Orpheus and Eurydice",
+          "masked pursuer",
+          "musician in love"
+        ],
+        "note": "Newly arrived Eurydice falls for a musician as Rio celebrates Carnival. A figure dressed as Death pursues her through the festivities.",
+        "source": "https://revista.drclas.harvard.edu/black-orpheus/"
+      },
+      {
+        "id": "tt1436562",
+        "title": "Rio",
+        "type": "movie",
+        "year": 2011,
+        "traits": [
+          "rescue from smugglers",
+          "search for a missing companion"
+        ],
+        "note": "Linda’s search for Blu after his capture by bird smugglers brings her and the macaws to Rio’s Carnival parade.",
+        "source": "https://www.cgw.com/Press-Center/Web-Exclusives/2011/Rio-The-Wild-Side.aspx"
+      },
+      {
+        "id": "tt2041532",
+        "title": "Trinta",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "parade design",
+          "artist finding a vocation"
+        ],
+        "note": "Joãosinho Trinta arrives in Rio hoping to dance. Designing Salgueiro’s 1974 Carnival parade gives him a different career.",
+        "source": "https://www.festivaldorio.com.br/br/edicoes-anteriores/2014/filmes/trinta"
+      },
+      {
+        "id": "tt0183613",
+        "title": "Orfeu",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "Orpheus and Eurydice",
+          "musician in love",
+          "samba school in a favela"
+        ],
+        "note": "Orfeu is preparing his samba school for Rio’s parade when Eurídice arrives in the favela. Falling in love brings him into conflict with his neighbour Lucinho.",
+        "source": "https://carlosdiegues.com.br/filmes-orfeu.html"
+      },
+      {
+        "id": "tt7683842",
+        "title": "Fevereiros",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "parade design",
+          "Mangueira musicians",
+          "performer retracing musical roots"
+        ],
+        "note": "Mangueira builds its winning 2016 parade around singer Maria Bethânia. The film follows the float designs and travels to Bahia to find the religious traditions behind the tribute.",
+        "source": "https://gshow.globo.com/cultura-pop/filmes/globo-filmes/generos/documentario/fevereiros.ghtml"
+      },
+      {
+        "id": "tt14565066",
+        "title": "82 Minutos",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "song selection",
+          "competition judging",
+          "school preparing for competition"
+        ],
+        "note": "Portela must tell its story within the parade’s time limit. The film follows the choice of its samba-enredo through to the judges’ votes.",
+        "source": "https://riofilme.com.br/filmes/82-minutos/"
+      },
+      {
+        "id": "tt5841300",
+        "title": "Apaixonados: O Filme",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "performer balancing love and duty",
+          "parent in hospital"
+        ],
+        "note": "Rio’s Carnival brings three couples together. Samba-school flag bearer Cássia falls for a doctor while dividing her time between parade duties and her hospitalised father.",
+        "source": "https://www.imagemfilmes.com.br/filme/apaixonados"
+      },
+      {
+        "id": "tt13357472",
+        "title": "Coração do Samba",
+        "type": "movie",
+        "year": 2011,
+        "traits": [
+          "percussion ensemble",
+          "Mangueira musicians",
+          "inherited musical craft"
+        ],
+        "note": "The son of Mangueira’s drum-section founder takes the audience from tuning and rehearsal to his school’s performance in the Sambódromo.",
+        "source": "https://kinofilmes.com/english/heart-of-samba"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0079574",
+        "title": "Moonraker",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "masked pursuer",
+          "crowd interrupts attack"
+        ],
+        "note": "During Rio’s Carnival, Jaws uses a costume to approach Manuela while Bond searches a warehouse. Revellers interrupt the attack.",
+        "source": "https://www.filmsite.org/series-jamesbond11.html"
+      },
+      {
+        "id": "tt0204495",
+        "title": "Natal da Portela",
+        "type": "movie",
+        "year": 1988,
+        "traits": [
+          "samba school leadership",
+          "neighbourhood institution"
+        ],
+        "note": "Natal’s ties to the Portela samba school are the centre of this biography about one of the figures who shaped Rio’s Carnival.",
+        "source": "https://www.festivaldorio.com.br/br/noticias/festival-do-rio-indica-20-filmes-sobre-samba-e-carnaval"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt1253577",
+        "title": "Imperatriz do Carnaval",
+        "type": "movie",
+        "year": 2001,
+        "traits": [
+          "song selection",
+          "parade design",
+          "costume workshops"
+        ],
+        "note": "Imperatriz Leopoldinense’s preparations for the 2000 parade include choosing a samba, building floats and sewing costumes.",
+        "source": "https://mostra.org/en/arquivo/filme/3535"
+      },
+      {
+        "id": "tt3608968",
+        "title": "O Samba",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "performer retracing musical roots",
+          "school preparing for competition"
+        ],
+        "note": "Composer Martinho da Vila takes the filmmaker inside Unidos de Vila Isabel, the school preparing for the 2013 Rio Carnival it would win.",
+        "source": "https://www.festivaldorio.com.br/br/edicoes-anteriores/2014/filmes/o-samba",
+        "alternate_release_years": {
+          "2015": "https://v3-cinemeta.strem.io/meta/movie/tt3608968.json"
+        }
+      },
+      {
+        "id": "tt0482590",
+        "title": "Samba on Your Feet",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "parade design",
+          "costume workshops"
+        ],
+        "note": "Musicians, dancers and costume makers prepare Rio’s Carnival together. Historian Haroldo Costa takes the film into the favelas to trace their work to African traditions.",
+        "source": "https://www.montesbradley.com/post/samba-on-your-feet",
+        "alternate_release_years": {
+          "2005": "https://v3-cinemeta.strem.io/meta/movie/tt0482590.json"
+        }
+      },
+      {
+        "id": "tt1784570",
+        "title": "The Samba Within Me",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "samba school in a favela",
+          "neighbourhood testimony"
+        ],
+        "note": "Filmmaker Georgia Guerra-Peixe returns to the rehearsal hall of Mangueira before Carnival and listens to people in the neighbourhood where her own family’s samba history began.",
+        "source": "https://www.pandorafilmes.com.br/filmes/o-samba-que-mora-em-mim/"
+      },
+      {
+        "id": "tt29176817",
+        "title": "Egili: Rainha Retinta no Carnaval",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "percussion ensemble",
+          "school preparing for competition",
+          "performer claiming a place"
+        ],
+        "note": "Egili Oliveira trains to lead Acadêmicos de Vigário Geral’s drummers as rainha de bateria in Rio’s 2022 Gold Series competition.",
+        "source": "https://www.festivaldorio.com.br/br/noticias/festival-do-rio-indica-20-filmes-sobre-samba-e-carnaval"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "during rio's carnival",
+          "during carnival in rio",
+          "at the rio carnival",
+          "rio's carnival parade",
+          "rio carnival parade",
+          "rio carnival competition",
+          "carnival parade in rio",
+          "desfile das escolas de samba do rio"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "st-patricks-day",
+    "title": "Irish Cinema for St. Patrick’s Day",
+    "rule": "Choose Irish cinema with a documented link to a reference film's setting, characters or storytelling, including stories from Northern Ireland and the Irish diaspora.",
+    "signals": [
+      "forming a band",
+      "Dublin music-making",
+      "Irish folklore through children's eyes",
+      "a child's view of family hardship",
+      "Irish independence struggle",
+      "Irish emigration to America",
+      "everyday life during the Troubles"
+    ],
+    "references": [
+      {
+        "id": "tt3544112",
+        "title": "Sing Street",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "forming a band",
+          "Dublin music-making"
+        ],
+        "note": "In recession-era Dublin, Conor tells a girl he needs her for a music video. Now he has to recruit schoolmates and actually form a band.",
+        "source": "https://www.screenireland.ie/news-archive/view/2969"
+      },
+      {
+        "id": "tt0101605",
+        "title": "The Commitments",
+        "type": "movie",
+        "year": 1991,
+        "traits": [
+          "forming a band",
+          "Dublin music-making"
+        ],
+        "note": "Jimmy Rabbitte recruits working-class Dubliners for a soul band. Getting the sound he wants proves easier than keeping the musicians together.",
+        "source": "https://beaconpictures.com/movies/the-commitments/"
+      },
+      {
+        "id": "tt15109082",
+        "title": "The Quiet Girl",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "a child sent to relatives",
+          "a child's view of family hardship"
+        ],
+        "note": "In rural Ireland, nine-year-old Cáit spends the summer with a couple who give her the attention missing from her crowded home.",
+        "source": "https://www.screenireland.ie/news/irish-feature-film-an-cailin-ciuin-the-quiet-girl-selected-for-berlin-film-festival"
+      },
+      {
+        "id": "tt0460989",
+        "title": "The Wind That Shakes the Barley",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "Irish independence struggle",
+          "brothers divided by politics"
+        ],
+        "note": "Two brothers fight on the same side during Ireland's War of Independence. The settlement forces a choice about what they fought for.",
+        "source": "https://www.screenireland.ie/news-archive/view/417",
+        "alternate_release_years": {
+          "2007": "https://v3-cinemeta.strem.io/meta/movie/tt0460989.json"
+        }
+      },
+      {
+        "id": "tt2381111",
+        "title": "Brooklyn",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "Irish emigration to America",
+          "choosing a home"
+        ],
+        "note": "Leaving rural Ireland for New York gives Eilis an unfamiliar freedom. A trip home forces her to decide where her future lies.",
+        "source": "https://www.screenireland.ie/news-archive/view/2632"
+      },
+      {
+        "id": "tt11813216",
+        "title": "The Banshees of Inisherin",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "fractured island friendship",
+          "island neighbours"
+        ],
+        "note": "On an island off Ireland's west coast, Colm ends his friendship with Pádraic. Each man's response draws their neighbours into the dispute.",
+        "source": "https://www.searchlightpictures.com/the-banshees-of-inisherin"
+      },
+      {
+        "id": "tt1865505",
+        "title": "Song of the Sea",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "Irish folklore through children's eyes",
+          "selkie family legend"
+        ],
+        "note": "Ben discovers that his sister Saoirse is a selkie. The siblings set off together in a story drawn from Irish and Celtic seal folklore.",
+        "source": "https://www.cartoonsaloon.ie/irish-animation-studio/feature-films/song-of-the-sea/",
+        "alternate_release_years": {
+          "2015": "https://v3-cinemeta.strem.io/meta/movie/tt1865505.json"
+        }
+      },
+      {
+        "id": "tt12789558",
+        "title": "Belfast",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "everyday life during the Troubles",
+          "a child's view of family hardship"
+        ],
+        "note": "Nine-year-old Buddy sees sectarian violence reach his Belfast street and hears his family debate whether they can stay.",
+        "source": "https://www.focusfeatures.com/article/interview_jim-clay_production-designer"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0907657",
+        "title": "Once",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "Dublin music-making",
+          "writing songs together"
+        ],
+        "note": "A Dublin busker and an immigrant pianist turn a chance encounter into a week of writing, rehearsing and recording together.",
+        "source": "https://www.screenireland.ie/news-archive/view/492",
+        "alternate_release_years": {
+          "2007": "https://v3-cinemeta.strem.io/meta/movie/tt0907657.json"
+        }
+      },
+      {
+        "id": "tt5198068",
+        "title": "Wolfwalkers",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "Irish folklore through children's eyes",
+          "shape-shifting"
+        ],
+        "note": "In seventeenth-century Kilkenny, an English hunter's daughter befriends a girl whose family can take wolf form, changing where her loyalties lie.",
+        "source": "https://www.cartoonsaloon.ie/irish-animation-studio/feature-films/wolfwalkers/"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt25471950",
+        "title": "Flora and Son",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "Dublin music-making",
+          "writing songs together"
+        ],
+        "note": "Dublin single mother Flora rescues a discarded guitar for her son. Learning to play gives the two of them a new way to connect.",
+        "source": "https://www.screenireland.ie/news/john-carneys-flora-and-son-to-receive-world-premiere-at-2023-sundance-film-festival-1"
+      },
+      {
+        "id": "tt27367464",
+        "title": "Kneecap",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "forming a band",
+          "making music in Irish"
+        ],
+        "note": "A Belfast teacher and two younger Irish speakers form a rap trio and turn the language they share into material for their songs.",
+        "source": "https://www.sonyclassics.com/film/kneecap"
+      },
+      {
+        "id": "tt1920945",
+        "title": "Good Vibrations",
+        "type": "movie",
+        "year": 2012,
+        "traits": [
+          "everyday life during the Troubles",
+          "building a music scene"
+        ],
+        "note": "Terri Hooley's Belfast record shop becomes a base for young punk musicians amid the divisions of the Troubles.",
+        "source": "https://www.filmconsortium.com/good-vibrations-int",
+        "alternate_release_years": {
+          "2013": "https://v3-cinemeta.strem.io/meta/movie/tt1920945.json"
+        }
+      },
+      {
+        "id": "tt0485601",
+        "title": "The Secret of Kells",
+        "type": "movie",
+        "year": 2009,
+        "traits": [
+          "Irish folklore through children's eyes",
+          "forest spirits"
+        ],
+        "note": "A young novice ventures beyond the walls of Kells, where a forest spirit helps him in his work on an illuminated manuscript.",
+        "source": "https://www.cartoonsaloon.ie/irish-animation-studio/feature-films/the-secret-of-kells/",
+        "alternate_release_years": {
+          "2016": "https://v3-cinemeta.strem.io/meta/movie/tt0485601.json"
+        }
+      },
+      {
+        "id": "tt0111112",
+        "title": "The Secret of Roan Inish",
+        "type": "movie",
+        "year": 1994,
+        "traits": [
+          "a child sent to relatives",
+          "selkie family legend"
+        ],
+        "note": "Sent to her grandparents on Ireland's west coast, Fiona begins to connect the family stories about seals with her missing little brother.",
+        "source": "https://www.americancinematheque.com/now-showing/the-secret-of-roan-inish/",
+        "alternate_release_years": {
+          "1995": "https://v3-cinemeta.strem.io/meta/movie/tt0111112.json"
+        }
+      },
+      {
+        "id": "tt0104522",
+        "title": "Into the West",
+        "type": "movie",
+        "year": 1992,
+        "traits": [
+          "Irish folklore through children's eyes",
+          "Travellers' storytelling"
+        ],
+        "note": "Two Dublin boys follow a mysterious white horse their Traveller grandfather brought to them, carrying his stories out into the Irish countryside.",
+        "source": "https://www.miramax.com/movie/into-the-west/"
+      },
+      {
+        "id": "tt0117039",
+        "title": "Michael Collins",
+        "type": "movie",
+        "year": 1996,
+        "traits": [
+          "Irish independence struggle",
+          "political responsibility"
+        ],
+        "note": "Neil Jordan follows Collins from the fight against British rule to the treaty that splits the Irish independence movement.",
+        "source": "https://www.irishfilmfesta.org/en/2016-2-2/michael-collins/"
+      },
+      {
+        "id": "tt0298845",
+        "title": "In America",
+        "type": "movie",
+        "year": 2002,
+        "traits": [
+          "Irish emigration to America",
+          "a child's view of family hardship"
+        ],
+        "note": "Two daughters watch their Irish parents try to build a home in New York while the family grieves for a child they lost.",
+        "source": "https://www.searchlightpictures.com/inamerica/"
+      },
+      {
+        "id": "tt0145653",
+        "title": "Angela's Ashes",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "a child's view of family hardship",
+          "return migration"
+        ],
+        "note": "After the McCourts move from Brooklyn to Limerick, young Frank learns how precarious life can be in his parents' home country.",
+        "source": "https://www.paramountpictures.com/movies/angelas-ashes",
+        "alternate_release_years": {
+          "2000": "https://v3-cinemeta.strem.io/meta/movie/tt0145653.json"
+        }
+      },
+      {
+        "id": "tt0975684",
+        "title": "Kisses",
+        "type": "movie",
+        "year": 2008,
+        "traits": [
+          "a child's view of family hardship",
+          "children running away"
+        ],
+        "note": "Kylie and Dylan flee their troubled households and spend a night trying to look after one another on the streets of Dublin.",
+        "source": "https://www.screenireland.ie/news-archive/view/1481"
+      }
+    ],
+    "qualification": {
+      "countries": [
+        "ireland",
+        "ie",
+        "republic of ireland"
+      ]
+    }
+  },
+  {
+    "slug": "holi",
+    "title": "Holi in Full Colour",
+    "rule": "Identify a Holi scene and the change it brings to the story. A gesture with colour, a song, a gathering or a disputed holiday must affect what a character does or understands.",
+    "signals": [
+      "Holi",
+      "gulal",
+      "Lathmar Holi",
+      "Holi celebrations"
+    ],
+    "references": [
+      {
+        "id": "tt0073707",
+        "title": "Sholay",
+        "type": "movie",
+        "year": 1975,
+        "traits": [
+          "village under attack",
+          "courtship in a crowd"
+        ],
+        "note": "Veeru courts Basanti during the Holi song in Ramgarh. Gabbar’s gang times its raid for the celebration, and the fight reveals why Thakur cannot help.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/five-holi-sequences-from-bollywood-movies-that-stand-out/"
+      },
+      {
+        "id": "tt0083081",
+        "title": "Silsila",
+        "type": "movie",
+        "year": 1981,
+        "traits": [
+          "concealed love",
+          "confession to a spouse"
+        ],
+        "note": "At Holi, Chandni and Amit each tell the other’s spouse that they married someone other than their first love. Their flirtation during “Rang Barse” takes on a different meaning.",
+        "source": "https://www.youtube.com/watch?v=CceBDKIqHE4",
+        "alternate_release_years": {
+          "2025": "https://v3-cinemeta.strem.io/meta/movie/tt0083081.json"
+        }
+      },
+      {
+        "id": "tt0106655",
+        "title": "Damini",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "witness seeking justice",
+          "court case for a victim",
+          "family cover-up"
+        ],
+        "note": "Damini witnesses her brother-in-law and his friends raping a domestic worker during Holi. Her refusal to help the family hide the crime drives her fight for justice.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/five-holi-sequences-from-bollywood-movies-that-stand-out/"
+      },
+      {
+        "id": "tt0109555",
+        "title": "Darr",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "disguised stalker",
+          "unwanted declaration of love"
+        ],
+        "note": "Rahul infiltrates Kiran’s Holi party and approaches her in her home. Sunil gives chase as Rahul escapes into the celebrations.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/holi-2017-sholay-to-yeh-jawani-hai-deewani-how-bollywood-explored-different-shades-of-holi-4565824/"
+      },
+      {
+        "id": "tt2178470",
+        "title": "Yeh Jawaani Hai Deewani",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "concealed love",
+          "friends becoming lovers"
+        ],
+        "note": "Naina surprises Bunny by throwing herself into the Holi dance. Afterwards, hearing his plans to leave helps her decide to keep her feelings to herself.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/five-holi-sequences-from-bollywood-movies-that-stand-out/"
+      },
+      {
+        "id": "tt2215477",
+        "title": "Goliyon Ki Raasleela Ram-Leela",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "courtship in a crowd",
+          "family feud",
+          "colour as courtship"
+        ],
+        "note": "Ram and Leela meet during Holi. Smearing colour on each other begins a romance across a feud between their families.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/holi-2017-sholay-to-yeh-jawani-hai-deewani-how-bollywood-explored-different-shades-of-holi-4565824/"
+      },
+      {
+        "id": "tt0213890",
+        "title": "Mohabbatein",
+        "type": "movie",
+        "year": 2000,
+        "traits": [
+          "student challenge to authority",
+          "reconciliation gesture"
+        ],
+        "note": "Raj offers the head of Gurukul a mark of gulal and wins permission for his students to leave campus to celebrate Holi.",
+        "source": "https://indianexpress.com/article/entertainment/bollywood/holi-2017-sholay-to-yeh-jawani-hai-deewani-how-bollywood-explored-different-shades-of-holi-4565824/"
+      },
+      {
+        "id": "tt0126871",
+        "title": "Deewana",
+        "type": "movie",
+        "year": 1992,
+        "traits": [
+          "widow courted",
+          "colour as courtship"
+        ],
+        "note": "Raja declares his love at Holi and stains Kajal’s white widow’s sari with gulal, making his wish to marry her plain.",
+        "source": "https://www.outlookindia.com/art-entertainment/holi-2022-film-scenes-that-turned-out-to-be-pivotal-turning-points-in-the-story-news-187434"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0102844",
+        "title": "Saudagar",
+        "type": "movie",
+        "year": 1991,
+        "traits": [
+          "family feud",
+          "reconciliation gesture"
+        ],
+        "note": "Veer refuses to play Holi until his estranged friend steps forward. Rajeshwar throws colour on him and the old friends break their standoff.",
+        "source": "https://www.outlookindia.com/art-entertainment/holi-2022-film-scenes-that-turned-out-to-be-pivotal-turning-points-in-the-story-news-187434"
+      },
+      {
+        "id": "tt0390614",
+        "title": "Waqt: The Race Against Time",
+        "type": "movie",
+        "year": 2005,
+        "traits": [
+          "pregnancy revealed",
+          "father challenges son"
+        ],
+        "note": "During “Let’s Play Holi,” Ishwar learns that his daughter-in-law is pregnant. He decides his son must learn to support the family.",
+        "source": "https://www.outlookindia.com/art-entertainment/holi-2022-film-scenes-that-turned-out-to-be-pivotal-turning-points-in-the-story-news-187434"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt2359810",
+        "title": "Raanjhanaa",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "colour as courtship",
+          "one-sided infatuation"
+        ],
+        "note": "When Zoya puts colour on Kundan during Holi, he takes the gesture as a sign that she returns his feelings.",
+        "source": "https://www.outlookindia.com/art-entertainment/holi-2022-film-scenes-that-turned-out-to-be-pivotal-turning-points-in-the-story-news-187434"
+      },
+      {
+        "id": "tt0065936",
+        "title": "Kati Patang",
+        "type": "movie",
+        "year": 1970,
+        "traits": [
+          "widow courted",
+          "colour as courtship"
+        ],
+        "note": "Madhavi, passing as a widow, stands apart during Holi. Kamal throws colour into her hair at the end of the song, signalling that he wants to marry her.",
+        "source": "https://www.nationalheraldindia.com/films/holi-an-excuse-for-vulgarity-in-our-cinema"
+      },
+      {
+        "id": "tt0087417",
+        "title": "Holi",
+        "type": "movie",
+        "year": 1984,
+        "traits": [
+          "student challenge to authority",
+          "campus protest"
+        ],
+        "note": "College students discover they must attend classes on Holi. Their protest against the principal turns into a hunt for the student who informed on them.",
+        "source": "https://scroll.in/reel/805529/angry-students-clueless-teachers-and-the-colour-red-ketan-mehtas-holi"
+      },
+      {
+        "id": "tt5785170",
+        "title": "Toilet: Ek Prem Katha",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "reconciliation gesture",
+          "estranged spouses"
+        ],
+        "note": "Keshav visits his estranged wife Jaya during Lathmar Holi. By inviting her to strike him with the traditional stick, he asks her forgiveness in public.",
+        "source": "https://www.ndtv.com/india-news/toilet-ek-prem-kathas-gori-tu-latth-maarakshay-kumar-bhumi-pedenkars-song-is-colourful-yet-sad-1723579"
+      },
+      {
+        "id": "tt5982852",
+        "title": "Jolly LLB 2",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "court case for a victim",
+          "lawyer confronting his own fraud"
+        ],
+        "note": "After the Holi number “Go Pagal,” Hina learns that Jolly has cheated her. Her confrontation pushes him to take up her case.",
+        "source": "https://www.newindianexpress.com/entertainment/hindi/2021/Mar/26/holi-celebrations-bollywood-style-here-aresome-movies-which-used-the-festival-asplot-changer-2282001.html"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "meet during holi",
+          "meets her during holi",
+          "fall in love during holi",
+          "confesses his love during holi",
+          "reunite at holi",
+          "attacks the village during holi",
+          "attack during the holi celebrations",
+          "murdered during holi",
+          "killed during the holi festival",
+          "holi celebration turns violent"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "nowruz",
+    "title": "Nowruz – Persian New Year on Film",
+    "rule": "Locate the story, a substantial episode or a documentary encounter in preparations for Nowruz or the festivities themselves. Identify what a character needs, loses or does at that particular New Year.",
+    "signals": [
+      "Nowruz",
+      "Persian New Year",
+      "Iranian New Year",
+      "Chaharshanbe Suri",
+      "haft-sin"
+    ],
+    "references": [
+      {
+        "id": "tt0112445",
+        "title": "The White Balloon",
+        "type": "movie",
+        "year": 1995,
+        "traits": [
+          "lost money",
+          "child running an errand",
+          "goldfish for the family table"
+        ],
+        "note": "Razieh wants a plump goldfish before the shops close for Nowruz. Losing her mother’s banknote sends her looking for help on the streets of Tehran.",
+        "source": "https://silver.afi.com/movies/detail/0100005399/"
+      },
+      {
+        "id": "tt0845439",
+        "title": "Fireworks Wednesday",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "marriage under strain",
+          "outsider in a family dispute"
+        ],
+        "note": "Hired for the pre-Nowruz cleaning, Rouhi enters a Tehran apartment where a wife suspects her husband of infidelity. The fire festival continues outside.",
+        "source": "https://www.dreamlabfilms.com/fireworks-wednesday/"
+      },
+      {
+        "id": "tt13200006",
+        "title": "Shayda",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "mother protecting daughter",
+          "marriage under strain",
+          "parent teaching a family custom"
+        ],
+        "note": "In an Australian shelter, Shayda shares Nowruz rituals with her little daughter Mona while her estranged husband tries to re-enter their lives.",
+        "source": "https://www.sonyclassics.com/film/shayda"
+      },
+      {
+        "id": "tt0450428",
+        "title": "Gilaneh",
+        "type": "movie",
+        "year": 2005,
+        "traits": [
+          "mother caring for a child",
+          "family separated by war",
+          "parent and child apart"
+        ],
+        "note": "Two Iranian New Year’s Eves fifteen years apart find Gilaneh accompanying her daughter into wartime Tehran and later caring for the son who came back wounded.",
+        "source": "https://nooripictures.com/film/17"
+      },
+      {
+        "id": "tt1667121",
+        "title": "Tehran, Tehran",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "roof collapse",
+          "neighbours helping a family"
+        ],
+        "note": "In Dariush Mehrjui’s episode, a roof gives way just as a family gathers at its haft-sin table. A holiday tour with a busload of older Tehran residents brings unexpected help.",
+        "source": "https://phoenixjournal.org/cinema-article-nowruz-in-iranian-cinema/"
+      },
+      {
+        "id": "tt0177511",
+        "title": "The Glass Agency",
+        "type": "movie",
+        "year": 1998,
+        "traits": [
+          "urgent medical journey",
+          "missed travel deadline"
+        ],
+        "note": "On the eve of Nowruz, a veteran needs to get his wounded comrade to London for treatment. The approaching holiday leaves little time to raise the fare at a Tehran travel agency.",
+        "source": "https://en.ifilmtv.ir/Iran/Content/9193/"
+      },
+      {
+        "id": "tt0483703",
+        "title": "So Close, So Far",
+        "type": "movie",
+        "year": 2005,
+        "traits": [
+          "urgent medical journey",
+          "father searching for son",
+          "parent and child apart"
+        ],
+        "note": "Days before Nowruz, a neurosurgeon discovers that his son is gravely ill. He sets out to reach the boy on an astronomy trip in the desert.",
+        "source": "https://en.ifilmtv.ir/Iran/Content/9193/"
+      },
+      {
+        "id": "tt30829777",
+        "title": "Nowruz",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "folklore heroes",
+          "singers heralding spring"
+        ],
+        "note": "The arrival of spring is in jeopardy. Uncle Nowruz and Haji Firouz take the leading roles in a fantasy that gives the holiday’s heralds their traditional songs.",
+        "source": "https://en.ifilmtv.ir/Iran/Content/44504/"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt1667905",
+        "title": "This Is Not a Film",
+        "type": "movie",
+        "year": 2011,
+        "traits": [
+          "artist under house arrest",
+          "filming from an apartment"
+        ],
+        "note": "Panahi records a day under house arrest as Tehran prepares for Nowruz. The fireworks of Chaharshanbe Suri can be heard from his apartment.",
+        "source": "https://americas.dafilms.com/film/9766-this-is-not-a-film"
+      },
+      {
+        "id": "tt0087530",
+        "title": "Kamalolmolk",
+        "type": "movie",
+        "year": 1984,
+        "traits": [
+          "painter at court",
+          "public unveiling"
+        ],
+        "note": "The royal court gathers around a haft-sin table in Golestan Palace. The New Year ceremony coincides with the unveiling of Kamal-ol-Molk’s painting of the Hall of Mirrors.",
+        "source": "https://phoenixjournal.org/cinema-article-nowruz-in-iranian-cinema/"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt1431314",
+        "title": "The Longest Night",
+        "type": "movie",
+        "year": 2001,
+        "traits": [
+          "roof collapse",
+          "parent and child apart",
+          "goldfish for the family table"
+        ],
+        "note": "Alone at Nowruz, Hamed talks to his daughter abroad as a piece of ceiling falls onto his haft-sin. He rescues the goldfish while trying to sound cheerful on the phone.",
+        "source": "https://phoenixjournal.org/cinema-article-nowruz-in-iranian-cinema/"
+      },
+      {
+        "id": "tt2173366",
+        "title": "The Wooden Bridge",
+        "type": "movie",
+        "year": 2012,
+        "traits": [
+          "marriage under strain",
+          "estranged spouses"
+        ],
+        "note": "Amir and Shirin stock a haft-sin table at their northern holiday home. Their celebration opens the story of an emigration plan that will separate the couple.",
+        "source": "https://phoenixjournal.org/cinema-article-nowruz-in-iranian-cinema/"
+      },
+      {
+        "id": "tt4324890",
+        "title": "A Report About Mina",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "parent and child apart",
+          "life without shelter"
+        ],
+        "note": "During the Nowruz holidays, Kaveh Mazaheri records Mina caring for dogs and unhoused neighbours in a Tehran park. He hopes to understand how his own father came to live apart from his children on the streets.",
+        "source": "https://www.yidff.jp/2015/cat041/15c051-e.html"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "nowruz",
+          "norouz",
+          "norooz",
+          "persian new year",
+          "iranian new year",
+          "chaharshanbe suri",
+          "chaharshanbe soori",
+          "sizdah bedar"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "sakura",
+    "title": "Sakura Season – Japan in Bloom",
+    "rule": "Require an identifiable scene involving cherry blossoms or hanami in Japan, with a concrete connection to a character, turning point or relationship.",
+    "signals": [
+      "hanami",
+      "cherry blossom viewing",
+      "flowering cherry trees",
+      "sakura"
+    ],
+    "references": [
+      {
+        "id": "tt3756788",
+        "title": "Our Little Sister",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "living with loss",
+          "new home",
+          "sisters"
+        ],
+        "note": "After moving in with her half-sisters, Suzu rides on a friend’s bicycle through a tunnel of flowering cherries in Kamakura. The ride gives her a moment of uncomplicated happiness after her father’s death.",
+        "source": "https://www.nziff.co.nz/2015/auckland/our-little-sister/"
+      },
+      {
+        "id": "tt0086242",
+        "title": "The Makioka Sisters",
+        "type": "movie",
+        "year": 1983,
+        "traits": [
+          "family tradition",
+          "arranged marriage",
+          "sisters"
+        ],
+        "note": "Four sisters make their annual excursion to see the cherries in Kyoto. The custom persists as marriage negotiations and the decline of the family business change their lives.",
+        "source": "https://www.criterion.com/current/posts/1888-the-makioka-sisters-of-love-and-money"
+      },
+      {
+        "id": "tt4298958",
+        "title": "Sweet Bean",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "unexpected friendship",
+          "friendship across generations"
+        ],
+        "note": "The cherries by Sentaro’s dorayaki shop are in bloom when his life intersects with those of Tokue and schoolgirl Wakana. Their friendship outlasts that first flowering.",
+        "source": "https://kinolorberbucket.s3.amazonaws.com/production/documents/Sweet%20Bean%20press%20kit.pdf"
+      },
+      {
+        "id": "tt0983213",
+        "title": "5 Centimeters per Second",
+        "type": "movie",
+        "year": 2007,
+        "traits": [
+          "first love across distance",
+          "childhood promise"
+        ],
+        "note": "As children under falling petals, Akari tells Takaki how fast cherry blossoms fall. Their talk frames an animated story of first love pulled apart by distance.",
+        "source": "https://www.uk.emb-japan.go.jp/itpr_en/1710film.html"
+      },
+      {
+        "id": "tt0330229",
+        "title": "Dolls",
+        "type": "movie",
+        "year": 2002,
+        "traits": [
+          "lovers kept apart",
+          "love and obligation"
+        ],
+        "note": "Matsumoto and Sawako walk beneath trees in full flower, bound together by a red cord. Their spring passage is one stage in the couple’s journey through the seasons.",
+        "source": "https://www.bfi.org.uk/features/springtime-japanese-cinema"
+      },
+      {
+        "id": "tt1487916",
+        "title": "After the Flowers",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "first meeting",
+          "love and obligation",
+          "swordsmanship"
+        ],
+        "note": "At a cherry-blossom viewing, Ito meets the young samurai Magoshiro. A subsequent practice duel deepens her attachment to him.",
+        "source": "https://www.uk.emb-japan.go.jp/japanuk150/events/film/Embassy_Film_February2014.html"
+      },
+      {
+        "id": "tt0910559",
+        "title": "Cherry Blossoms",
+        "type": "movie",
+        "year": 2008,
+        "traits": [
+          "living with loss",
+          "dance as remembrance"
+        ],
+        "note": "Widowed Rudi dances beneath Tokyo’s cherry trees in clothes belonging to his late wife, finding a way to approach the life and art she loved.",
+        "source": "https://strandreleasing.com/wp-content/uploads/2015/01/Cherry_Blossoms_-_press_notes.pdf"
+      },
+      {
+        "id": "tt2576852",
+        "title": "The Tale of the Princess Kaguya",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "longing for freedom",
+          "dance under blossoms"
+        ],
+        "note": "Kaguya leaves the confines of her carriage to whirl beneath a flowering cherry tree. For a moment she can move like the village child she was before court life.",
+        "source": "https://www.youtube.com/watch?v=6aE_xhDwppw"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0146271",
+        "title": "April Story",
+        "type": "movie",
+        "year": 1998,
+        "traits": [
+          "new home",
+          "first love across distance"
+        ],
+        "note": "Petals fill the street as Uzuki moves into Tokyo at the start of university, leaving snowy Hokkaido behind to follow a boy she admires.",
+        "source": "https://www.bfi.org.uk/features/springtime-japanese-cinema"
+      },
+      {
+        "id": "tt0213682",
+        "title": "Taboo",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "swordsmanship",
+          "forbidden desire"
+        ],
+        "note": "In the final scene Hijikata cuts down a blossoming cherry tree. The blow follows the violence set in motion by desire for a young samurai recruit.",
+        "source": "https://www.bfi.org.uk/features/springtime-japanese-cinema"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt15389924",
+        "title": "A Crocodile Who Lived for 100 Days",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "living with loss",
+          "missed appointment"
+        ],
+        "note": "The friends wait for Wani at the blossom-viewing party they planned together. His empty place turns a spring outing into the dividing line in their lives.",
+        "source": "https://jfdb.jp/en/title/9430"
+      },
+      {
+        "id": "tt11203468",
+        "title": "Saekano the Movie: Finale",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "first meeting",
+          "making a game"
+        ],
+        "note": "Meeting Megumi on a hillside scattered with cherry blossoms gives Tomoya the heroine for his game. The project brings the two classmates together.",
+        "source": "https://jfdb.jp/en/title/9028"
+      },
+      {
+        "id": "tt10527536",
+        "title": "Young Geisha",
+        "type": "movie",
+        "year": 1964,
+        "traits": [
+          "lovers kept apart",
+          "love and obligation"
+        ],
+        "note": "At their final meeting in Kyoto’s Maruyama Park, petals fall as Kotaro lets Yukiji pursue her future as a dancer.",
+        "source": "https://jfdb.jp/en/title/7035"
+      },
+      {
+        "id": "tt33477484",
+        "title": "5 Centimeters per Second",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "first love across distance",
+          "childhood promise"
+        ],
+        "note": "The live-action adaptation returns to Takaki and Akari’s childhood conversation about falling cherry petals and the distance between them as adults.",
+        "source": "https://www.youtube.com/watch?v=xTFGbhH7to0"
+      },
+      {
+        "id": "tt5219814",
+        "title": "Yoko the Cherry Blossom",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "living with loss",
+          "wartime promise"
+        ],
+        "note": "A teacher promises his students they will meet again under their school’s cherry blossoms. When many are killed in the war, he sets out to breed a cherry tree that will commemorate them.",
+        "source": "https://www.jflalc.org/home-yoko-2"
+      },
+      {
+        "id": "tt14227972",
+        "title": "Love Like the Falling Petals",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "lovers kept apart",
+          "photographer and muse"
+        ],
+        "note": "Haruto takes Misaki to see the cherry blossoms on a date and admits that he has given up photography. Her response sends him back to his camera before illness draws them apart.",
+        "source": "https://www.youtube.com/watch?v=3O50Fb_4Igo"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "japan",
+          "japanese",
+          "tokyo",
+          "kyoto",
+          "hokkaido",
+          "tohoku",
+          "yokohama"
+        ],
+        [
+          "promise to see the cherry blossoms",
+          "return to see the cherry blossoms",
+          "reunite beneath the cherry blossoms",
+          "journey to see the cherry blossoms",
+          "travels to see the cherry blossoms",
+          "journey to see the cherry trees bloom",
+          "reunite at a hanami picnic",
+          "meet at a hanami picnic"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "jeonju",
+    "title": "Jeonju Film Festival – South Korean Indies",
+    "rule": "A South Korean independent feature must have a documented Jeonju programme selection or award. Connect it to a reference through the characters, their circumstances or the way the film tells their story.",
+    "signals": [
+      "Jeonju Korean Competition",
+      "South Korean independent cinema",
+      "Jeonju Cinema Project"
+    ],
+    "references": [
+      {
+        "id": "tt14598598",
+        "title": "Aloners",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "isolated worker",
+          "estranged family"
+        ],
+        "note": "Jeonju’s 2021 Korean Competition selected this feature. The death of the man next door shakes call-centre worker Jina out of her practiced solitude.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=2D1B557C765C404BA"
+      },
+      {
+        "id": "tt10706676",
+        "title": "Scattered Night",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "siblings facing separation",
+          "child’s view of family"
+        ],
+        "note": "Jeonju’s 2019 Korean Competition selected this feature. As their parents negotiate a divorce, Sumin wonders whether she and her brother will have to live apart.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=A061F9CFDF8E4D319",
+        "alternate_release_years": {
+          "2021": "https://v3-cinemeta.strem.io/meta/movie/tt10706676.json"
+        }
+      },
+      {
+        "id": "tt21968058",
+        "title": "Jeong-sun",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "intimate image abuse",
+          "mother and daughter",
+          "workplace abuse"
+        ],
+        "note": "Jeonju’s 2022 Korean Competition selected this feature. A factory worker insists on responding on her own terms when a coworker’s intimate recording circulates.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=7C00B50E93C443ACB",
+        "alternate_release_years": {
+          "2024": "https://v3-cinemeta.strem.io/meta/movie/tt21968058.json"
+        }
+      },
+      {
+        "id": "tt17080040",
+        "title": "The Hill of Secrets",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "child’s view of family",
+          "family secrets",
+          "school pressure"
+        ],
+        "note": "Jeonju’s 2022 Korean Competition selected this feature. A girl who hides her parents’ market jobs has to decide how much of herself she can put into a school essay.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=B1C7E800E48D4C399"
+      },
+      {
+        "id": "tt14626814",
+        "title": "Kim Min-young of the Report Card",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "precarious work",
+          "strained friendship",
+          "school pressure"
+        ],
+        "note": "Jeonju’s 2021 Korean Competition selected this feature. Jeonghee goes to see an old school friend whose preoccupation with college grades exposes the distance between them.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=32F07F9E4B8945EBA"
+      },
+      {
+        "id": "tt28453011",
+        "title": "A Tour Guide",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "North Korean defector",
+          "siblings facing separation",
+          "precarious work"
+        ],
+        "note": "Jeonju’s 2023 Korean Competition selected this feature. A defector guiding Chinese tourists in South Korea loses contact with her brother as her livelihood becomes uncertain.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=E2B61B38964A4261B"
+      },
+      {
+        "id": "tt28678677",
+        "title": "No Heaven, But Love.",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "queer first love",
+          "school pressure"
+        ],
+        "note": "Jeonju’s 2023 Korean Competition selected this feature. A high-school girl and a girl from a juvenile training school fall in love against the turns taken by a school taekwondo club.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=B539F21CAA324A2F8",
+        "alternate_release_years": {
+          "2024": "https://v3-cinemeta.strem.io/meta/movie/tt28678677.json"
+        }
+      },
+      {
+        "id": "tt33372514",
+        "title": "Time to Be Strong",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "performers offstage",
+          "workplace abuse",
+          "strained friendship"
+        ],
+        "note": "Jeonju’s 2024 Korean Competition selected this feature. Three former idols travel to Jeju together after careers that exposed them to exploitation in the entertainment industry.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=36A0249518584E29B"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt10410604",
+        "title": "Move the Grave",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "estranged family",
+          "siblings facing separation"
+        ],
+        "note": "Jeonju’s 2019 Korean Competition selected this feature. Sisters try to assemble the family after a development project forces them to move their father’s grave.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=BC13F8254E3C41D18"
+      },
+      {
+        "id": "tt14627194",
+        "title": "Coming to You",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "parent and queer child",
+          "family secrets"
+        ],
+        "note": "Jeonju’s 2021 Korean Competition selected this feature. Two mothers work out how to support their LGBTQ children after hearing what each child has struggled to tell them.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=19F78624E4374B5AA"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt36733209",
+        "title": "3670",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "North Korean defector",
+          "queer community"
+        ],
+        "note": "Jeonju’s 2025 Korean Competition selected this feature. Cheoljun negotiates belonging at both a gathering of gay men and an association for North Korean defectors.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=6F52E86DE4E34944A"
+      },
+      {
+        "id": "tt21093922",
+        "title": "Mother and Daughter",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "intimate image abuse",
+          "mother and daughter"
+        ],
+        "note": "Jeonju’s 2022 Korean Competition selected this feature. A care worker receives an intimate video of her daughter. Mother and daughter have to learn how to talk in its aftermath.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=30B34FD067E741269"
+      },
+      {
+        "id": "tt20779470",
+        "title": "Missing Yoon",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "mother and daughter",
+          "performers offstage"
+        ],
+        "note": "Jeonju’s 2022 Korean Competition selected this feature. A YouTuber follows her singer-impersonator mother on the road in search of the missing pop star Yoon Si-nae.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=1E5ED8F979AD43C3B"
+      },
+      {
+        "id": "tt35375993",
+        "title": "The Land of Seonghye",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "precarious work",
+          "isolated worker"
+        ],
+        "note": "Jeonju’s 2018 Korean Competition selected this feature. Seonghye spends her days studying for a stable job and her nights working part-time.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=B783880D43B740538",
+        "alternate_release_years": {
+          "2020": "https://v3-cinemeta.strem.io/meta/movie/tt35375993.json"
+        }
+      },
+      {
+        "id": "tt7478284",
+        "title": "The Seeds of Violence",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "workplace abuse",
+          "military hierarchy"
+        ],
+        "note": "Jeonju’s 2017 Korean Competition selected this feature. A soldier who tried to expose abuse must face the senior soldier hunting down the person who reported him.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=C0D4072A89BB460F8"
+      },
+      {
+        "id": "tt14627004",
+        "title": "Not Out",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "school pressure",
+          "strained friendship"
+        ],
+        "note": "Jeonju’s 2021 Korean Competition selected this feature. Passed over in the professional baseball draft, a high-school player alienates his teammates and starts selling fake fuel with a friend.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=FA5D5E4773384B379"
+      },
+      {
+        "id": "tt27442992",
+        "title": "Flowers of Mold",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "isolated worker",
+          "discarded possessions"
+        ],
+        "note": "Jeonju’s 2023 Korean Competition selected this feature. A marketer who studies other people’s rubbish for a living looks for a way back into intimacy after a breakup.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=23E212324C424F2E8"
+      },
+      {
+        "id": "tt28678712",
+        "title": "Small Fry",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "performers offstage",
+          "precarious work"
+        ],
+        "note": "Jeonju’s 2023 Korean Competition selected this feature. An actor supporting himself with fishing videos meets the director who could give him the role he wants.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=CB6D11A99A954B0DB",
+        "alternate_release_years": {
+          "2024": "https://v3-cinemeta.strem.io/meta/movie/tt28678712.json"
+        }
+      },
+      {
+        "id": "tt26348079",
+        "title": "Regardless of Us",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "performers offstage",
+          "incompatible memories"
+        ],
+        "note": "Jeonju’s 2023 Korean Competition selected this feature. After a stroke keeps an actress from her premiere, her visiting colleagues give contradictory accounts of the film she made.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=CA4D4D707D934B5BA",
+        "alternate_release_years": {
+          "2024": "https://v3-cinemeta.strem.io/meta/movie/tt26348079.json"
+        }
+      },
+      {
+        "id": "tt35322890",
+        "title": "Blanket Wearer",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "precarious work",
+          "first-person documentary"
+        ],
+        "note": "Jeonju’s 2024 Korean Competition selected this feature. Losing a job in London prompts director Park Jeongmi to film her experiment in living without money.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=B78E8263B9A6490BB",
+        "alternate_release_years": {
+          "2026": "https://v3-cinemeta.strem.io/meta/movie/tt35322890.json"
+        }
+      },
+      {
+        "id": "tt35820422",
+        "title": "Summer's Camera",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "family secrets",
+          "queer first love"
+        ],
+        "note": "Jeonju’s 2025 Korean Competition selected this feature. A teenage photographer starts to understand her own feelings alongside secrets from her family’s past.",
+        "source": "https://eng-archive.jeonjufest.kr/db/movieView.asp?idx=625E9A308E5240FA8",
+        "alternate_release_years": {
+          "2026": "https://v3-cinemeta.strem.io/meta/movie/tt35820422.json"
+        }
+      }
+    ],
+    "qualification": {
+      "reviewed_only": true
+    }
+  },
+  {
+    "slug": "cannes",
+    "title": "Cannes – Palme d’Or Winners",
+    "rule": "Choose released feature films awarded the main competition Palme d’Or at Cannes, including joint wins. Connect each selection to a reference through a specific character relationship, conflict or narrative choice.",
+    "signals": [
+      "class divide",
+      "precarious work",
+      "makeshift family",
+      "assumed identity",
+      "marriage under strain",
+      "life under political repression",
+      "parent and child",
+      "lives divided by war",
+      "creative work under pressure"
+    ],
+    "references": [
+      {
+        "id": "tt6751668",
+        "title": "Parasite",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "class divide",
+          "precarious work",
+          "assumed identity"
+        ],
+        "note": "A tutor's invitation into the wealthy Park household offers an unemployed family a way into paid work. It won the 2019 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/gisaengchung/"
+      },
+      {
+        "id": "tt8075192",
+        "title": "Shoplifters",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "makeshift family",
+          "petty crime",
+          "economic hardship",
+          "parenting on the margins"
+        ],
+        "note": "A family scraping by on theft takes a child in from the cold. Caring for her forces questions about who counts as a parent. It won the 2018 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/manbiki-kazoku/"
+      },
+      {
+        "id": "tt0107822",
+        "title": "The Piano",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "marriage under strain",
+          "love triangle",
+          "pianist at the centre of the story",
+          "pressure to marry"
+        ],
+        "note": "Ada arrives in New Zealand for an arranged marriage. A neighbour's bargain over the piano left on the beach draws them together. It shared the 1993 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/the-piano/",
+        "alternate_release_years": {
+          "1994": "https://v3-cinemeta.strem.io/meta/movie/tt0107822.json"
+        }
+      },
+      {
+        "id": "tt0117589",
+        "title": "Secrets & Lies",
+        "type": "movie",
+        "year": 1996,
+        "traits": [
+          "family reunion",
+          "search for a relative",
+          "parent and child",
+          "death in the family"
+        ],
+        "note": "After her adoptive mother dies, Hortense tracks down her birth mother, Cynthia, bringing an unspoken piece of family history into the open. It won the 1996 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/secrets-and-lies/",
+        "alternate_release_years": {
+          "1997": "https://v3-cinemeta.strem.io/meta/movie/tt0117589.json"
+        }
+      },
+      {
+        "id": "tt17009710",
+        "title": "Anatomy of a Fall",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "marriage under strain",
+          "death in the family",
+          "child caught in adult conflict",
+          "official scrutiny of family life"
+        ],
+        "note": "A boy attends his mother's trial after his father falls to his death, hearing the court reconstruct his parents' marriage. It won the 2023 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/anatomie-d-une-chute/",
+        "alternate_release_years": {
+          "2024": "https://v3-cinemeta.strem.io/meta/movie/tt17009710.json"
+        }
+      },
+      {
+        "id": "tt0460989",
+        "title": "The Wind That Shakes the Barley",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "lives divided by war",
+          "life under political repression",
+          "brothers divided by politics"
+        ],
+        "note": "Two brothers join the Irish independence struggle before a treaty divides the volunteers and the family. It won the 2006 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/the-wind-that-shakes-the-barley/",
+        "alternate_release_years": {
+          "2007": "https://v3-cinemeta.strem.io/meta/movie/tt0460989.json"
+        }
+      },
+      {
+        "id": "tt0106332",
+        "title": "Farewell My Concubine",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "life as a performer",
+          "creative work under pressure",
+          "love triangle",
+          "lives divided by war",
+          "life under political repression"
+        ],
+        "note": "The bond between two Peking opera performers endures occupation and revolution, as well as the arrival of the woman who comes between them. It shared the 1993 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/bawang-bieji/"
+      },
+      {
+        "id": "tt5168192",
+        "title": "I, Daniel Blake",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "economic hardship",
+          "precarious work",
+          "state control of private life"
+        ],
+        "note": "A carpenter who suffers a heart attack and a single mother try to navigate a welfare system that can decide whether they eat or keep their homes. It won the 2016 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/i-daniel-blake/",
+        "alternate_release_years": {
+          "2017": "https://v3-cinemeta.strem.io/meta/movie/tt5168192.json"
+        }
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt7322224",
+        "title": "Triangle of Sadness",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "class divide",
+          "luxury cruise"
+        ],
+        "note": "Two fashion models join a luxury cruise whose paying guests take their advantages for granted until the balance of power changes. It won the 2022 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/triangle-of-sadness/"
+      },
+      {
+        "id": "tt28607951",
+        "title": "Anora",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "class divide",
+          "marriage under strain"
+        ],
+        "note": "A Brooklyn sex worker's marriage to a wealthy Russian heir brings his family to New York determined to undo it. It won the 2024 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/anora/"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt10944760",
+        "title": "Titane",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "assumed identity",
+          "family reunion"
+        ],
+        "note": "A fire chief embraces a stranger as his son, who disappeared ten years earlier, in a story that tests what makes a family. It won the 2021 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/titane/"
+      },
+      {
+        "id": "tt4082068",
+        "title": "Dheepan",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "assumed identity",
+          "makeshift family",
+          "lives divided by war"
+        ],
+        "note": "A former combatant, a woman and a girl pose as relatives to escape Sri Lanka and must learn to live as a family outside Paris. It won the 2015 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/dheepan/"
+      },
+      {
+        "id": "tt0200071",
+        "title": "Rosetta",
+        "type": "movie",
+        "year": 1999,
+        "traits": [
+          "precarious work",
+          "economic hardship"
+        ],
+        "note": "For Rosetta, even a short-lived job offers a chance at belonging. Losing one sends her straight back into the fight for another. It won the 1999 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/rosetta/"
+      },
+      {
+        "id": "tt0104350",
+        "title": "The Best Intentions",
+        "type": "movie",
+        "year": 1992,
+        "traits": [
+          "class divide",
+          "marriage under strain"
+        ],
+        "note": "In class-bound Sweden, poor theology student Henrik and wealthy Anna insist on making a life together despite her family's opposition. It won the 1992 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/den-goda-viljan/"
+      },
+      {
+        "id": "tt0093713",
+        "title": "Pelle the Conqueror",
+        "type": "movie",
+        "year": 1987,
+        "traits": [
+          "economic hardship",
+          "parent and child"
+        ],
+        "note": "Pelle and his father emigrate from Sweden to a Danish farm, where degrading work shapes what the boy hopes for his future. It won the 1988 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/pelle-erobreren/"
+      },
+      {
+        "id": "tt0456396",
+        "title": "The Child",
+        "type": "movie",
+        "year": 2005,
+        "traits": [
+          "petty crime",
+          "parenting on the margins"
+        ],
+        "note": "Bruno lives on theft and his partner's allowance. The arrival of a baby puts his ability to be a father to the test. It won the 2005 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/l-enfant/"
+      },
+      {
+        "id": "tt0087884",
+        "title": "Paris, Texas",
+        "type": "movie",
+        "year": 1984,
+        "traits": [
+          "family reunion",
+          "search for a relative",
+          "parent and child"
+        ],
+        "note": "A man who vanished returns to his son. They set out together to find the boy's mother. It won the 1984 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/paris-texas-2/"
+      },
+      {
+        "id": "tt0084335",
+        "title": "Missing",
+        "type": "movie",
+        "year": 1982,
+        "traits": [
+          "search for a relative",
+          "life under political repression"
+        ],
+        "note": "A father and a wife look for the same missing American in the aftermath of a military coup. It shared the 1982 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/missing/"
+      },
+      {
+        "id": "tt0084390",
+        "title": "The Ballad of Narayama",
+        "type": "movie",
+        "year": 1983,
+        "traits": [
+          "parent and child",
+          "death in the family"
+        ],
+        "note": "Orin prepares her household for the mountain journey required of villagers at seventy. Her son is the one who must take her. It won the 1983 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/narayama-bushi-ko-2/"
+      },
+      {
+        "id": "tt0168629",
+        "title": "Dancer in the Dark",
+        "type": "movie",
+        "year": 2000,
+        "traits": [
+          "economic hardship",
+          "parent and child"
+        ],
+        "note": "A factory worker who is losing her sight tries to save enough to spare her son the same fate, taking refuge in imagined musical numbers. It won the 2000 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/dancer-in-the-dark/"
+      },
+      {
+        "id": "tt0208990",
+        "title": "The Son's Room",
+        "type": "movie",
+        "year": 2001,
+        "traits": [
+          "death in the family",
+          "parent and child"
+        ],
+        "note": "After a teenage son dies, an Italian psychoanalyst and his surviving family struggle with the choices they made that day. It won the 2001 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/la-stanza-del-figlio/"
+      },
+      {
+        "id": "tt0253474",
+        "title": "The Pianist",
+        "type": "movie",
+        "year": 2002,
+        "traits": [
+          "pianist at the centre of the story",
+          "life under political repression",
+          "lives divided by war"
+        ],
+        "note": "A Jewish pianist survives confinement in the Warsaw ghetto and hides in the occupied city's ruins. It won the 2002 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/the-pianist/",
+        "alternate_release_years": {
+          "2003": "https://v3-cinemeta.strem.io/meta/movie/tt0253474.json"
+        }
+      },
+      {
+        "id": "tt1032846",
+        "title": "4 Months, 3 Weeks and 2 Days",
+        "type": "movie",
+        "year": 2007,
+        "traits": [
+          "state control of private life",
+          "life under political repression"
+        ],
+        "note": "In Communist Romania, two students arrange a clandestine abortion in a hotel room, where the man's terms put both at risk. It won the 2007 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/4-luni-3-saptamini-si-2-zile/"
+      },
+      {
+        "id": "tt1149362",
+        "title": "The White Ribbon",
+        "type": "movie",
+        "year": 2009,
+        "traits": [
+          "child caught in adult conflict",
+          "official scrutiny of family life"
+        ],
+        "note": "Strange punishments shake a German village before the First World War, drawing children and the adults who govern them into the mystery. It won the 2009 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/das-weisse-band/",
+        "alternate_release_years": {
+          "2010": "https://v3-cinemeta.strem.io/meta/movie/tt1149362.json"
+        }
+      },
+      {
+        "id": "tt1588895",
+        "title": "Uncle Boonmee Who Can Recall His Past Lives",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "family reunion",
+          "death in the family"
+        ],
+        "note": "As Boonmee nears death, his dead wife and long-absent son return in unexpected forms to the family home. It won the 2010 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/lung-boonmee-raluek-chat/"
+      },
+      {
+        "id": "tt0478304",
+        "title": "The Tree of Life",
+        "type": "movie",
+        "year": 2011,
+        "traits": [
+          "parent and child",
+          "child caught in adult conflict"
+        ],
+        "note": "Adult Jack revisits his boyhood and the difficult relationship with his father that still shapes his view of the world. It won the 2011 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/the-tree-of-life/"
+      },
+      {
+        "id": "tt1602620",
+        "title": "Amour",
+        "type": "movie",
+        "year": 2012,
+        "traits": [
+          "marriage under strain",
+          "death in the family"
+        ],
+        "note": "After Anne suffers a stroke, the life she and Georges built together contracts to the rooms where he cares for her. It won the 2012 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/amour/"
+      },
+      {
+        "id": "tt2758880",
+        "title": "Winter Sleep",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "marriage under strain",
+          "class divide"
+        ],
+        "note": "Snow closes in around an Anatolian hotel run by a former actor. Its rooms leave him little escape from arguments with his wife and sister. It won the 2014 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/winter-sleep/"
+      },
+      {
+        "id": "tt0098724",
+        "title": "Sex, Lies, and Videotape",
+        "type": "movie",
+        "year": 1989,
+        "traits": [
+          "marriage under strain",
+          "love triangle"
+        ],
+        "note": "A visitor who tapes interviews upsets a Louisiana marriage already compromised by an affair with the wife's sister. It won the 1989 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/sex-lies-videotape/"
+      },
+      {
+        "id": "tt0114787",
+        "title": "Underground",
+        "type": "movie",
+        "year": 1995,
+        "traits": [
+          "love triangle",
+          "lives divided by war"
+        ],
+        "note": "In occupied Belgrade, Marko hides Blacky and other resistance fighters underground, gaining both money and access to the actress both men love. It won the 1995 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/underground/",
+        "alternate_release_years": {
+          "1997": "https://v3-cinemeta.strem.io/meta/movie/tt0114787.json"
+        }
+      },
+      {
+        "id": "tt0078788",
+        "title": "Apocalypse Now",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "lives divided by war",
+          "wartime mission"
+        ],
+        "note": "The American military sends Captain Willard upriver to find one of its own officers, who is waging his own war near Cambodia. It shared the 1979 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/apocalypse-now-a-work-in-progress/"
+      },
+      {
+        "id": "tt0078875",
+        "title": "The Tin Drum",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "child caught in adult conflict",
+          "lives divided by war"
+        ],
+        "note": "Young Oskar refuses the adult world, watching the rise of Nazism and the war from the height of a child. It shared the 1979 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/die-blechtrommel-2/"
+      },
+      {
+        "id": "tt0078754",
+        "title": "All That Jazz",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "life as a performer",
+          "stage rehearsals"
+        ],
+        "note": "Choreographer Joe Gideon exhausts himself moving between the rehearsal room, an editing suite and the people he loves. It shared the 1980 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/all-that-jazz/"
+      },
+      {
+        "id": "tt0080979",
+        "title": "Kagemusha",
+        "type": "movie",
+        "year": 1980,
+        "traits": [
+          "assumed identity",
+          "lives divided by war"
+        ],
+        "note": "The Takeda clan conceals its leader's death by asking his double to impersonate him, even as the fate of the army rests on the deception. It shared the 1980 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/kagemusha/"
+      },
+      {
+        "id": "tt0089748",
+        "title": "When Father Was Away on Business",
+        "type": "movie",
+        "year": 1985,
+        "traits": [
+          "child caught in adult conflict",
+          "life under political repression"
+        ],
+        "note": "A six-year-old boy sees the consequences of Yugoslavia's political purges through the unexplained absence of his father. It won the 1985 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/otac-na-sluzbenom-putu/"
+      },
+      {
+        "id": "tt35410859",
+        "title": "Fjord",
+        "type": "movie",
+        "year": 2026,
+        "traits": [
+          "official scrutiny of family life",
+          "child caught in adult conflict"
+        ],
+        "note": "After bruises are noticed at school, two neighbouring families in a Norwegian village must contend with conflicting ideas about how children should be raised. It won the 2026 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/fjord/"
+      },
+      {
+        "id": "tt0048356",
+        "title": "Marty",
+        "type": "movie",
+        "year": 1955,
+        "traits": [
+          "pressure to marry",
+          "parent and child"
+        ],
+        "note": "A Bronx butcher who lives with his mother is tired of hearing when he should marry. A dance gives him a chance to choose for himself. It won the 1955 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/marty-2/"
+      },
+      {
+        "id": "tt0049233",
+        "title": "Friendly Persuasion",
+        "type": "movie",
+        "year": 1956,
+        "traits": [
+          "lives divided by war",
+          "parent and child"
+        ],
+        "note": "The American Civil War reaches an Indiana Quaker family, testing the parents' pacifism and the choice facing their son. It won the 1957 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/friendly-persuasion/"
+      },
+      {
+        "id": "tt0050634",
+        "title": "The Cranes Are Flying",
+        "type": "movie",
+        "year": 1957,
+        "traits": [
+          "lives divided by war",
+          "love triangle"
+        ],
+        "note": "War separates Veronika and Boris when he volunteers to fight. His absence leaves their plans for the future in other hands. It won the 1958 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/letjat-zuravli/",
+        "alternate_release_years": {
+          "1960": "https://v3-cinemeta.strem.io/meta/movie/tt0050634.json"
+        }
+      },
+      {
+        "id": "tt0053146",
+        "title": "Black Orpheus",
+        "type": "movie",
+        "year": 1959,
+        "traits": [
+          "love triangle",
+          "life as a performer"
+        ],
+        "note": "A Rio carnival dancer and guitarist falls for Eurydice despite his engagement to Mira, bringing the Orpheus myth into the parade. It won the 1959 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/orfeu-negro-2/"
+      },
+      {
+        "id": "tt0055601",
+        "title": "Viridiana",
+        "type": "movie",
+        "year": 1961,
+        "traits": [
+          "death in the family",
+          "class divide"
+        ],
+        "note": "A novice's visit to her uncle before taking her vows ends in his death and draws her into the affairs of his estate. It shared the 1961 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/viridiana/",
+        "alternate_release_years": {
+          "1962": "https://v3-cinemeta.strem.io/meta/movie/tt0055601.json"
+        }
+      },
+      {
+        "id": "tt0054426",
+        "title": "The Long Absence",
+        "type": "movie",
+        "year": 1961,
+        "traits": [
+          "search for a relative",
+          "lives divided by war"
+        ],
+        "note": "A café owner suspects the stranger outside is the husband she lost in wartime and tries to stir his memory. It shared the 1961 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/2020/palme-d-or-the-1960s/"
+      },
+      {
+        "id": "tt0057091",
+        "title": "The Leopard",
+        "type": "movie",
+        "year": 1963,
+        "traits": [
+          "class divide",
+          "love triangle"
+        ],
+        "note": "During the unification of Italy, a Sicilian prince weighs his nephew's attraction to a mayor's daughter against his own family's expectations. It won the 1963 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/il-gattopardo-2/"
+      },
+      {
+        "id": "tt0072782",
+        "title": "Chronicle of the Years of Fire",
+        "type": "movie",
+        "year": 1975,
+        "traits": [
+          "life under political repression",
+          "economic hardship"
+        ],
+        "note": "Six episodes follow Algerians from drought and dispossession under French rule to the beginnings of the independence struggle. It won the 1975 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/chronique-des-annees-de-braise/"
+      },
+      {
+        "id": "tt0076517",
+        "title": "Padre Padrone",
+        "type": "movie",
+        "year": 1977,
+        "traits": [
+          "parent and child",
+          "child caught in adult conflict"
+        ],
+        "note": "A Sardinian father removes six-year-old Gavino from school to herd sheep, deciding the course of his son's life in a single visit to the classroom. It won the 1977 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/padre-padrone/"
+      },
+      {
+        "id": "tt0077138",
+        "title": "The Tree of Wooden Clogs",
+        "type": "movie",
+        "year": 1978,
+        "traits": [
+          "economic hardship",
+          "class divide"
+        ],
+        "note": "Several Lombard peasant families share life on a farm whose landlord owns their housing and claims the larger part of the harvest. It won the 1978 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/l-albero-degli-zoccoli/"
+      },
+      {
+        "id": "tt0082222",
+        "title": "Man of Iron",
+        "type": "movie",
+        "year": 1981,
+        "traits": [
+          "life under political repression",
+          "workers on strike"
+        ],
+        "note": "During the Gdańsk shipyard strike, a reporter is assigned to discredit a union leader and begins listening to the people who know him. It won the 1981 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/czlowiek-z-zelaza-2/"
+      },
+      {
+        "id": "tt0101410",
+        "title": "Barton Fink",
+        "type": "movie",
+        "year": 1991,
+        "traits": [
+          "creative work under pressure",
+          "writing for hire"
+        ],
+        "note": "Hollywood hires an acclaimed playwright to script a wrestling picture. Alone in a hotel, he discovers his success on stage offers little help. It won the 1991 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/barton-fink/"
+      },
+      {
+        "id": "tt0120408",
+        "title": "The Eel",
+        "type": "movie",
+        "year": 1997,
+        "traits": [
+          "marriage under strain",
+          "life after prison"
+        ],
+        "note": "Released after serving time for killing his wife, a barber tentatively builds new relationships in a small Japanese town. It shared the 1997 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/unagi/"
+      },
+      {
+        "id": "tt0156794",
+        "title": "Eternity and a Day",
+        "type": "movie",
+        "year": 1998,
+        "traits": [
+          "death in the family",
+          "unlikely companionship"
+        ],
+        "note": "Facing hospitalisation, a writer rereads letters from his late wife and spends his remaining day with an Albanian boy he encounters. It won the 1998 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/f/mia-eoniotita-ke-mia-mera/",
+        "alternate_release_years": {
+          "1999": "https://v3-cinemeta.strem.io/meta/movie/tt0156794.json"
+        }
+      },
+      {
+        "id": "tt4995790",
+        "title": "The Square",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "creative work under pressure",
+          "class divide"
+        ],
+        "note": "A museum curator launches an installation about mutual responsibility, only to discover how badly his own actions live up to its ideals. It won the 2017 feature Palme d’Or at Cannes.",
+        "source": "https://www.festival-cannes.com/en/f/the-square/"
+      }
+    ],
+    "qualification": {
+      "reviewed_only": true
+    }
+  },
+  {
+    "slug": "matariki",
+    "title": "Countdown to Matariki – Māori New Year",
+    "rule": "Choose a story about Matariki itself, or a Māori story in which a particular family bond, act of remembrance or renewal drives the action. Identify the people and their relationship.",
+    "signals": [
+      "Matariki",
+      "Māori New Year",
+      "whānau",
+      "Māori ancestry",
+      "tangi"
+    ],
+    "references": [
+      {
+        "id": "tt1447504",
+        "title": "Matariki",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "community after tragedy",
+          "stranger intervenes"
+        ],
+        "note": "As Matariki rises over South Auckland, Tama intervenes to save another man. The consequences reach his wife, his brother and people he has never met.",
+        "source": "https://www.nzfilm.co.nz/films/matariki"
+      },
+      {
+        "id": "tt0298228",
+        "title": "Whale Rider",
+        "type": "movie",
+        "year": 2002,
+        "traits": [
+          "grandchild challenges a grandfather",
+          "young person reclaiming ancestry",
+          "death of a twin"
+        ],
+        "note": "At Whāngārā, Pai wants to carry forward the line of the whale rider Paikea. Her grandfather looks for a boy to lead the community after Pai’s twin dies.",
+        "source": "https://www.nzfilm.co.nz/films/whale-rider"
+      },
+      {
+        "id": "tt11916460",
+        "title": "Kōkā",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "elder mentoring a young person",
+          "healing on a road trip"
+        ],
+        "note": "Guided by Matariki, Māori elder Hamo and young Jo travel together. Each finds a way to confront past hurt through the bond they form.",
+        "source": "https://www.nzfilm.co.nz/films/k-k"
+      },
+      {
+        "id": "tt10483044",
+        "title": "Cousins",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "reconnecting with Māori kin",
+          "family separation"
+        ],
+        "note": "Mata, Makareta and Missy grow up apart. The three Māori cousins spend their lives trying to find each other and recover the kinship that separation cost them.",
+        "source": "https://www.nzfilm.co.nz/films/cousins"
+      },
+      {
+        "id": "tt1560139",
+        "title": "Boy",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "father and son at odds",
+          "absent father returns"
+        ],
+        "note": "In Waihau Bay, Boy imagines his absent father as a hero. When Alamein comes home, his sons must make sense of the man they actually have for a father.",
+        "source": "https://www.nzfilm.co.nz/films/boy"
+      },
+      {
+        "id": "tt7093470",
+        "title": "Waru",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "community after tragedy",
+          "death of a child"
+        ],
+        "note": "Eight Māori women’s stories take place around a boy’s tangi. What happened to Waru forces his whānau and the wider community to face their responsibilities.",
+        "source": "https://www.nzfilm.co.nz/films/waru"
+      },
+      {
+        "id": "tt4424228",
+        "title": "Mahana",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "grandchild challenges a grandfather",
+          "buried family history"
+        ],
+        "note": "Teenage Simeon questions his grandfather’s authority and uncovers the origins of the feud between two Māori sheep-shearing families.",
+        "source": "https://www.nzfilm.co.nz/films/mahana"
+      },
+      {
+        "id": "tt8742574",
+        "title": "Merata: How Mum Decolonised the Screen",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "child remembering a parent",
+          "buried family history"
+        ],
+        "note": "After his mother’s death, Hepi Mita searches the family archive and talks to his siblings to understand both the parent they knew and the Māori filmmaker she became.",
+        "source": "https://www.nzfilm.co.nz/films/merata-how-mum-decolonised-screen",
+        "alternate_release_years": {
+          "2019": "https://v3-cinemeta.strem.io/meta/movie/tt8742574.json"
+        }
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt1059233",
+        "title": "The Strength of Water",
+        "type": "movie",
+        "year": 2009,
+        "traits": [
+          "death of a twin",
+          "death of a child"
+        ],
+        "note": "After tragedy separates ten-year-old Māori twins in the Hokianga, Kimi struggles to let go of his sister Melody.",
+        "source": "https://www.nzfilm.co.nz/films/strength-water"
+      },
+      {
+        "id": "tt0103056",
+        "title": "Te Rua",
+        "type": "movie",
+        "year": 1991,
+        "traits": [
+          "returning ancestral treasures",
+          "ancestral identity"
+        ],
+        "note": "Māori activists travel to Berlin to reclaim tribal carvings stolen a century earlier. Returning the ancestors to their people puts two generations’ methods at odds.",
+        "source": "https://www.nzfilm.co.nz/films/te-rua"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt2580928",
+        "title": "Mt. Zion",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "father and son at odds",
+          "musical ambition"
+        ],
+        "note": "Turei’s hope of opening for Bob Marley puts the Māori farm worker at odds with his father and the potato-picking whānau that relies on him.",
+        "source": "https://www.nzonscreen.com/videos/mt-zion-2013/"
+      },
+      {
+        "id": "tt27752111",
+        "title": "The Mountain",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "young person reclaiming ancestry",
+          "child seeking healing"
+        ],
+        "note": "Sam grew up outside her Māori culture. She leaves hospital to seek healing through a connection with her ancestral mountain, Taranaki.",
+        "source": "https://www.nzfilm.co.nz/films/mountain"
+      },
+      {
+        "id": "tt3515892",
+        "title": "The Pā Boys",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "reconnecting with Māori kin",
+          "ancestral identity"
+        ],
+        "note": "A tour from Wellington to Cape Reinga brings adopted musician Danny face to face with the Māori roots he has grown up without.",
+        "source": "https://ondemand.nzfilm.co.nz/film/the-pa-boys/"
+      },
+      {
+        "id": "tt3399916",
+        "title": "The Dead Lands",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "child remembering a parent",
+          "vengeance for a father"
+        ],
+        "note": "Hongi’s journey after the killing of his father and tribe is driven by a duty to bring peace to the souls of the dead.",
+        "source": "https://www.nzfilm.co.nz/films/dead-lands"
+      },
+      {
+        "id": "tt20255028",
+        "title": "Uproar",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "young person reclaiming ancestry",
+          "finding a voice through performance"
+        ],
+        "note": "The 1981 Springbok tour protests move Josh to explore his whakapapa Māori. Acting and activism help his whānau confront what they have lost.",
+        "source": "https://rialtodistribution.com/film/uproar/"
+      },
+      {
+        "id": "tt0110729",
+        "title": "Once Were Warriors",
+        "type": "movie",
+        "year": 1994,
+        "traits": [
+          "death of a child",
+          "family confronting abuse"
+        ],
+        "note": "Beth Heke’s whānau gathers at her daughter Grace’s tangi. What Beth learns from Grace’s writing helps her confront the violence in the family.",
+        "source": "https://natlib.govt.nz/records/35772501",
+        "alternate_release_years": {
+          "1995": "https://v3-cinemeta.strem.io/meta/movie/tt0110729.json"
+        }
+      },
+      {
+        "id": "tt4698684",
+        "title": "Hunt for the Wilderpeople",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "elder mentoring a young person",
+          "foster family in mourning"
+        ],
+        "note": "After his foster aunt dies, Māori foster child Ricky Baker goes into the bush with his reluctant uncle Hec. Learning to survive together gives them a way to remain a family.",
+        "source": "https://www.nzfilm.co.nz/films/hunt-wilderpeople"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "matariki celebrations",
+          "matariki festival",
+          "māori new year",
+          "maori new year",
+          "māori family",
+          "maori family",
+          "māori community",
+          "maori community",
+          "māori ancestors",
+          "maori ancestors"
+        ],
+        [
+          "ancestral land",
+          "grandmother",
+          "grandfather",
+          "whānau",
+          "whanau",
+          "ancestral home",
+          "family reunion",
+          "mourning",
+          "grief",
+          "reconnect",
+          "reconciliation",
+          "remember the dead"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "ferragosto",
+    "title": "Ferragosto – An Italian Summer",
+    "rule": "Choose films where Ferragosto or a summer break in Italy shapes the action. Connect the holiday encounter, family arrangement or change in a relationship to a reference film.",
+    "signals": [
+      "sharing holiday quarters",
+      "families sharing an island holiday",
+      "friends at an Italian beach resort",
+      "teenager on summer break",
+      "holiday romance",
+      "holiday culture clash",
+      "new friends at the seaside"
+    ],
+    "references": [
+      {
+        "id": "tt1277728",
+        "title": "Mid-August Lunch",
+        "type": "movie",
+        "year": 2008,
+        "traits": [
+          "sharing holiday quarters",
+          "caring for a parent"
+        ],
+        "note": "As Rome empties for Ferragosto, Gianni agrees to look after neighbours' elderly relatives alongside his own mother in his small flat.",
+        "source": "https://filmitalia.org/en/film/108/46131/"
+      },
+      {
+        "id": "tt0116296",
+        "title": "August Vacation",
+        "type": "movie",
+        "year": 1996,
+        "traits": [
+          "families sharing an island holiday",
+          "holiday culture clash"
+        ],
+        "note": "Two groups on summer holiday on Ventotene become neighbours. Their political loyalties and ways of spending a day off soon collide.",
+        "source": "https://www.commissionefilmcei.it/film/ferie-dagosto/"
+      },
+      {
+        "id": "tt0056512",
+        "title": "Il Sorpasso",
+        "type": "movie",
+        "year": 1962,
+        "traits": [
+          "unlikely holiday companions",
+          "holiday road trip"
+        ],
+        "note": "On Ferragosto, an impulsive driver persuades Roberto to abandon his studies and join him on the road out of Rome.",
+        "source": "https://www.criterion.com/current/posts/3163-il-sorpasso-italy-dark-and-light",
+        "alternate_release_years": {
+          "1963": "https://v3-cinemeta.strem.io/meta/movie/tt0056512.json"
+        }
+      },
+      {
+        "id": "tt5726616",
+        "title": "Call Me by Your Name",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "holiday romance",
+          "teenager on summer break"
+        ],
+        "note": "A visiting scholar spends the summer at Elio's family villa in northern Italy, and the visit gives their attraction a deadline.",
+        "source": "https://www.sonyclassics.com/film/callmebyyourname",
+        "alternate_release_years": {
+          "2018": "https://v3-cinemeta.strem.io/meta/movie/tt5726616.json"
+        }
+      },
+      {
+        "id": "tt0086240",
+        "title": "Time for Loving",
+        "type": "movie",
+        "year": 1983,
+        "traits": [
+          "friends at an Italian beach resort",
+          "holiday romance"
+        ],
+        "note": "Young holidaymakers arrive with their families in Forte dei Marmi. The Tuscan beach brings their first flirtations and disappointments together.",
+        "source": "https://www.minervapictures.com/film/time-for-loving/?lang=en"
+      },
+      {
+        "id": "tt12801262",
+        "title": "Luca",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "new friends at the seaside",
+          "teenager on summer break"
+        ],
+        "note": "Giulia, who spends summers in Portorosso, joins forces with two outsiders for the Riviera town's race. Her new friends have a secret waiting just offshore.",
+        "source": "https://www.pixar.com/luca"
+      },
+      {
+        "id": "tt2056771",
+        "title": "A Bigger Splash",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "holiday interrupted by visitors",
+          "sharing holiday quarters"
+        ],
+        "note": "Marianne and Paul retreat to Pantelleria. The arrival of her ex and his daughter forces old desires into the open during what was meant to be a quiet holiday.",
+        "source": "https://www.searchlightpictures.com/abiggersplash/",
+        "alternate_release_years": {
+          "2016": "https://v3-cinemeta.strem.io/meta/movie/tt2056771.json"
+        }
+      },
+      {
+        "id": "tt10492998",
+        "title": "I Hate Summer",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "sharing holiday quarters",
+          "families sharing an island holiday"
+        ],
+        "note": "A booking mix-up forces three families into the same summer rental on an Italian island. Their children start making alliances of their own.",
+        "source": "https://filmitalia.org/en/film/132717/"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0048673",
+        "title": "Summertime",
+        "type": "movie",
+        "year": 1955,
+        "traits": [
+          "holiday romance",
+          "solo traveller"
+        ],
+        "note": "An American woman's long-awaited summer trip to Venice becomes a love affair when she meets a local antiques dealer.",
+        "source": "https://www.criterion.com/films/368-summertime"
+      },
+      {
+        "id": "tt18764900",
+        "title": "Another Summer Holiday",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "families sharing an island holiday",
+          "caring for a parent"
+        ],
+        "note": "Altiero brings his ailing father back to Ventotene for one more holiday just as another family's wedding takes over the island.",
+        "source": "https://filmitalia.org/en/film/180118/"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt10941528",
+        "title": "Under the Riccione Sun",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "friends at an Italian beach resort",
+          "holiday romance"
+        ],
+        "note": "Teenagers holidaying on Riccione's beaches become one another's confidants as summer crushes complicate their days together.",
+        "source": "https://www.netflix.com/title/81176235"
+      },
+      {
+        "id": "tt15311262",
+        "title": "Under the Amalfi Sun",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "holiday romance",
+          "friends at an Italian beach resort"
+        ],
+        "note": "Vincenzo and Camilla reunite on the Amalfi Coast a year after meeting on holiday in Riccione, and discover how their romance has changed.",
+        "source": "https://www.netflix.com/it-en/title/81354012"
+      },
+      {
+        "id": "tt0824324",
+        "title": "L'estate del mio primo bacio",
+        "type": "movie",
+        "year": 2006,
+        "traits": [
+          "teenager on summer break",
+          "holiday romance"
+        ],
+        "note": "On her summer break at a villa on the Argentario coast, fourteen-year-old Camilla falls for the local boy who cleans its pool.",
+        "source": "https://filmitalia.org/en/film/32174/"
+      },
+      {
+        "id": "tt14619078",
+        "title": "My Soul Summer",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "teenager on summer break",
+          "unlikely holiday companions"
+        ],
+        "note": "Pianist Anita spends her Calabrian summer break preparing for an exam until an encounter with a veteran rock musician changes what she wants to play.",
+        "source": "https://www.daviddidonatello.it/concorso/cataloghi/CATALOGO%202023%20web.pdf"
+      },
+      {
+        "id": "tt0162632",
+        "title": "Sapore di mare 2: Un anno dopo",
+        "type": "movie",
+        "year": 1983,
+        "traits": [
+          "friends at an Italian beach resort",
+          "holiday romance"
+        ],
+        "note": "A return to the beaches of Forte dei Marmi brings fresh flirtations and betrayals for the seaside holiday crowd.",
+        "source": "https://mediasetinfinity.mediaset.it/news/promo/come-vedere-sapore-di-mare-2-in-streaming_SE000000000102_tn4753"
+      },
+      {
+        "id": "tt3341170",
+        "title": "Sapore di te",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "friends at an Italian beach resort",
+          "holiday romance"
+        ],
+        "note": "Two summers in Forte dei Marmi bring the same holidaymakers back into one another's lives in 1983 and 1984.",
+        "source": "https://filmitalia.org/it/film/73218/"
+      },
+      {
+        "id": "tt30949231",
+        "title": "My Summer with Irène",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "new friends at the seaside",
+          "teenager on summer break"
+        ],
+        "note": "At a religious summer camp in Sicily, Clara and Irène become friends and set their sights on an island beyond the camp.",
+        "source": "https://junefilms.fr/en/realisations/my-summer-with-irene-2/"
+      },
+      {
+        "id": "tt0052786",
+        "title": "Violent Summer",
+        "type": "movie",
+        "year": 1959,
+        "traits": [
+          "holiday romance",
+          "friends at an Italian beach resort"
+        ],
+        "note": "A student meets a war widow while on holiday in Riccione in 1943. The collapse of Mussolini's government makes staying together increasingly dangerous.",
+        "source": "https://www.cinetecamilano.it/film/estate-violenta/"
+      },
+      {
+        "id": "tt0046352",
+        "title": "La spiaggia",
+        "type": "movie",
+        "year": 1954,
+        "traits": [
+          "holiday culture clash",
+          "Italian seaside holidaymakers"
+        ],
+        "note": "A Milanese woman takes her daughter to the Ligurian coast. When her fellow holidaymakers learn how she earns a living, their hospitality changes.",
+        "source": "https://www.torinofilmfest.org/en/19-torino-film-festival/film/la-spiaggia/156/"
+      },
+      {
+        "id": "tt0041303",
+        "title": "Sunday in August",
+        "type": "movie",
+        "year": 1950,
+        "traits": [
+          "holiday culture clash",
+          "Italian seaside holidaymakers"
+        ],
+        "note": "Rich and poor Romans head to Ostia for an August Sunday at the beach, where the trip gives strangers the chance to pass as people they are not.",
+        "source": "https://www.torinofilmfest.org/en/22-torino-film-festival/film/domenica-d%27agosto/7462/"
+      },
+      {
+        "id": "tt0060813",
+        "title": "Weekend, Italian Style",
+        "type": "movie",
+        "year": 1965,
+        "traits": [
+          "friends at an Italian beach resort",
+          "holiday culture clash"
+        ],
+        "note": "Enrico joins his wife in Riccione for the weekend and finds that keeping up with her holiday companions is hard work.",
+        "source": "https://cinetecadibologna.it/programmazione/proiezione/lombrellone/"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "ferragosto",
+          "italian summer holiday",
+          "summer in italy",
+          "summer vacation in italy",
+          "italian summer vacation",
+          "august in italy"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "mid-autumn",
+    "title": "Mooncakes for China’s Mid-Autumn Festival",
+    "rule": "The Chinese Mid-Autumn Festival, its meal or a specific festival legend must shape the story. Name the custom, reunion, gift or legend and its effect on the characters.",
+    "signals": [
+      "Chinese Mid-Autumn Festival",
+      "mooncake gifts",
+      "Mid-Autumn reunion",
+      "Chang’e and Hou Yi"
+    ],
+    "references": [
+      {
+        "id": "tt7488208",
+        "title": "Over the Moon",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "Chang’e and Hou Yi",
+          "making mooncakes",
+          "festival meal",
+          "remembering the dead"
+        ],
+        "note": "Fei Fei grows up making mooncakes and hearing about Chang’e. After losing her mother, she builds a rocket to prove the moon goddess and her enduring love are real.",
+        "source": "https://www.youtube.com/watch?v=bxQ0SAu4R0M"
+      },
+      {
+        "id": "tt0205594",
+        "title": "Festival Moon",
+        "type": "movie",
+        "year": 1953,
+        "traits": [
+          "gift obligations",
+          "family finances",
+          "mooncake gifts"
+        ],
+        "note": "A clerk tries to fund Mid-Autumn gifts for his boss and in-laws while his son’s school fees go unpaid. The custom forces each member of the household to make sacrifices.",
+        "source": "https://www.filmarchive.gov.hk/en/web/hkfa/2024/silver/pe-event-2024-silver-fs-film14.html"
+      },
+      {
+        "id": "tt1233499",
+        "title": "The Way We Are",
+        "type": "movie",
+        "year": 2008,
+        "traits": [
+          "chosen family",
+          "care for an older neighbour",
+          "festival meal"
+        ],
+        "note": "A supermarket worker, her son and an elderly neighbour celebrate Mid-Autumn together. The closing meal makes a family of people whose relatives cannot give them that companionship.",
+        "source": "https://www.piecsmakow.pl/artykul.do?id=404&lang=en"
+      },
+      {
+        "id": "tt0105198",
+        "title": "Autumn Moon",
+        "type": "movie",
+        "year": 1992,
+        "traits": [
+          "chosen family",
+          "family separated by distance"
+        ],
+        "note": "A Japanese visitor and a Hong Kong teenager awaiting emigration find companionship during her last Mid-Autumn Festival before moving to Canada.",
+        "source": "https://fsoca.org.au/autumn-moon-talk/"
+      },
+      {
+        "id": "tt33312072",
+        "title": "Once in a Blue Moon",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "absent father",
+          "family separated by distance"
+        ],
+        "note": "As Mid-Autumn approaches, Mei-chun hopes to reunite with her missing father. Her brother’s concealed separation and her mother’s guilt complicate the idea of a family reunion.",
+        "source": "https://www.disneyplus.com/en-hk/browse/entity-843d11c3-fef6-47f9-ba78-efc4f8f60479"
+      },
+      {
+        "id": "tt1602572",
+        "title": "Echoes of the Rainbow",
+        "type": "movie",
+        "year": 2010,
+        "traits": [
+          "mooncake gifts",
+          "gift obligations",
+          "family finances"
+        ],
+        "note": "Mooncakes bought for Mid-Autumn have to be given away. Little Big Ears wants a box for himself, while his parents have a shoemaking business and social obligations to maintain.",
+        "source": "https://www.youtube.com/watch?v=RZNXaIry5oo"
+      },
+      {
+        "id": "tt3234894",
+        "title": "Lady in the Moon",
+        "type": "movie",
+        "year": 1966,
+        "traits": [
+          "Chang’e and Hou Yi",
+          "separated lovers"
+        ],
+        "note": "In this Huangmei opera version of the Mid-Autumn legend, Chang’e descends to marry Hou Yi, then takes the elixir and returns to the moon when the archer becomes a tyrant.",
+        "source": "https://www.filmarchive.gov.hk/en/web/hkfa/pe-event-2017-9-1-14.html"
+      },
+      {
+        "id": "tt26732344",
+        "title": "I Love You to the Moon and Back",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "separated lovers",
+          "family separated by distance",
+          "holiday reunion"
+        ],
+        "note": "Newlyweds who work in different cities both get Mid-Autumn off. Each boards a train to surprise the other, putting their reunion in jeopardy.",
+        "source": "https://www.performing-arts.gov.hk/en/02550000000/0255000000002941.html"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0108611",
+        "title": "He Ain’t Heavy, He’s My Father",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "absent father",
+          "holiday reunion"
+        ],
+        "note": "On Mid-Autumn night a young man crosses back into 1950s Hong Kong, where meeting his father as a young man changes his understanding of him.",
+        "source": "https://www.ucn.org.hk/upload/other_publications/77/pdf/651b96f1d8fd0.pdf"
+      },
+      {
+        "id": "tt2109086",
+        "title": "All Usual in the Village",
+        "type": "movie",
+        "year": 1996,
+        "traits": [
+          "gift obligations",
+          "holiday reunion"
+        ],
+        "note": "Shuiqin’s plan for a quiet Mid-Autumn changes when villagers learn that the nephew expected home for her pea noodles is the new county magistrate. They crowd her house with gifts.",
+        "source": "https://www.biff.kr/eng/html/archive/arc_history_search.asp?kind=search&m_all=Y&m_idx=305&page=761&piff_code=1996",
+        "alternate_release_years": {
+          "1995": "https://v3-cinemeta.strem.io/meta/movie/tt2109086.json"
+        }
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt2008006",
+        "title": "A Simple Life",
+        "type": "movie",
+        "year": 2011,
+        "traits": [
+          "mooncake gifts",
+          "chosen family"
+        ],
+        "note": "At Ah Tao’s care home, a visiting singer hands out Mid-Autumn mooncakes for photographs and takes them back. The performance throws Roger’s quiet care into relief.",
+        "source": "https://www.distributionworkshop.com/portal_b3_page.php?button_num=b3&movie_num=38",
+        "alternate_release_years": {
+          "2012": "https://v3-cinemeta.strem.io/meta/movie/tt2008006.json"
+        }
+      },
+      {
+        "id": "tt0191875",
+        "title": "Goddess of the Moon",
+        "type": "movie",
+        "year": 1956,
+        "traits": [
+          "Chang’e and Hou Yi",
+          "separated lovers"
+        ],
+        "note": "This Cantonese version of the Mid-Autumn legend follows a queen who swallows the tyrant Hou Yi’s immortality drug to save his subjects and ascends to the moon.",
+        "source": "https://tcmb.culture.tw/zh-tw/detail?id=11000065292&indexCode=MOCCOLLECTIONS"
+      },
+      {
+        "id": "tt0205573",
+        "title": "Year In, Year Out",
+        "type": "movie",
+        "year": 1955,
+        "traits": [
+          "family finances",
+          "festival meal"
+        ],
+        "note": "The changing fortunes of two brothers’ households are measured through festivals including Mid-Autumn. Mooncakes and the contrasts between the two family tables mark that passage.",
+        "source": "https://www.filmarchive.gov.hk/documents/6.-Research-and-Publication/06-04_Electronic-Publications/ehouseprog_01_TC.pdf"
+      },
+      {
+        "id": "tt35683785",
+        "title": "Fuxi: Four Tales of Feasting",
+        "type": "movie",
+        "year": 2026,
+        "traits": [
+          "festival meal",
+          "remembering the dead"
+        ],
+        "note": "One of the Sichuan feasts is a Mid-Autumn banquet at which spirits gather to honour an exiled poet. Food makes it possible for the living and dead to share a story.",
+        "source": "https://www.marchedufilm.com/wp-content/uploads/2020/04/fantastic-7-2025.pdf"
+      },
+      {
+        "id": "tt29522140",
+        "title": "Rain Town",
+        "type": "movie",
+        "year": 2023,
+        "traits": [
+          "making mooncakes",
+          "family traditions"
+        ],
+        "note": "Making Mid-Autumn mooncakes and keeping up the family lantern craft bring different generations of the Choo household together in Taiping as the father presses his own plans on his children.",
+        "source": "https://vnexpressnews.net/malay-director-embraces-cross-cultural-film-making/"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "chinese mid-autumn festival",
+          "chinese moon festival",
+          "moon goddess chang’e",
+          "chang’e the moon goddess",
+          "legend of chang’e",
+          "mooncake festival in china",
+          "mid-autumn festival in hong kong",
+          "moon festival in china"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "chuseok",
+    "title": "Chuseok – Korean Harvest Festival Hits",
+    "rule": "The Korean harvest holiday must shape the story, or South Korean box-office records must show an actual Chuseok audience. Give the holiday dates, result or contemporary report and a separate story link.",
+    "signals": [
+      "Chuseok",
+      "Hangawi",
+      "Korean harvest festival",
+      "Chuseok box office"
+    ],
+    "references": [
+      {
+        "id": "tt3008014",
+        "title": "The Face Reader",
+        "type": "movie",
+        "year": 2013,
+        "traits": [
+          "Joseon court intrigue",
+          "father and son"
+        ],
+        "note": "A physiognomist draws himself and his son into a dispute over the throne. KOFIC attributes part of the film’s 13-day run at number one to the five-day 2013 Chuseok holiday.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=260"
+      },
+      {
+        "id": "tt7468056",
+        "title": "The Outlaws",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "police investigation",
+          "organized crime",
+          "gang rivalry"
+        ],
+        "note": "A Seoul detective takes on a violent gang battling for territory. KOFIC records the film just behind The Fortress over the 2017 Chuseok weekend.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/news.jsp?mode=VIEW&seq=4492"
+      },
+      {
+        "id": "tt7160176",
+        "title": "The Fortress",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "outnumbered defenders",
+          "Joseon court intrigue"
+        ],
+        "note": "The king’s advisers debate surrender while an invading army surrounds Namhansanseong. The film topped Korea’s 2017 Chuseok weekend with 1.37 million admissions.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/news.jsp?mode=VIEW&seq=4492"
+      },
+      {
+        "id": "tt13273172",
+        "title": "Pawn",
+        "type": "movie",
+        "year": 2020,
+        "traits": [
+          "parental care",
+          "separated family"
+        ],
+        "note": "A pair of debt collectors unexpectedly become caregivers to a young girl. KOFIC identifies this as a 2020 Chuseok hit with 1.72 million admissions over its run.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/features.jsp?blbdComCd=601013&mode=FEATURES_VIEW&seq=555"
+      },
+      {
+        "id": "tt4914580",
+        "title": "The Age of Shadows",
+        "type": "movie",
+        "year": 2016,
+        "traits": [
+          "undercover operative",
+          "resistance to occupation"
+        ],
+        "note": "A policeman working for the colonial authorities is drawn into a resistance operation. The film added 2.06 million admissions over the 2016 Chuseok weekend.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=391"
+      },
+      {
+        "id": "tt10726604",
+        "title": "The Bad Guys: Reign of Chaos",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "police partnership",
+          "organized crime",
+          "criminal manhunt"
+        ],
+        "note": "Police recruit convicted criminals to track down escaped prisoners. The film led the 2019 Chuseok weekend with 1.97 million tickets.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=553"
+      },
+      {
+        "id": "tt3402110",
+        "title": "Tazza: The Hidden Card",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "gambling swindle",
+          "organized crime"
+        ],
+        "note": "Dae-gil rises through Seoul’s gambling dens until a crooked game changes his fortunes. KOFIC’s Chuseok-period chart for 6–10 September 2014 records 1,889,893 admissions (number 1).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20140906&endYMD=20140910"
+      },
+      {
+        "id": "tt4010918",
+        "title": "The Throne",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "father and son",
+          "Joseon court intrigue"
+        ],
+        "note": "A king turns against his own son, Crown Prince Sado. KOFIC recorded 1.23 million weekend admissions and first place over Chuseok in 2015.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=341"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt2290840",
+        "title": "Masquerade",
+        "type": "movie",
+        "year": 2012,
+        "traits": [
+          "Joseon court intrigue",
+          "assumed identity"
+        ],
+        "note": "A commoner secretly stands in for his double, the king. KOFIC credits the extended 2012 Chuseok holiday for the film’s runaway lead.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=236"
+      },
+      {
+        "id": "tt6931414",
+        "title": "The Great Battle",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "outnumbered defenders",
+          "fortress siege"
+        ],
+        "note": "The defenders of Ansi fortress try to withstand the numerically superior Tang army. KOFIC’s Chuseok-period chart for 23–26 September 2018 records 2,625,907 admissions (number 1).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20180923&endYMD=20180926"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt21867370",
+        "title": "Confidential Assignment 2: International",
+        "type": "movie",
+        "year": 2022,
+        "traits": [
+          "police partnership",
+          "criminal manhunt"
+        ],
+        "note": "Officers from North and South Korea and an FBI agent pursue a fugitive. KOFIC recorded 2.83 million admissions during the four days of Chuseok 2022.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=692"
+      },
+      {
+        "id": "tt5031892",
+        "title": "The Accidental Detective",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "police partnership",
+          "police investigation"
+        ],
+        "note": "A mystery enthusiast joins a homicide detective to investigate a murder. It took second place on the 2015 Chuseok weekend with 553,415 admissions.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=341"
+      },
+      {
+        "id": "tt6904272",
+        "title": "The Negotiation",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "police investigation",
+          "criminal manhunt"
+        ],
+        "note": "A police negotiator must uncover a hostage taker’s motives before his deadline expires. KOFIC’s Chuseok-period chart for 23–26 September 2018 records 867,031 admissions (number 3).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20180923&endYMD=20180926"
+      },
+      {
+        "id": "tt7046524",
+        "title": "Feng Shui",
+        "type": "movie",
+        "year": 2018,
+        "traits": [
+          "Joseon court intrigue",
+          "dynastic succession"
+        ],
+        "note": "A geomancer discovers how royal burial sites can be turned into weapons in a struggle over succession. KOFIC’s Chuseok-period chart for 23–26 September 2018 records 1,143,007 admissions (number 2).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20180923&endYMD=20180926"
+      },
+      {
+        "id": "tt10927906",
+        "title": "Tazza: One-Eyed Jack",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "gambling swindle",
+          "organized crime"
+        ],
+        "note": "A gifted poker player joins a crew of cardsharps. The film sold 981,000 tickets for second place over the 2019 Chuseok weekend.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=553"
+      },
+      {
+        "id": "tt15426974",
+        "title": "On the Line",
+        "type": "movie",
+        "year": 2021,
+        "traits": [
+          "undercover operative",
+          "organized crime"
+        ],
+        "note": "A former policeman infiltrates a voice-phishing organization after it targets workers at his construction site. KOFIC identifies it as the 2021 Chuseok hit, with 1.43 million admissions across its run.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/features.jsp?blbdComCd=601013&mode=FEATURES_VIEW&seq=555"
+      },
+      {
+        "id": "tt10925770",
+        "title": "Cheer Up, Mr. Lee",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "parental care",
+          "separated family"
+        ],
+        "note": "Cheol-su meets the hospitalized girl he never knew was his daughter. In third place over Chuseok weekend 2019, the film drew 643,000 admissions.",
+        "source": "https://www.koreanfilm.or.kr/eng/news/reports.jsp?mode=VIEW&seq=553"
+      },
+      {
+        "id": "tt3837820",
+        "title": "My Brilliant Life",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "parental care",
+          "father and son"
+        ],
+        "note": "Two young parents try to give their son a full life as he grows old prematurely. KOFIC’s Chuseok-period chart for 6–10 September 2014 records 972,423 admissions (number 3).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20140906&endYMD=20140910"
+      },
+      {
+        "id": "tt30287778",
+        "title": "I, the Executioner",
+        "type": "movie",
+        "year": 2024,
+        "traits": [
+          "police investigation",
+          "criminal manhunt"
+        ],
+        "note": "A veteran detective’s violent-crimes team tracks a killer who claims to be dispensing justice. KOFIC’s Chuseok-period chart for 14–18 September 2024 records 3,937,270 admissions (number 1).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20240914&endYMD=20240918"
+      },
+      {
+        "id": "tt3541262",
+        "title": "The Admiral: Roaring Currents",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "outnumbered defenders",
+          "naval battle"
+        ],
+        "note": "Admiral Yi Sun-sin faces the Japanese fleet with a small number of ships at Myeongnyang. KOFIC’s Chuseok-period chart for 6–10 September 2014 records 367,086 admissions (number 7).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20140906&endYMD=20140910"
+      },
+      {
+        "id": "tt3485166",
+        "title": "The Pirates",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "organized crime",
+          "gang rivalry"
+        ],
+        "note": "Pirates and mountain bandits compete to retrieve a royal seal swallowed by a whale. KOFIC’s Chuseok-period chart for 6–10 September 2014 records 858,884 admissions (number 4).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20140906&endYMD=20140910"
+      },
+      {
+        "id": "tt31645750",
+        "title": "Boss",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "organized crime",
+          "gang rivalry"
+        ],
+        "note": "With the leader of their gang gone, rival candidates scheme to escape the top job and follow their own ambitions. KOFIC’s Chuseok-period chart for 3–9 October 2025 records 1,724,134 admissions (number 1).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20251003&endYMD=20251009"
+      },
+      {
+        "id": "tt1527793",
+        "title": "No Other Choice",
+        "type": "movie",
+        "year": 2025,
+        "traits": [
+          "parental care",
+          "murder plot"
+        ],
+        "note": "Facing unemployment after years in the paper industry, a father decides to eliminate rivals for a job so his family can keep its home. KOFIC’s Chuseok-period chart for 3–9 October 2025 records 1,044,919 admissions (number 2).",
+        "source": "https://www.koreanfilm.or.kr/eng/news/boxOffice.jsp?category=ALL&country=ALL&mode=BOXOFFICE_SELECT&startYMD=20251003&endYMD=20251009",
+        "alternate_release_years": {
+          "2026": "https://v3-cinemeta.strem.io/meta/movie/tt1527793.json"
+        }
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "chuseok",
+          "korean harvest festival",
+          "korean thanksgiving"
+        ]
+      ]
+    }
+  },
+  {
+    "slug": "dia-de-muertos",
+    "title": "Día de Muertos – Mexico’s Day of the Dead",
+    "rule": "Identify the Mexican celebration in the story, in the rituals a documentary records, or in a documented Mexican tradition of screening the film for Día de Muertos. Describe the scene or practice.",
+    "signals": [
+      "Día de Muertos",
+      "Día de los Muertos",
+      "Day of the Dead in Mexico",
+      "Mexican Day of the Dead",
+      "ofrenda"
+    ],
+    "references": [
+      {
+        "id": "tt2380307",
+        "title": "Coco",
+        "type": "movie",
+        "year": 2017,
+        "traits": [
+          "musician defies family expectations",
+          "search for family origins",
+          "remembering a forgotten relative"
+        ],
+        "note": "Miguel crosses into the Land of the Dead on Día de Muertos. His search for a musician ancestor uncovers the reason his family banned music.",
+        "source": "https://www.pixar.com/coco"
+      },
+      {
+        "id": "tt0054042",
+        "title": "Macario",
+        "type": "movie",
+        "year": 1960,
+        "traits": [
+          "encounter with Death",
+          "healer facing mortality"
+        ],
+        "note": "Altars and sugar skulls fill Taxco at the opening of this Día de Muertos tale. The woodcutter who becomes a healer finally sees the candle that measures his own life.",
+        "source": "https://moreliafilmfest.com/la-tradicion-filmica-del-dia-de-muertos"
+      },
+      {
+        "id": "tt2262227",
+        "title": "The Book of Life",
+        "type": "movie",
+        "year": 2014,
+        "traits": [
+          "musician defies family expectations",
+          "family in the afterlife"
+        ],
+        "note": "Día de Muertos frames Manolo’s journey through the Land of the Remembered. His family expects a bullfighter, but he wants to be a musician.",
+        "source": "https://www.nprillinois.org/arts-life/2014-10-14/animated-book-of-life-celebrates-day-of-the-dead"
+      },
+      {
+        "id": "tt1003009",
+        "title": "La leyenda de la Nahuala",
+        "type": "movie",
+        "year": 2007,
+        "traits": [
+          "child rescuing a loved one",
+          "child confronting a dangerous spirit"
+        ],
+        "note": "In Puebla on Día de Muertos in 1807, Leo enters a haunted house to free his older brother Nando from the spirit that has taken him.",
+        "source": "https://sic.gob.mx/ficha.php?table=produccion_cine&table_id=33"
+      },
+      {
+        "id": "tt0088322",
+        "title": "Under the Volcano",
+        "type": "movie",
+        "year": 1984,
+        "traits": [
+          "estranged spouses reunite",
+          "last day of a life"
+        ],
+        "note": "On the Day of the Dead, former British consul Geoffrey Firmin wanders through a Mexican fiesta and tries to reconnect with his estranged wife.",
+        "source": "https://www.criterion.com/films/837-under-the-volcano"
+      },
+      {
+        "id": "tt0095074",
+        "title": "Día de difuntos",
+        "type": "movie",
+        "year": 1988,
+        "traits": [
+          "relatives tending graves",
+          "family quarrels"
+        ],
+        "note": "Families bring flowers and gifts to Iztapalapa’s cemetery for Día de Muertos. As they tend the graves and share drinks, their quarrels come into the open.",
+        "source": "https://moreliafilmfest.com/la-tradicion-filmica-del-dia-de-muertos"
+      },
+      {
+        "id": "tt4500214",
+        "title": "Salma’s Big Wish",
+        "type": "movie",
+        "year": 2019,
+        "traits": [
+          "search for family origins",
+          "family in the afterlife"
+        ],
+        "note": "As Santa Clara prepares to welcome the dead, Salma and her foster brothers use a mysterious book to search for the parents she never knew.",
+        "source": "https://www.cinemamanagementgroup.com/wp-content/uploads/2019/05/DDM-Press-Cinema-Management-Group-adds-Dia-de-Muertos-to-sales-slate-exclusive-_-News-_-Screen_rev.pdf"
+      },
+      {
+        "id": "tt2379713",
+        "title": "Spectre",
+        "type": "movie",
+        "year": 2015,
+        "traits": [
+          "intercepting an assassin",
+          "crowded street pursuit"
+        ],
+        "note": "A mission in the middle of Mexico City’s Day of the Dead celebration puts Bond on the trail of Marco Sciarra. Their chase ends above the crowd.",
+        "source": "https://www.007.com/focus-of-the-week-lucia-sciarra/"
+      }
+    ],
+    "reserves": [
+      {
+        "id": "tt0291061",
+        "title": "Calacán",
+        "type": "movie",
+        "year": 1987,
+        "traits": [
+          "threatened local craft",
+          "child protecting a tradition"
+        ],
+        "note": "Ernesto discovers a plan to replace his town’s Día de Muertos sugar skulls with Halloween pumpkins. The child’s fight to save the local craft drives the story.",
+        "source": "https://revistaseug.ugr.es/index.php/caug/article/download/6179/5496/14797"
+      },
+      {
+        "id": "tt0079020",
+        "title": "¡Que viva México!",
+        "type": "movie",
+        "year": 1979,
+        "traits": [
+          "skeleton masquerade",
+          "fairground portrait"
+        ],
+        "note": "The Day of the Dead epilogue of the 1979 reconstruction brings together the fairground, children with sugar skulls and dancers in skeleton masks.",
+        "source": "https://moreliafilmfest.com/la-tradicion-filmica-del-dia-de-muertos"
+      }
+    ],
+    "discoveries": [
+      {
+        "id": "tt0347696",
+        "title": "La Ofrenda: The Days of the Dead",
+        "type": "movie",
+        "year": 1988,
+        "traits": [
+          "relatives tending graves",
+          "traditions across generations"
+        ],
+        "note": "A family gathers in the cemetery at El Tule, Oaxaca. Filmmakers Lourdes Portillo and Susana Muñoz follow the holiday from Mexico into Chicano communities in the United States.",
+        "source": "https://www.lourdesportillo.com/la-ofrenda-the-days-of-the-dead",
+        "alternate_release_years": {
+          "1989": "https://v3-cinemeta.strem.io/meta/movie/tt0347696.json"
+        }
+      },
+      {
+        "id": "tt0285823",
+        "title": "Once Upon a Time in Mexico",
+        "type": "movie",
+        "year": 2003,
+        "traits": [
+          "intercepting an assassin",
+          "defending a president"
+        ],
+        "note": "A general launches his coup during Culiacán’s Day of the Dead festivities. El Mariachi and his companions intervene when the president is attacked.",
+        "source": "https://lrc.dllc.udel.edu/lrc-video/once-upon-a-time-in-mexico/"
+      },
+      {
+        "id": "tt0191173",
+        "title": "The Halloween Tree",
+        "type": "movie",
+        "year": 1993,
+        "traits": [
+          "child rescuing a loved one",
+          "bargaining for a life"
+        ],
+        "note": "The children follow Pip to Mexico during Día de Muertos. When his life is at stake beneath the cemetery, each friend offers a year of their own.",
+        "source": "https://www.springfieldspringfield.co.uk/movie_script.php?movie=the-halloween-tree"
+      }
+    ],
+    "qualification": {
+      "plot": [
+        [
+          "día de muertos",
+          "día de los muertos",
+          "dia de muertos",
+          "dia de los muertos",
+          "mexico’s day of the dead",
+          "mexican day of the dead",
+          "day of the dead in mexico"
+        ]
+      ]
+    }
   }
 ]

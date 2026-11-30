@@ -86,7 +86,12 @@ def encode(value):
 
 
 def revision(theme):
-    return hashlib.sha256(encode((REVISION, theme)).encode()).hexdigest()[:16]
+    # Older caches included the original heading. Reproduce those digests without
+    # making subsequent changes to the TV label invalidate editorial work.
+    material = {key: value for key, value in theme.items() if key not in ('title', 'legacy_title')}
+    if 'legacy_title' in theme:
+        material['title'] = theme['legacy_title']
+    return hashlib.sha256(encode((REVISION, material)).encode()).hexdigest()[:16]
 
 
 def public_path(root):
@@ -123,6 +128,47 @@ def evidence(phrase, surfaces):
     return None
 
 
+def reviewed_evidence(film):
+    return {'id': film['id'], 'year': film['year'], 'trait': film['note'], 'source': film['source']}
+
+
+def event_signals(theme, meta, facts, surfaces):
+    # A published award, holiday hit or pivotal scene can be absent from provider
+    # synopses. Its public record identifies the exact edition and source.
+    film = next((f for f in theme['discoveries'] if f['id'] == meta.get('imdb_id', meta['id'])), None)
+    if film:
+        if release_year(meta) != film['year'] and str(release_year(meta)) not in film.get('alternate_release_years', {}):
+            return []
+        surfaces.extend((film['source'], normal(t)) for t in film['traits'])
+        return [reviewed_evidence(film)]
+
+    gate = theme['qualification']
+    if gate.get('reviewed_only'):
+        return []
+    signals = []
+    if gate.get('plot'):
+        # Place and action must belong to the same reported scene. Combining
+        # two plot summaries or isolated tags can move a festival to another country.
+        for source, overview in facts['texts'].items():
+            for sentence in re.split(r'[.!?;\n]+', overview):
+                scene = [(source, normal(sentence))]
+                matches = [next((row for term in terms if (row := evidence(term, scene))), None)
+                           for terms in gate['plot']]
+                if all(matches):
+                    signals = matches
+                    break
+            if signals:
+                break
+        if not signals:
+            return []
+    if 'countries' in gate:
+        country = next((c for c in facts['countries'] if c.casefold() in gate['countries']), None)
+        if not country:
+            return []
+        signals.append({'trait': country + ' production', 'source': 'Cinemeta production country'})
+    return signals
+
+
 def qualify(theme, meta, facts):
     slug = theme['slug']
     if meta.get('type') != 'movie' or facts.get('subtype') not in ('movie', 'tvMovie', 'video'):
@@ -146,7 +192,9 @@ def qualify(theme, meta, facts):
             seen.add(value)
             surfaces.append((source, value))
     signals = [e for signal in theme['signals'] if (e := evidence(signal, surfaces))]
-    if slug in ('under-90-minutes', 'the-extra-hour'):
+    if 'qualification' in theme:
+        signals = event_signals(theme, meta, facts, surfaces)
+    elif slug in ('under-90-minutes', 'the-extra-hour'):
         if duration != facts.get('edition_minutes') or not (
             duration < 90 if slug == 'under-90-minutes' else duration >= 150
         ):
@@ -204,7 +252,11 @@ def qualify(theme, meta, facts):
         return None
     factual = slug in ('under-90-minutes', 'the-extra-hour', 'the-one-that-got-away', 'made-in-denmark', 'may-the-fourth')
     blocked = {normal(s['trait']) for s in signals}
-    if not factual:
+    if 'qualification' in theme:
+        # These themes use separate gates for event membership. A search for
+        # e.g. precarious work can still link two independently verified winners.
+        blocked.update(normal(term) for group in theme['qualification'].get('plot', []) for term in group)
+    elif not factual:
         blocked.update(normal(s) for s in theme['signals'])
     matches = {}
     for seed in theme['references']:
@@ -266,6 +318,8 @@ def start_pass(db, theme, today):
                'day=excluded.day,full_day=excluded.full_day', (slug, rev, str(today), full_day, ''))
     for index, seed in enumerate(theme['references'] + theme['reserves']):
         enqueue(db, slug, 'editorial', seed['id'], index)
+    if theme.get('discoveries'):
+        record_ids(db, slug, [film['id'] for film in theme['discoveries']], 'event evidence', priority=10)
     for i, seed in enumerate(theme['references']):
         enqueue(db, slug, 'keywords', [seed['id'], 1], 38 + i)
         for j, provider in enumerate(('tmdb', 'simkl')):
@@ -334,6 +388,13 @@ def evaluate(db, theme, requested, provider, today, selected=None):
     if not meta:
         return store(db, theme, requested, today, None)
     actual_ids = {uid for _, uid in d.title_keys(meta)}
+    if theme.get('qualification') and requested.startswith('tt') and requested not in actual_ids:
+        return store(db, theme, requested, today, None)
+    reviewed = selected or next((film for film in theme.get('discoveries', ()) if film['id'] in actual_ids), None)
+    if reviewed and 'source' in reviewed and str(release_year(meta)) in reviewed.get('alternate_release_years', {}):
+        # The provider may date this exact film by its local release or a reissue.
+        # Keep the original feature year for worldwide release and freshness checks.
+        meta = dict(meta, releaseInfo=str(reviewed['year']))
     if selected:
         # Some distributors date a feature from its general release. An editor
         # can cite that year for this precise IMDb title and format only.
@@ -365,6 +426,8 @@ def evaluate(db, theme, requested, provider, today, selected=None):
         corroborated = [t for t in selected['traits'] if evidence(t, surfaces)]
         item['score'] = round(9.0 + min(3, len(corroborated)) * .28, 2)
         item['evidence']['confirmed_traits'] = corroborated
+        if 'source' in selected:
+            item['evidence']['theme'] = [reviewed_evidence(selected)]
     else:
         facts['subtype'] = provider.subtype(canonical)
         if slug == 'the-one-that-got-away':

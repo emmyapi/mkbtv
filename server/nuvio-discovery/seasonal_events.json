@@ -1,0 +1,153 @@
+{
+  "burns-night": {
+    "zone": "Europe/London",
+    "annual": {
+      "first": "01-22",
+      "last": "01-25",
+      "occasion": "Robert Burns’ birthday",
+      "event_first": "01-25",
+      "source": "https://www.visitscotland.com/things-to-do/events/burns-night"
+    }
+  },
+  "chinese-new-year": {
+    "zone": "Asia/Hong_Kong",
+    "2027": {
+      "first": "2027-02-03",
+      "last": "2027-02-04",
+      "occasion": "Lunar New Year’s Day in China",
+      "event_first": "2027-02-06",
+      "source": "https://www.info.gov.hk/gia/general/202605/15/P2026051400300.htm"
+    },
+    "2028": {
+      "first": "2028-01-26",
+      "last": "2028-01-27",
+      "occasion": "Lunar New Year’s Day in China",
+      "event_first": "2028-01-26",
+      "source": "https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2028e.pdf"
+    }
+  },
+  "rio-carnival": {
+    "zone": "America/Sao_Paulo",
+    "2027": {
+      "first": "2027-02-08",
+      "last": "2027-02-09",
+      "occasion": "Rio’s Grupo Especial parade nights",
+      "event_first": "2027-02-07",
+      "event_last": "2027-02-09",
+      "source": "https://liesa.org.br/noticias/260416.html"
+    }
+  },
+  "st-patricks-day": {
+    "zone": "Europe/Dublin",
+    "annual": {
+      "first": "03-16",
+      "last": "03-17",
+      "occasion": "St. Patrick’s Day",
+      "event_first": "03-17",
+      "source": "https://www.ireland.ie/en/st-patricks-day-2026/everything-you-need-to-know-about-st-patricks-day/"
+    }
+  },
+  "holi": {
+    "zone": "Asia/Kolkata",
+    "2027": {
+      "first": "2027-03-18",
+      "last": "2027-03-20",
+      "occasion": "Holi observances across India; regional calendars differ",
+      "event_first": "2027-03-22",
+      "event_last": "2027-03-23",
+      "source": "https://web.iitm.ac.in/admin/assets/pdf/circulars/Holiday-circular-final-2027.pdf"
+    }
+  },
+  "nowruz": {
+    "zone": "Asia/Tehran",
+    "2027": {
+      "first": "2027-03-30",
+      "last": "2027-03-31",
+      "occasion": "International Day of Nowruz; celebrations continue into the following days",
+      "event_first": "2027-03-21",
+      "source": "https://www.unesco.org/en/days/nowruz"
+    }
+  },
+  "sakura": {
+    "zone": "Asia/Tokyo",
+    "2027": {
+      "first": "2027-04-02",
+      "last": "2027-04-08",
+      "occasion": "Japanese cherry-blossom season varies by region and weather",
+      "source": "https://www.japan.travel/en/see-and-do/cherry-blossom-forecast/"
+    }
+  },
+  "jeonju": {
+    "zone": "Asia/Seoul",
+    "2027": {
+      "first": "2027-04-28",
+      "last": "2027-05-02",
+      "occasion": "Jeonju International Film Festival",
+      "event_first": "2027-04-28",
+      "event_last": "2027-05-07",
+      "source": "https://eng-archive.jeonjufest.kr/community/news/view.asp?idx=9706"
+    }
+  },
+  "cannes": {
+    "zone": "Europe/Paris",
+    "2027": {
+      "first": "2027-05-17",
+      "last": "2027-05-22",
+      "occasion": "Festival de Cannes",
+      "event_first": "2027-05-11",
+      "event_last": "2027-05-22",
+      "source": "https://www.festival-cannes.com/en/2026/submission-for-films-for-the-2027-official-selection-is-now-open/"
+    }
+  },
+  "matariki": {
+    "zone": "Pacific/Auckland",
+    "2027": {
+      "first": "2027-05-28",
+      "last": "2027-05-31",
+      "occasion": "Matariki public holiday in New Zealand",
+      "event_first": "2027-06-25",
+      "source": "https://www.beehive.govt.nz/release/matariki-holiday-dates-next-thirty-years-announced"
+    }
+  },
+  "ferragosto": {
+    "zone": "Europe/Rome",
+    "annual": {
+      "first": "08-16",
+      "last": "08-18",
+      "occasion": "Ferragosto",
+      "event_first": "08-15",
+      "source": "https://www.italia.it/it/italia/informazioni-per-viaggiare/orari-e-festivita-in-italia"
+    }
+  },
+  "mid-autumn": {
+    "zone": "Asia/Shanghai",
+    "2027": {
+      "first": "2027-09-11",
+      "last": "2027-09-14",
+      "occasion": "Chinese Mid-Autumn Festival",
+      "event_first": "2027-09-15",
+      "source": "https://www.info.gov.hk/gia/general/202605/15/P2026051400300.htm"
+    }
+  },
+  "chuseok": {
+    "zone": "Asia/Seoul",
+    "2027": {
+      "first": "2027-09-15",
+      "last": "2027-09-18",
+      "occasion": "Chuseok in South Korea",
+      "event_first": "2027-09-15",
+      "source": "https://www.kasa.go.kr/prog/plcyBrf/brief/kor/sub01_01_04/view.do?plcyBrfNo=431"
+    }
+  },
+  "dia-de-muertos": {
+    "zone": "America/Mexico_City",
+    "annual": {
+      "first": "11-01",
+      "last": "11-02",
+      "occasion": "Día de Muertos in Mexico",
+      "event_first": "11-01",
+      "event_last": "11-02",
+      "source": "https://ich.unesco.org/en/RL/dia-de-muertos-the-indigenous-festivity-dedicated-to-the-dead-00054"
+    }
+  }
+}

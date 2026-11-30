@@ -8,7 +8,7 @@ mkbtv is an Android TV fork of [NuvioTV 1.1.0](https://github.com/NuvioMedia/Nuv
 - **Title details** open the cast directly and show related titles. **Play trailer** compares up to three catalog-linked YouTube videos and prefers playable 4K HDR, 4K SDR, 1440p and 1080p formats, with lower resolutions available for older uploads.
 - **Playback** supports an optional TorBox Home addon for finding and remembering a verified source for a film or episode.
 
-The companion Discovery server can show a seasonal Home shelf that opens with up to eight editorial picks and eight related movies. Scroll right for more matches. Seasonal viewing history, audience ratings and current charts influence their order. It refills as you watch, draws from films released anywhere in the world, and follows the Danish calendar. The [seasonal recommendations guide](docs/seasonal-home.md) lists the 27 themes and their selections.
+The companion Discovery server can show a seasonal Home shelf that opens with up to eight editorial picks and eight related movies. Scroll right for more matches. Seasonal viewing history, audience ratings and current charts influence their order. It refills as you watch, draws from films released anywhere in the world, and follows a Copenhagen-time calendar of Danish and international events. The [seasonal recommendations guide](docs/seasonal-home.md) describes the 41 themes and how their films are selected.
 
 ## Build for Android TV
 

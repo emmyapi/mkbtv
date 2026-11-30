@@ -101,6 +101,21 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertIn('tt9000549', self.ids(row))
         visible_movies = {meta['id'] for meta in row['metas'] if meta['type'] == 'movie'}
         self.assertTrue(visible_movies <= set(info['seasonalMovieIds']))
+        # The TV still sends ordinary recent watches and timestamped undos for
+        # posters reached beyond the bounded alias list in the manifest.
+        now = instant(12, 24)
+        tail = lambda: self.ids(seasonal.profile_view(self.root, self.config, '1', now=now, skip=544)[1])
+        last_ids = tail()
+        uid = last_ids[-1]
+        self.assertNotIn(uid, info['seasonalMovieIds'])
+        mark = {'type': 'movie', 'id': uid, 'at': seasonal.millis(now)}
+        document = {'format': 'nuvio-profile-backup-v2', 'profile_id': 1, 'watched': []}
+        live, _ = discovery.live_history(document, self.base, {'session': 'visit', 'watched': [mark]})
+        self.base['live_watched'] = live
+        self.save()
+        self.assertNotIn(uid, tail())
+        self.view(seasonalUnwatched=[dict(mark, at=mark['at']+1)])
+        self.assertEqual(tail(), last_ids)
 
     def test_premieres_fill_a_vacancy_then_compete_for_the_recent_place(self):
         self.pool['dynamic'] = self.movies[:8]
@@ -217,6 +232,16 @@ class SeasonalSelectionTests(unittest.TestCase):
                 self.assertEqual(manifest[field],row[field])
             self.assertEqual((len(row['metas']), row['nextSkip'], row['hasMore'], row['staleError']), (16, 16, True, 0))
             route = '/test/catalog/mixed/seasonal/skip='
+            saved_profile = self.root/'seasonal'/'profiles'/'1.json'
+            old_state = json.loads(saved_profile.read_text())
+            old_state.pop('published_title')
+            discovery.atomic_json(saved_profile, old_state)
+            manifest = discovery.response_for(self.root, self.config, '/test/manifest.json')[1]
+            self.assertEqual(manifest['configVersion'], row['configVersion'] + 1)
+            self.assertEqual(manifest['catalogs'][-1]['name'], 'Home for Christmas')
+            fresh = discovery.response_for(self.root, self.config, route + '0.json')[1]
+            self.assertEqual(self.ids(row), self.ids(fresh))
+            row = fresh
             next_page = discovery.response_for(self.root, self.config, route + '16.json')[1]
             self.assertEqual(next_page, discovery.response_for(self.root, self.config, route + '16.json')[1])
             self.assertEqual((len(next_page['metas']), next_page['nextSkip'], next_page['hasMore']), (14, 30, False))

@@ -260,6 +260,7 @@ class PublicProvider:
         return [m['id'] for m in rows if d.safe_meta(m) and m['type'] == 'movie']
 
     def keyword(self, phrase):
+        phrase = phrase.strip().casefold()
         url = d.TMDB + '/search/keyword?' + urlencode({'query': phrase, 'language': 'en-US'})
 
         def parse(body):

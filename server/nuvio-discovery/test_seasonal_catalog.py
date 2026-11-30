@@ -205,10 +205,13 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual([old], [i['meta']['id'] for i in previous['dynamic']])
         self.assertFalse(catalog.read_pool(self.root, CHRISTMAS, NOW)['complete'])
         p.denied = {old}
+        self.assertEqual(catalog.revision(THEMES[CHRISTMAS]), '313101a5087e96e1')  # Deployed v5 catalog.
         current = self.run_refresh()
         self.assertTrue(current['complete'])
         self.assertNotEqual(previous['generation'], current['generation'])
         self.assertEqual([new], [i['meta']['id'] for i in current['dynamic']])
+        with patch.dict(THEMES[CHRISTMAS], title='A different heading'):
+            self.assertEqual(catalog.read_pool(self.root, CHRISTMAS, NOW), current)
 
     def test_worldwide_release_feeds_bound_the_queue_and_match_each_candidate_to_a_seed(self):
         p = self.provider
@@ -266,7 +269,8 @@ class CatalogTest(unittest.TestCase):
         for slug, theme in THEMES.items():
             with self.subTest(slug=slug):
                 signal = 'over the course of a single night' if slug == 'until-sunrise' else theme['signals'][0]
-                traits = [[t for t in seed['traits'] if t not in theme['signals'] and t not in catalog.WEAK]
+                gate_terms = {t for g in theme['qualification'].get('plot', []) for t in g} if 'qualification' in theme else set(theme['signals'])
+                traits = [[t for t in seed['traits'] if t not in gate_terms and t not in catalog.WEAK]
                           for seed in theme['references']]
                 self.assertTrue(all(traits), 'Every original needs a specific retrieval trait')
                 facts = {'subtype': 'movie', 'countries': ['Denmark'], 'franchise': 'tmdb:10',
@@ -275,8 +279,35 @@ class CatalogTest(unittest.TestCase):
                          'award': {'winner': 'tt444', 'ceremony': '98', 'source': 'Academy results'}}
                 meta = {'id': 'tt555', 'type': 'movie', 'name': 'Fixture', 'releaseInfo': '2027',
                         'runtime': str(facts['edition_minutes'])+'m', 'genres': ['Family']}
+                if 'qualification' in theme:
+                    gate = theme['qualification']
+                    # Chart rank, keywords and release month cannot establish event membership.
+                    blank = dict(facts, texts={'catalog synopsis': 'A family holiday under a full moon.'},
+                                 countries=[], keywords=['popular', 'trending', 'moon'])
+                    wrong_event = {
+                        'burns-night': 'In Texas a child points to a map of Scotland while remembering a first crush.',
+                        'rio-carnival': 'A masked pursuer tracks a woman from Rio de Janeiro to the carnival in Venice.',
+                        'holi': 'A postcard photographed at Holi decorates a London home during a family feud.',
+                        'sakura': 'A Tokyo postcard shows cherry blossoms. Two strangers meet by chance in Paris.',
+                        'matariki': 'A dog named Matariki helps an absent father return to his daughter in Paris.',
+                        'mid-autumn': 'The Chang’e spacecraft orbits the moon while a family awaits word from mission control.',
+                    }
+                    incidental = wrong_event.get(slug, 'A family holiday under a full moon.')
+                    self.assertIsNone(catalog.qualify(theme, meta, dict(blank, texts={'synopsis': incidental + ' ' + traits[0][0]})))
+                    for film in theme['discoveries']:
+                        identity = dict(meta, id=film['id'], releaseInfo=str(film['year']))
+                        item = catalog.qualify(theme, identity, blank)
+                        self.assertTrue(item and item['refs'], film['title'])
+                        self.assertEqual(item['evidence']['theme'][0]['source'], film['source'])
+                        self.assertIsNone(catalog.qualify(theme, dict(identity, releaseInfo='1900'), blank))
+                    if gate.get('reviewed_only'):
+                        self.assertIsNone(catalog.qualify(theme, meta, facts))
+                        continue
+                    phrases = [group[0] for group in gate.get('plot', [])]
+                    facts['texts'] = {'catalog synopsis': ' '.join(phrases + traits[0])}
+                    facts['countries'] = gate.get('countries', [])
                 item = catalog.qualify(theme, meta, facts)
-                self.assertTrue(item['refs'])
+                self.assertTrue(item and item['refs'])
                 self.assertIsNone(catalog.qualify(theme, meta, dict(facts, texts={}, keywords=[])))
 
     def test_krisha_alternate_year_applies_only_to_the_reviewed_feature(self):
@@ -431,6 +462,10 @@ class ProviderTest(unittest.TestCase):
 
     def test_first_exact_theme_keyword_and_english_overview_use_the_existing_detail_request(self):
         provider = PublicProvider(Path('.'))
+        body = '<div class="search_results"><a href="/keyword/91-maori">Māori</a></div>'.encode()
+        with patch.object(provider, 'request', side_effect=lambda url, parse, ttl: parse(body)) as lookup:
+            self.assertEqual(provider.keyword('MĀORI'), '91')
+            self.assertEqual(lookup.call_args.args[0].partition('query=')[2].split('&')[0], 'm%C4%81ori')
         looked_up, requests = [], []
         def keyword(phrase):
             looked_up.append(phrase)

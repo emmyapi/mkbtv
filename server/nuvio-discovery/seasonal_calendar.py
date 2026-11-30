@@ -4,8 +4,8 @@ Optional calendar_config is JSON shaped. school_years["2026-2027"] can have wint
 summer and autumn objects with ISO dates "first" and "last" (full break, inclusive).
 Autumn belongs to the first year of the pair, winter and summer to the second.
 "first_day_back" in that same school year is the return from its summer holiday.
-events["2027"] can override oscars or eurovision with the same records as EVENTS
-below, or null to suspend an announcement. solstices["2027"] can override the
+events["2027"] can override oscars, eurovision or an international programme
+using the matching record format, or null to suspend an announcement. solstices["2027"] can override the
 astronomical instant with an offset-bearing ISO timestamp, or null if unconfirmed.
 """
 
@@ -19,11 +19,39 @@ from zoneinfo import ZoneInfo
 
 COPENHAGEN = ZoneInfo("Europe/Copenhagen")
 DAY = timedelta(days=1)
-# IMDb title.basics primary/original titles, years and title types verified on 2026-11-27.
-# https://data.imdb.com/non-commercial-datasets/
+# The public roster uses IMDb title identities. International records also cite the
+# source of the festival selection, holiday audience or story qualification.
 with Path(__file__).with_name("seasonal_themes.json").open(encoding="utf-8") as f:
     THEMES = {theme["slug"]: theme for theme in json.load(f)}
 ORDER = {slug: i for i, slug in enumerate(THEMES)}
+with Path(__file__).with_name("seasonal_events.json").open(encoding="utf-8") as f:
+    INTERNATIONAL_EVENTS = json.load(f)
+
+
+def international_programme(year, config):
+    """Checked TV windows in Copenhagen. Event dates are local to their source."""
+    overrides = config.get("events", {}).get(str(year), {})
+    programme = {}
+    for slug, editions in INTERNATIONAL_EVENTS.items():
+        if slug in overrides:
+            record = overrides[slug]
+        elif str(year) in editions:
+            record = editions[str(year)]
+        elif year >= 2027 and "annual" in editions:
+            record = {k: f"{year}-{v}" if k in ("first", "last", "event_first", "event_last") else v
+                      for k, v in editions["annual"].items()}
+        else:
+            continue
+        if not record or not record.get("confirmed", True):
+            continue
+        event = {"zone": editions["zone"], **record}
+        first = _event_date(event, "first", year)
+        last = _event_date(event, "last", year)
+        if first and last:
+            if last < first:
+                raise ValueError(f"Invalid TV dates for {slug}")
+            programme[slug] = event
+    return programme
 
 ACADEMY_ANNOUNCEMENT = "https://press.oscars.org/news/academy-and-abc-announce-show-dates-99th-and-100th-oscarsr"
 EVENTS = {
@@ -240,6 +268,8 @@ def _year_windows(year, config_json):
         thirteenth = day(month, 13)
         if thirteenth.weekday() == 4:
             add("unlucky-friday", thirteenth, repeat=True)
+    for slug, event in international_programme(year, config).items():
+        add(slug, date.fromisoformat(event["first"]), date.fromisoformat(event["last"]))
     return tuple(windows)
 
 
@@ -263,7 +293,7 @@ def _windows(first_year, last_year, calendar_config):
 def _ranked(now, windows):
     today = now.date()
     return sorted((w for w in windows if w.start <= now < w.end), key=lambda w: (
-        today not in w.protected, w.end.timestamp() - w.start.timestamp(),
+        w.theme in INTERNATIONAL_EVENTS, today not in w.protected, w.end.timestamp() - w.start.timestamp(),
         abs((today - w.peak).days), ORDER[w.theme],
     ))
 
@@ -322,16 +352,30 @@ def year_preview(year, calendar_config=None):
     windows = _windows(year, year, calendar_config)
     boundaries = _boundaries(_clock(date(year, 1, 1)), _clock(date(year + 1, 1, 1)), windows)
     days = {}
-    winning_ids = set()
+    events = international_programme(year, calendar_config or {})
+    programme = {}
+    for window in sorted(windows, key=lambda w: (w.start, ORDER[w.theme])):
+        theme = THEMES[window.theme]
+        programme[window.id] = {"title": theme["title"], "description": theme["rule"],
+                                "examples": [film["title"] for film in theme["references"][:2]],
+                                "viewing": []}
+        if window.theme in events:
+            programme[window.id]["event"] = events[window.theme]
     for start, end in zip(boundaries, boundaries[1:]):
         ranked = _ranked(start, windows)
         winner = ranked[0].id if ranked else None
-        winning_ids.add(winner)
+        if winner:
+            viewing = programme[winner]["viewing"]
+            if viewing and viewing[-1]["end"] == start.isoformat():
+                viewing[-1]["end"] = end.isoformat()
+            else:
+                viewing.append({"start": start.isoformat(), "end": end.isoformat()})
         days.setdefault(start.date().isoformat(), []).append({
             "start": start.isoformat(), "end": end.isoformat(),
             "winner": winner, "displaced": [w.id for w in ranked[1:]],
         })
-    return {"days": days, "never_selected": sorted(w.id for w in windows if w.id not in winning_ids),
+    return {"days": days, "programme": programme,
+            "never_selected": sorted(key for key, entry in programme.items() if not entry["viewing"]),
             "unscheduled": sorted(THEMES.keys() - {w.theme for w in windows})}
 
 
@@ -339,6 +383,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Preview the Danish seasonal Home programming calendar")
     parser.add_argument("year", type=int)
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--programme", action="store_true", help="Only show titles, descriptions and effective viewing windows")
     args = parser.parse_args()
     config = json.loads(args.config.read_text()) if args.config else None
-    print(json.dumps(year_preview(args.year, config), indent=2))
+    preview = year_preview(args.year, config)
+    print(json.dumps(preview["programme"] if args.programme else preview, indent=2, ensure_ascii=False))

@@ -228,6 +228,7 @@ def selection(root, config, profile, base, state, session, now, skip):
                 view['seasonalMovieIds'] = []
     # Keep one revision for the full lineup across all page requests, including changes beyond page one.
     state.update(occurrence=occ['id'] if occ else None, visit=visit, order=[m['id'] for m in cards],
+                 published_title=row['name'] if row else None,
                  lineup_hash=hashlib.sha256(encode([cards, overflow]).encode()).hexdigest(),
                  next_alternatives=alternatives)
     return occ, pool, row, view, shown
@@ -258,7 +259,8 @@ def profile_view(root, config, profile, session=None, now=None, *, skip=0):
                 if (not valid or millis(publish_time) >= view['seasonalValidUntil']
                         or instant.astimezone(COPENHAGEN).date() != publish_time.astimezone(COPENHAGEN).date()):
                     continue
-                if state['lineup_hash'] != previous.get('lineup_hash') or view != previous.get('view'):
+                if (state['lineup_hash'] != previous.get('lineup_hash') or view != previous.get('view')
+                        or state['published_title'] != previous.get('published_title')):
                     state['revision'] = previous.get('revision', 0) + 1
                 state.pop('row', None)
                 state['view'] = view

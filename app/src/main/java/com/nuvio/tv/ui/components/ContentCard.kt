@@ -87,7 +87,7 @@ import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import kotlinx.coroutines.delay
 
 private const val BACKDROP_ASPECT_RATIO = 16f / 9f
-private const val POSTER_ARTWORK_FOCUS_DEBOUNCE_MS = 150L
+private const val TRAILER_REQUEST_FOCUS_DEBOUNCE_MS = 150L
 private val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 private val YEAR_RANGE_REGEX = Regex("""^((19|20)\d{2})\s*[-–]\s*((19|20)\d{2})?$""")
 
@@ -102,6 +102,7 @@ fun ContentCard(
     showImdbRatings: Boolean = true,
     placeholderShimmerOffsetState: State<Float>? = null,
     focusedPosterBackdropExpandEnabled: Boolean = false,
+    prepareExpandedArtwork: Boolean = false,
     focusedPosterBackdropExpandDelaySeconds: Int = 3,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
@@ -154,12 +155,13 @@ fun ContentCard(
         }
     } else null
     val density = LocalDensity.current
-    val extraWidthPx = with(density) {
-        (expandedCardWidth.roundToPx() - baseCardWidth.roundToPx()).coerceAtLeast(0)
-    }
+    val baseWidthPx = with(density) { baseCardWidth.roundToPx() }
+    val extraWidthPx = (with(density) { expandedCardWidth.roundToPx() } - baseWidthPx).coerceAtLeast(0)
     fun focusExpansion() {
-        if (rowExpansion == null) return
-        if (slot == null) rowExpansion.clear() else rowExpansion.focus(slot, extraWidthPx)
+        val row = posterRow ?: return
+        if (slot == null) row.expansion.clear() else row.expansion.focus(slot, extraWidthPx) { extra ->
+            if (isFocused) row.listState.keepPosterPivot(row.focusedIndex.intValue, baseWidthPx + extra)
+        }
     }
     if (rowExpansion != null) {
         DisposableEffect(rowExpansion, slot) {
@@ -170,14 +172,7 @@ fun ContentCard(
 
     var dwellElapsed by remember(item.apiType, item.id, canExpand) { mutableStateOf(false) }
     val isBackdropExpanded = slot?.showsBackdrop ?: dwellElapsed
-    if (isFocused && isBackdropExpanded && extraWidthPx > 0 && slot != null && posterRow != null) {
-        RevealExpandingPoster(
-            posterRow.listState, posterRow.focusedIndex.intValue, slot,
-            with(density) { expandedCardWidth.roundToPx() }
-        ) { isFocused }
-    }
-    var artworkSettled by remember(slot) { mutableStateOf(false) }
-    val showBackdropArtwork = isBackdropExpanded && (slot == null || artworkSettled)
+    val showBackdropArtwork = isBackdropExpanded
     var trailerFirstFrameRendered by remember(trailerPreviewUrl) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -202,9 +197,8 @@ fun ContentCard(
         val latestRequest by rememberUpdatedState(onRequestTrailerPreview)
         val needsTrailer by rememberUpdatedState(focusedPosterBackdropTrailerEnabled && trailerPreviewUrl == null)
         LaunchedEffect(slot) {
-            delay(POSTER_ARTWORK_FOCUS_DEBOUNCE_MS)
+            delay(TRAILER_REQUEST_FOCUS_DEBOUNCE_MS)
             if (isFocused && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                artworkSettled = true
                 if (needsTrailer) latestRequest(item)
             }
         }
@@ -268,49 +262,38 @@ fun ContentCard(
         val effectiveLandscapePoster = if (globalLandscape && alwaysBackdropWithLogo) null else item.landscapePoster
         val expandedLandscapePoster = item.landscapePoster?.takeUnless { alwaysBackdropWithLogo || it.isBlank() }
         val expandedImageUrl = expandedLandscapePoster ?: item.backdropUrl
-        val useLandscapeAsExpanded = showBackdropArtwork && expandedLandscapePoster != null
+        val expandingPortrait = slot != null && extraWidthPx > 0
+        val wideSources = if (expandingPortrait) remember(item, alwaysBackdropWithLogo) {
+            item.expandedPosterSources(alwaysBackdropWithLogo)
+        } else emptyList()
         val imageUrl = when {
             globalLandscape -> effectiveLandscapePoster ?: item.background ?: item.poster
+            expandingPortrait -> item.poster
             showBackdropArtwork -> expandedImageUrl
             else -> item.poster
         }
         // Keep each URL's decode size fixed even as its measured width changes on every frame.
-        // A portrait that doubles as its own backdrop still needs the full resolution.
         val maxRequestCardWidth = if (effectiveExpandEnabled) maxOf(baseCardWidth, expandedCardWidth) else baseCardWidth
-        val requestCardWidth = if (slot != null && imageUrl == item.poster && imageUrl != expandedImageUrl) {
-            baseCardWidth
-        } else maxRequestCardWidth
+        val requestCardWidth = if (wideSources.isNotEmpty()) baseCardWidth else maxRequestCardWidth
         val requestWidthPx = with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1)
         val requestHeightPx = with(density) { baseCardHeight.roundToPx() }.coerceAtLeast(1)
-        val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
-            val builder = ImageRequest.Builder(context)
-                .data(imageUrl)
-                .crossfade(true)
-                .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
-                .size(width = requestWidthPx, height = requestHeightPx)
-            if (revalidationKey > 0) {
-                builder.placeholderMemoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
-            }
-            val fallbackUrl = item.rawPosterUrl
-            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != imageUrl) {
-                builder.memoryCacheKeyExtras(
-                    mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl)
-                )
-            }
-            builder.build()
-        }
+        val imageModel = rememberPosterImageRequest(imageUrl, requestWidthPx, requestHeightPx, item.rawPosterUrl)
         val logoRequestHeightPx = remember(density) {
             with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
         }
-        val logoRequestWidthPx = with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
-        val logoModel = remember(item.logo, logoRequestWidthPx, logoRequestHeightPx) {
+        val maxRequestWidthPx = with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
+        val wide = if (wideSources.isNotEmpty() && (isFocused || prepareExpandedArtwork || isBackdropExpanded)) {
+            key(item.apiType, item.id) { rememberExpandedPosterPainter(wideSources, maxRequestWidthPx, requestHeightPx) }
+        } else null
+        val useLandscapeAsExpanded = showBackdropArtwork &&
+            (if (wideSources.isNotEmpty()) wide?.hasTitle == true else expandedLandscapePoster != null)
+        val logoModel = remember(item.logo, maxRequestWidthPx, logoRequestHeightPx) {
             item.logo?.let { logoUrl ->
                 ImageRequest.Builder(context)
                     .data(logoUrl)
                     .crossfade(false)
-                    .memoryCacheKey("${logoUrl}_${logoRequestWidthPx}x${logoRequestHeightPx}")
-                    .size(width = logoRequestWidthPx, height = logoRequestHeightPx)
+                    .memoryCacheKey("${logoUrl}_${maxRequestWidthPx}x${logoRequestHeightPx}")
+                    .size(width = maxRequestWidthPx, height = logoRequestHeightPx)
                     .build()
             }
         }
@@ -335,8 +318,6 @@ fun ContentCard(
                     if (focusedNow != isFocused) {
                         isFocused = focusedNow
                         if (focusedNow) {
-                            // A quick reversal can return to a backdrop still visible on the closing card.
-                            if (slot != null && !slot.showsBackdrop) artworkSettled = false
                             focusExpansion()
                             interactionNonce++
                             onFocus(item)
@@ -414,33 +395,6 @@ fun ContentCard(
                         style = cardDepthStyle
                     )
             ) {
-                val isPlaceholderItem = imageUrl == PLACEHOLDER_IMAGE_URL
-                if (isPlaceholderItem) {
-                    val effectivePlaceholderShimmerOffsetState =
-                        placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
-                            label = "classicPlaceholderShimmer"
-                        )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .semantics { this.contentDescription = item.name }
-                            .placeholderCardShimmer(
-                                shimmerOffsetState = effectivePlaceholderShimmerOffsetState,
-                                backgroundColor = NuvioTheme.colors.BackgroundCard
-                            )
-                    )
-                } else if (!imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = item.name,
-                        modifier = Modifier.fillMaxSize(),
-                        transform = artworkTransform,
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    MonochromePosterPlaceholder(contentDescription = item.name)
-                }
-
                 // Landscape mode: show clearlogo or title overlay on backdrop cards
                 val isLandscapeBackdropCard = globalLandscape &&
                     effectiveLandscapePoster.isNullOrBlank()
@@ -496,16 +450,48 @@ fun ContentCard(
                     )
                 }
 
-                if (shouldPlayTrailerPreview && !imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = imageModel,
-                        contentDescription = null,
-                        transform = artworkTransform,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = trailerCoverAlpha },
-                        contentScale = ContentScale.Crop
+                // The same artwork covers the trailer until its first frame is ready.
+                Box(
+                    modifier = Modifier.fillMaxSize().then(
+                        if (shouldPlayTrailerPreview) Modifier.graphicsLayer { alpha = trailerCoverAlpha } else Modifier
                     )
+                ) {
+                    val isPlaceholderItem = imageUrl == PLACEHOLDER_IMAGE_URL
+                    if (isPlaceholderItem) {
+                        val effectivePlaceholderShimmerOffsetState =
+                            placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
+                                label = "classicPlaceholderShimmer"
+                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics { this.contentDescription = item.name }
+                                .placeholderCardShimmer(
+                                    shimmerOffsetState = effectivePlaceholderShimmerOffsetState,
+                                    backgroundColor = NuvioTheme.colors.BackgroundCard
+                                )
+                        )
+                    } else if (wideSources.isNotEmpty()) {
+                        key(item.apiType, item.id) {
+                            ExpandingPosterArtwork(
+                                poster = imageModel,
+                                wide = wide?.painter,
+                                expanded = isBackdropExpanded,
+                                posterWidth = baseCardWidth,
+                                description = item.name
+                            )
+                        }
+                    } else if (!imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = imageModel,
+                            contentDescription = item.name,
+                            modifier = Modifier.fillMaxSize(),
+                            transform = artworkTransform,
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        MonochromePosterPlaceholder(contentDescription = item.name)
+                    }
                 }
 
                 if (showBackdropArtwork && !globalLandscape && !(useLandscapeAsExpanded && !trailerFirstFrameRendered)) {

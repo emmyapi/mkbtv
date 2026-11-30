@@ -374,16 +374,13 @@ fun CatalogRowSection(
         val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl, rowExpansion) {
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl) {
             val startPx = with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
                 override val scrollAnimationSpec: AnimationSpec<Float> =
                     defaultBringIntoViewSpec.scrollAnimationSpec
                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                    if (rowExpansion?.isOpen == true) {
-                        return posterRevealDistance(offset, size, containerSize)
-                    }
                     val childSize = kotlin.math.abs(size)
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
@@ -494,8 +491,15 @@ fun CatalogRowSection(
                     }
                 }
 
+                val prepareExpandedArtwork by remember(rowExpansion, index) {
+                    derivedStateOf {
+                        rowExpansion != null && rowHasFocusRef.value && lastFocusedItemIndex.intValue >= 0 &&
+                            kotlin.math.abs(index - lastFocusedItemIndex.intValue) <= 1
+                    }
+                }
                 ContentCard(
                     item = item,
+                    prepareExpandedArtwork = prepareExpandedArtwork,
                     posterCardStyle = posterCardStyle,
                     showLabels = showPosterLabels,
                     showImdbRatings = showImdbRatings,

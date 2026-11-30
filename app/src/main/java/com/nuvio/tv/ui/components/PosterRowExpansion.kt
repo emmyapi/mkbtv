@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.constrainWidth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Stable
@@ -39,6 +38,7 @@ internal fun rememberPosterRowExpansion(): PosterRowExpansion {
 internal class PosterRowExpansion(private val scope: CoroutineScope) {
     var isOpen by mutableStateOf(false)
         private set
+    private var keepFocusPosition: ((Int) -> Unit)? = null
     private var focused: PosterExpansionSlot? = null
     private var focusedExtraPx = 0
     private var animation: Job? = null
@@ -48,7 +48,8 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
     fun slotFor(key: Any): PosterExpansionSlot =
         participants.firstOrNull { it.key == key } ?: PosterExpansionSlot(key)
 
-    fun focus(slot: PosterExpansionSlot, extraWidthPx: Int) {
+    fun focus(slot: PosterExpansionSlot, extraWidthPx: Int, keepPosition: (Int) -> Unit) {
+        keepFocusPosition = keepPosition
         val width = extraWidthPx.coerceAtLeast(0)
         if (focused === slot && focusedExtraPx == width) return
         focused = slot
@@ -64,6 +65,7 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
     }
 
     fun clear() {
+        keepFocusPosition = null
         focused = null
         if (!isOpen) return
         isOpen = false
@@ -111,6 +113,7 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
                     remainingPx -= share
                     remainingWeight -= weight
                 }
+                if (receiver != null) keepFocusPosition?.invoke(receiver.extraWidthPx)
             }
             donors.forEach { it.showsBackdrop = false }
             participants.removeAll(donors)
@@ -126,9 +129,3 @@ internal fun Modifier.posterExpansionWidth(baseWidth: Dp, slot: PosterExpansionS
         val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
     }
-
-internal fun posterRevealDistance(offset: Float, size: Float, containerSize: Float): Float {
-    val endOverflow = offset + size - containerSize
-    if ((offset >= 0f && endOverflow <= 0f) || (offset <= 0f && endOverflow >= 0f)) return 0f
-    return if (abs(offset) < abs(endOverflow)) offset else endOverflow
-}

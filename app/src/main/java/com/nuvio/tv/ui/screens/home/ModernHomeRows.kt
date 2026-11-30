@@ -114,10 +114,13 @@ import com.nuvio.tv.ui.components.continueWatchingUsesEpisodeThumbnails
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.PosterExpansionSlot
+import com.nuvio.tv.ui.components.ExpandingPosterArtwork
+import com.nuvio.tv.ui.components.expandedPosterSources
+import com.nuvio.tv.ui.components.rememberExpandedPosterPainter
+import com.nuvio.tv.ui.components.rememberPosterImageRequest
 import com.nuvio.tv.ui.components.PosterRowExpansion
-import com.nuvio.tv.ui.components.RevealExpandingPoster
+import com.nuvio.tv.ui.components.keepPosterPivot
 import com.nuvio.tv.ui.components.posterExpansionWidth
-import com.nuvio.tv.ui.components.posterRevealDistance
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.WatchedMarker
 import com.nuvio.tv.ui.components.placeholderCardShimmer
@@ -229,6 +232,7 @@ private fun ModernCatalogRowItem(
     requester: FocusRequester,
     isTargetItem: Boolean = false,
     useLandscapePosters: Boolean,
+    prepareExpandedArtwork: Boolean,
     alwaysShowLandscapeClearlogo: Boolean = false,
     showLabels: Boolean,
     placeholderShimmerOffsetState: State<Float>?,
@@ -276,7 +280,6 @@ private fun ModernCatalogRowItem(
     val enrichedLogoUrl = enrichedMeta?.logo
     val enrichedBackdropUrl = enrichedMeta?.backdropUrl
 
-    var artworkFocusSettled by remember(focusKey) { mutableStateOf(false) }
     var focusEventId by remember { mutableIntStateOf(0) }
     var isCardFocused by remember { mutableStateOf(false) }
     val latestOnFocused by rememberUpdatedState(onFocused)
@@ -299,8 +302,7 @@ private fun ModernCatalogRowItem(
             return@LaunchedEffect
         }
 
-        // Geometry follows every focus move. Artwork, trailers and enrichment wait for a settled title.
-        artworkFocusSettled = true
+        // Trailers and enrichment wait for a settled title.
         item.metaPreview?.let { latestOnItemFocus(it) }
         latestOnPreloadAdjacentItem()
         when (payload) {
@@ -356,15 +358,17 @@ private fun ModernCatalogRowItem(
         catalogItemId != null && !catalogItemId.startsWith("__placeholder_")
     val expandedWidth = item.expandedCatalogCardWidth(cardMetrics, useLandscapePosters)
     val density = LocalDensity.current
-    val expandedWidthPx = with(density) { expandedWidth.roundToPx() }
-    val extraWidthPx = expandedWidthPx - with(density) { cardMetrics.width.roundToPx() }
+    val baseWidthPx = with(density) { cardMetrics.width.roundToPx() }
+    val extraWidthPx = with(density) { expandedWidth.roundToPx() } - baseWidthPx
     val slot = if (canExpand) remember(rowExpansion, item.key) { rowExpansion.slotFor(item.key) } else null
     if (slot != null) {
         DisposableEffect(rowExpansion, slot) { onDispose { rowExpansion.release(slot) } }
     }
 
     fun updateExpansionFocus() {
-        if (slot != null) rowExpansion.focus(slot, extraWidthPx) else rowExpansion.clear()
+        if (slot == null) rowExpansion.clear() else rowExpansion.focus(slot, extraWidthPx) { extra ->
+            if (isCardFocused) rowListState.keepPosterPivot(index, baseWidthPx + extra)
+        }
     }
 
     val settledForExpansion by remember(expandedCatalogFocusKey, focusKey, rowListState) {
@@ -383,9 +387,6 @@ private fun ModernCatalogRowItem(
         }
     }
     val showsBackdrop = slot?.showsBackdrop == true
-    if (slot != null && isCardFocused && showsBackdrop && extraWidthPx > 0) {
-        RevealExpandingPoster(rowListState, index, slot, expandedWidthPx) { isCardFocused }
-    }
     val isSidebarExpanded = LocalSidebarExpanded.current
     val playTrailerInExpandedCard = showsBackdrop && settledForExpansion && !isSidebarExpanded &&
         effectiveAutoplayEnabled && trailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD
@@ -405,7 +406,8 @@ private fun ModernCatalogRowItem(
         focusedPosterBackdropExpandEnabled = effectiveExpandEnabled,
         expansionSlot = slot,
         expandedCardWidth = expandedWidth,
-        isBackdropExpanded = showsBackdrop && artworkFocusSettled,
+        isBackdropExpanded = showsBackdrop,
+        prepareExpandedArtwork = prepareExpandedArtwork || isCardFocused,
         playTrailerInExpandedCard = playTrailerInExpandedCard,
         focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
         trailerPreviewUrl = trailerPreviewUrl,
@@ -413,6 +415,7 @@ private fun ModernCatalogRowItem(
         isWatched = isWatched,
         enrichedLogoUrl = enrichedLogoUrl,
         enrichedBackdropUrl = enrichedBackdropUrl,
+        enrichedBackground = enrichedMeta?.background,
         focusRequester = requester,
         onFocused = {
             focusEventId += 1
@@ -420,7 +423,6 @@ private fun ModernCatalogRowItem(
         onFocusStateChanged = { focused ->
             isCardFocused = focused
             if (focused) {
-                if (slot?.showsBackdrop != true) artworkFocusSettled = false
                 if (canExpand && (!rowExpansion.isOpen || expandedCatalogFocusKey.value == focusKey)) {
                     // Focus can return to the same title before its old media timer is disarmed.
                     onExpandedCatalogFocusKeyChange(null)
@@ -824,7 +826,7 @@ internal fun ModernRowSection(
 
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl, rowExpansion) {
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, rowStartPadding, isRtl) {
             val parentStartOffsetPx = with(density) { rowStartPadding.roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
@@ -836,7 +838,6 @@ internal fun ModernRowSection(
                     size: Float,
                     containerSize: Float
                 ): Float {
-                    if (rowExpansion.isOpen) return posterRevealDistance(offset, size, containerSize)
                     val childSize = abs(size)
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
@@ -975,6 +976,9 @@ internal fun ModernRowSection(
                                 else -> remember(Unit) { {} }
                             }
                             val placeholderFocusBlock = isPlaceholder && index > 0
+                            val prepareExpandedArtwork by remember(row.key, index, isActiveRow) {
+                                derivedStateOf { isActiveRow() && abs(index - rowFocusedIndex.value) <= 1 }
+                            }
                             Box(modifier = if (placeholderFocusBlock) {
                                 Modifier.focusProperties { canFocus = false }
                             } else Modifier) {
@@ -984,6 +988,7 @@ internal fun ModernRowSection(
                                 requester = requester,
                                 isTargetItem = isTargetItem,
                                 useLandscapePosters = useLandscapePosters,
+                                prepareExpandedArtwork = prepareExpandedArtwork,
                                 alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
                                 showLabels = showLabels,
                                 placeholderShimmerOffsetState = placeholderShimmerOffsetState,
@@ -1044,6 +1049,7 @@ private fun ModernCarouselCard(
     expansionSlot: PosterExpansionSlot?,
     expandedCardWidth: Dp,
     isBackdropExpanded: Boolean,
+    prepareExpandedArtwork: Boolean,
     playTrailerInExpandedCard: Boolean,
     focusedPosterBackdropTrailerMuted: Boolean,
     trailerPreviewUrl: String?,
@@ -1051,6 +1057,7 @@ private fun ModernCarouselCard(
     isWatched: Boolean,
     enrichedLogoUrl: String? = null,
     enrichedBackdropUrl: String? = null,
+    enrichedBackground: String? = null,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
     onFocusStateChanged: (Boolean) -> Unit = {},
@@ -1102,17 +1109,23 @@ private fun ModernCarouselCard(
     val payload = item.payload as? ModernPayload.CollectionFolder
     val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
     val effectiveIgnoreLandscapePoster = alwaysShowLandscapeClearlogo
-    val useLandscapeAsExpanded = focusedPosterBackdropExpandEnabled && isBackdropExpanded &&
-        !alwaysShowLandscapeClearlogo &&
-        !item.metaPreview?.landscapePoster.isNullOrBlank()
-    val baseImageUrl = if (focusedPosterBackdropExpandEnabled && isBackdropExpanded) {
+    val expandingPortrait = expansionSlot != null && expandedCardWidth > cardWidth
+    val portraitUrl = item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
+    val wideSources = if (expandingPortrait) remember(item.metaPreview, portraitUrl, enrichedBackground, alwaysShowLandscapeClearlogo) {
+        item.metaPreview?.expandedPosterSources(alwaysShowLandscapeClearlogo, enrichedBackground)
+            ?.takeUnless { it.firstOrNull()?.url == portraitUrl }.orEmpty()
+    } else emptyList()
+    val preferLandscape = !alwaysShowLandscapeClearlogo && !item.metaPreview?.landscapePoster.isNullOrBlank()
+    val imageUrl = if (expandingPortrait) {
+        portraitUrl
+    } else if (focusedPosterBackdropExpandEnabled && isBackdropExpanded) {
         if (useLandscapeOverlayTreatment) {
             if (effectiveIgnoreLandscapePoster) {
                 effectiveBackdropUrl ?: item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
             } else {
                 item.metaPreview?.landscapePoster ?: effectiveBackdropUrl ?: item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
             }
-        } else if (useLandscapeAsExpanded) {
+        } else if (preferLandscape) {
             item.metaPreview?.landscapePoster
         } else {
             item.heroPreview.backdrop ?: item.imageUrl ?: item.heroPreview.poster
@@ -1127,12 +1140,7 @@ private fun ModernCarouselCard(
         // Emoji cover folders: never fall back to backdrop for the card poster
         item.imageUrl
     } else {
-        item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
-    }
-    val imageUrl = when {
-        payload == null -> baseImageUrl
-        !payload.focusGifEnabled -> baseImageUrl
-        else -> baseImageUrl
+        portraitUrl
     }
     // GIF overlay: shown on top of the base image only when focused and loaded
     val focusGifUrl = when {
@@ -1152,40 +1160,24 @@ private fun ModernCarouselCard(
     } else {
         cardWidth
     }
-    val requestWidthPx = remember(maxRequestCardWidth, density) {
-        with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
-    }
+    val maxRequestWidthPx = with(density) { maxRequestCardWidth.roundToPx() }.coerceAtLeast(1)
+    val requestWidthPx = if (wideSources.isNotEmpty()) with(density) { cardWidth.roundToPx() }.coerceAtLeast(1) else maxRequestWidthPx
     val requestHeightPx = remember(cardHeight, density) {
         with(density) { cardHeight.roundToPx() }.coerceAtLeast(1)
     }
+    val wide = if (wideSources.isNotEmpty() && (prepareExpandedArtwork || isBackdropExpanded)) {
+        key(item.key) { rememberExpandedPosterPainter(wideSources, maxRequestWidthPx, requestHeightPx) }
+    } else null
+    val useLandscapeAsExpanded = focusedPosterBackdropExpandEnabled && isBackdropExpanded &&
+        (if (wideSources.isNotEmpty()) wide?.hasTitle == true else preferLandscape)
 
-    val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
-    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
-        imageUrl?.let {
-            val builder = ImageRequest.Builder(context)
-                .data(it)
-                .crossfade(true)
-                .memoryCacheKey("${it}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
-                .size(width = requestWidthPx, height = requestHeightPx)
-            if (revalidationKey > 0) {
-                builder.placeholderMemoryCacheKey("${it}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
-            }
-            val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
-            val fallbackUrl = if (isLandscapeCustomPoster) {
-                // Landscape custom poster -> fall back to original backdrop
-                item.metaPreview?.background ?: item.heroPreview.backdrop ?: item.metaPreview?.rawPosterUrl
-            } else {
-                item.metaPreview?.rawPosterUrl
-            }
-            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != it) {
-                builder.memoryCacheKeyExtras(
-                    mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl)
-                )
-            }
-            builder.build()
-        }
+    val fallbackUrl = if (useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()) {
+        item.metaPreview?.background ?: item.heroPreview.backdrop ?: item.metaPreview?.rawPosterUrl
+    } else {
+        item.metaPreview?.rawPosterUrl
     }
+    val imageModel = rememberPosterImageRequest(imageUrl, requestWidthPx, requestHeightPx, fallbackUrl)
     val logoHeight = cardHeight * 0.34f
     val logoHeightPx = remember(logoHeight, density) {
         with(density) { logoHeight.roundToPx() }.coerceAtLeast(1)
@@ -1357,6 +1349,16 @@ private fun ModernCarouselCard(
                                 .fillMaxSize()
                                 .placeholderCardShimmer(effectivePlaceholderShimmerOffsetState)
                         )
+                    } else if (wideSources.isNotEmpty()) {
+                        key(item.key) {
+                            ExpandingPosterArtwork(
+                                poster = imageModel,
+                                wide = wide?.painter,
+                                expanded = isBackdropExpanded,
+                                posterWidth = cardWidth,
+                                description = item.title
+                            )
+                        }
                     } else if (hasImage) {
                         AsyncImage(
                             model = imageModel,
@@ -1442,7 +1444,7 @@ private fun ModernCarouselCard(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart
                     )
-                } else if ((useLandscapeOverlayTreatment || isBackdropExpanded) && !isCollectionFolder && !(useLandscapeAsExpanded && !trailerFirstFrameRendered) && (effectiveIgnoreLandscapePoster || item.metaPreview?.landscapePoster.isNullOrBlank() || customPosterLoadFailed)) {
+                } else if ((useLandscapeOverlayTreatment || isBackdropExpanded) && !isCollectionFolder && !(useLandscapeAsExpanded && !trailerFirstFrameRendered) && (effectiveIgnoreLandscapePoster || item.metaPreview?.landscapePoster.isNullOrBlank() || customPosterLoadFailed || (isBackdropExpanded && wide?.hasTitle == false))) {
                     Text(
                         text = item.title,
                         style = titleStyle.copy(

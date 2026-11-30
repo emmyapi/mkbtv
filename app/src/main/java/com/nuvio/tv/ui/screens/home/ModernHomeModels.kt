@@ -147,7 +147,8 @@ data class HeroCarouselRow(
     val hasMore: Boolean = false,
     val isLoading: Boolean = false,
     val seasonalOccurrence: String? = null,
-    val currentPage: Int = 0
+    val currentPage: Int = 0,
+    val pagingRevision: Long? = null
 )
 
 @Immutable

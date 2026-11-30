@@ -9,6 +9,7 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.catalogsForHomeSettings
+import com.nuvio.tv.domain.model.mergeCatalogPage
 import com.nuvio.tv.domain.model.legacyKey
 import com.nuvio.tv.domain.model.seasonalHomeOrder
 import com.nuvio.tv.domain.model.stableItemKeys
@@ -55,6 +56,32 @@ class SeasonalHomeTest {
         val watched = history.copy(watched = mapOf("tt1" to 10L))
         assertEquals(page, seasonalSnapshotForDisplay(page, addon, 3, 25_000L, watched, row))
         assertEquals(row.copy(hasMore = false), seasonalSnapshotForDisplay(page.copy(rowRevision = 2), addon, 3, 25_000L, watched, row))
+        // Cold start: the old first page is focused when skip=16 returns from a newer publication.
+        val first = row.copy(items = (1..16).map { card("tt$it") }, supportsSkip = true, skipStep = 16, nextSkip = 16)
+        val published = addon.copy(configVersion = 2)
+        val fresh = first.copy(rowRevision = 2)
+        val second = fresh.copy(items = (17..32).map { card("tt$it") }, nextSkip = 32)
+        assertFalse(first.acceptsSeasonalPage(second, addon, 3, 25_000L))
+        val adopted = seasonalSnapshotForDisplay(fresh, published, 3, 25_000L, history, first)!!
+        assertEquals(fresh, adopted)
+        assertEquals(16, adopted.nextSkip)
+        assertTrue(adopted.hasMore)
+        assertFalse(adopted.acceptsSeasonalPage(second.copy(rowRevision = 1), published, 3, 25_000L))
+        assertFalse(adopted.acceptsSeasonalPage(second, published, 4, 25_000L))
+        assertFalse(adopted.acceptsSeasonalPage(second.copy(seasonalOccurrence = "new-year"), published, 3, 25_000L))
+        assertTrue(adopted.acceptsSeasonalPage(second, published, 3, 25_000L))
+        val loaded = adopted.mergeCatalogPage(second)
+        assertEquals((1..32).map { "tt$it" }, seasonalSnapshotForDisplay(loaded, published, 3, 25_000L,
+            history, adopted)!!.items.map { it.id })
+        // A reordered replacement keeps its full window separate until the explicit edge press.
+        val reordered = fresh.copy(items = first.items.dropLast(1).reversed() + card("tt40"))
+        val held = seasonalSnapshotForDisplay(reordered, published, 3, 25_000L, history, first)!!
+        assertEquals(first.copy(pendingSeasonalRevision = 2), held)
+        val later = reordered.mergeCatalogPage(second)
+        assertEquals(held, seasonalSnapshotForDisplay(later, published, 3, 25_000L, history, held))
+        val switched = seasonalSnapshotForDisplay(later, published, 3, 25_000L, history, null)!!
+        assertEquals(later, switched)
+        assertEquals("tt15", switched.items[nearestSeasonalAnchor(first.stableItemKeys(), switched.stableItemKeys(), 15)].id)
         val exhausted = addon.copy(catalogs = emptyList())
         assertEquals(row, seasonalSnapshotForDisplay(refill, exhausted, 3, 25_000L, history, row))
         assertNull(seasonalSnapshotForDisplay(refill, exhausted, 3, 25_000L, history, null))

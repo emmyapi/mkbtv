@@ -1,6 +1,6 @@
 # Seasonal recommendations on Home
 
-The calendar selects the current theme in **Europe/Copenhagen**. Each profile opens on up to eight editorial choices and eight related films. Scrolling right loads more eligible titles from the same ranked pool until it is exhausted. Show the current theme with however many eligible titles remain, down to its last film. When the profile has watched or excluded every eligible title and the catalog is complete, hide the shelf until the next scheduled theme.
+The calendar selects the current theme in **Europe/Copenhagen**. Each profile opens on up to eight editorial choices and eight related films. Scrolling right loads more eligible titles from the same ranked pool until it is exhausted. In Classic and Modern, scrolling past the last visible poster continues into a refreshed page, and Back from Details returns focus to the poster you opened. Show the current theme with however many eligible titles remain, down to its last film. When the profile has watched or excluded every eligible title and the catalog is complete, hide the shelf until the next scheduled theme.
 
 Across the 41 themes, 326 of the 328 reference titles are films. The two deliberate whole-series choices are *Borgen* and the 1991 Danish *The Julekalender*. The TV opens the ordinary movie or series details page. Episodes, individual seasons, specials attached to a series and trailers are ineligible.
 

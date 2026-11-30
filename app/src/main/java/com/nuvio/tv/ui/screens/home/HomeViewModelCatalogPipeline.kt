@@ -558,6 +558,13 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         return
     }
 
+    val addon = addonsCache.find { it.id == addonId && it.baseUrl == currentRow.addonBaseUrl } ?: return
+    val seasonal = isSeasonalCatalog(addonId, catalogId)
+    if (seasonal) {
+        if (currentRow.rowRevision != addon.configVersion ||
+            !currentRow.validSeasonalWindow(addon, profileManager.activeProfileId.value, System.currentTimeMillis())) return
+    }
+
     if (currentRow.isLoading || !currentRow.hasMore) {
         return
     }
@@ -565,7 +572,6 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         return
     }
 
-    val addon = addonsCache.find { it.id == addonId && it.baseUrl == currentRow.addonBaseUrl } ?: return
     val generation = catalogLoadGeneration
     updateCatalogRow(key) { it.copy(isLoading = true) }
     _loadingCatalogs.update { it + key }
@@ -586,16 +592,26 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             if (result == NetworkResult.Loading) return@collect
             var reloadFirstPage = false
             var offsetChanged = false
+            var retrySeasonalPage = false
+            val activeAddon = if (seasonal) addonsCache.firstOrNull { it.id == addonId && it.baseUrl == addon.baseUrl } else null
             updateCatalogRow(key) { latest ->
                 offsetChanged = generation == catalogLoadGeneration && latest.addonBaseUrl == addon.baseUrl &&
                     latest.hasMore && latest.nextCatalogSkip() != nextSkip
                 when {
+                    seasonal && (generation != catalogLoadGeneration || latest.rowRevision != currentRow.rowRevision) -> {
+                        // A first page can have the same cursor as the rejected request. Reissue
+                        // the outstanding tail demand against the current, validated publication.
+                        retrySeasonalPage = latest.hasMore && latest.rowRevision == activeAddon?.configVersion &&
+                            latest.seasonalOccurrence == currentRow.seasonalOccurrence &&
+                            latest.validSeasonalWindow(activeAddon, profileManager.activeProfileId.value, System.currentTimeMillis())
+                        latest.copy(isLoading = false)
+                    }
                     result !is NetworkResult.Success || !latest.isLoading || generation != catalogLoadGeneration ||
                         latest.addonBaseUrl != addon.baseUrl || offsetChanged -> latest.copy(isLoading = false)
-                    isSeasonalCatalog(addonId, catalogId) && (result.data.rowRevision != latest.rowRevision ||
-                        !result.data.validSeasonalWindow(addon, profileManager.activeProfileId.value, System.currentTimeMillis())) -> {
+                    seasonal && !latest.acceptsSeasonalPage(result.data, activeAddon, profileManager.activeProfileId.value,
+                        System.currentTimeMillis()) -> {
                         householdRecommendations.onHomeEntry()
-                        latest.copy(isLoading = false, hasMore = false)
+                        latest.copy(isLoading = false)
                     }
                     latest.rowRevision != result.data.rowRevision -> {
                         reloadFirstPage = true
@@ -608,7 +624,7 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             scheduleUpdateCatalogRows()
             if (result is NetworkResult.Success) onCatalogRowItemsChanged(key)
             // A first-page refresh can shift the cursor while its old request is in flight.
-            if (offsetChanged) loadMoreCatalogItemsPipeline(catalogId, addonId, type)
+            if (offsetChanged || retrySeasonalPage) loadMoreCatalogItemsPipeline(catalogId, addonId, type)
             if (reloadFirstPage) {
                 addon.catalogs.firstOrNull { it.id == catalogId && it.apiType == type }?.let { catalog ->
                     pendingCatalogLoads++

@@ -178,6 +178,7 @@ internal fun buildModernHomePresentation(
                             isLoading = row.isLoading,
                             seasonalOccurrence = row.seasonalOccurrence,
                             currentPage = row.currentPage,
+                            pagingRevision = row.pendingSeasonalRevision ?: row.rowRevision,
                             items = row.items.mapIndexed { itemIndex, item ->
                                 val cacheKey = itemKeys[itemIndex]
                                 val cachedItem = rowItemCache[cacheKey]

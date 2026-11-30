@@ -6,6 +6,7 @@ import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.isSeasonalCatalog
 import com.nuvio.tv.domain.model.legacyKey
+import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.util.asStable
 import kotlinx.coroutines.flow.update
@@ -17,6 +18,10 @@ internal fun CatalogRow.validSeasonalWindow(addon: Addon?, profileId: Int, now: 
         addon.baseUrl == addonBaseUrl && !seasonalOccurrence.isNullOrBlank() &&
         seasonalOccurrence == addon.seasonalOccurrence && seasonalValidUntil == addon.seasonalValidUntil &&
         (seasonalValidUntil ?: 0L) > now
+
+internal fun CatalogRow.acceptsSeasonalPage(page: CatalogRow, addon: Addon?, profileId: Int, now: Long): Boolean =
+    rowRevision == addon?.configVersion && page.rowRevision == rowRevision &&
+        validSeasonalWindow(addon, profileId, now) && page.validSeasonalWindow(addon, profileId, now)
 
 internal fun CatalogRow.excludeSeasonalHistory(history: SeasonalHistory?): CatalogRow? {
     if (history == null || addonId != "dk.mkb.nuvio.discovery.p${history.profileId}" ||
@@ -43,7 +48,15 @@ internal fun seasonalSnapshotForDisplay(
     // A focused row holds its cards until blur or Home re-entry. Profile and calendar
     // changes always expire the previous display, including an interrupted occurrence.
     if (focused != null && focused.validSeasonalWindow(addon, profile, now)) {
-        if (focused.rowRevision != latest.rowRevision) return focused.copy(hasMore = false)
+        if (focused.rowRevision != latest.rowRevision) {
+            if (latest.rowRevision != addon?.configVersion) return focused.copy(hasMore = false)
+            val eligible = latest.excludeSeasonalHistory(history) ?: return focused
+            // An unchanged visible prefix can adopt the verified cursor without moving any card.
+            if (eligible.stableItemKeys().take(focused.items.size) == focused.stableItemKeys()) return eligible
+            // Continue showing the current window until tail demand releases it. Its cards
+            // and cursor still belong to the old revision; never merge a new page into it.
+            return focused.copy(hasMore = true, pendingSeasonalRevision = latest.rowRevision)
+        }
         // A next page may extend the row under focus, but never move any visible card.
         if (latest.currentPage > focused.currentPage) {
             val eligible = latest.excludeSeasonalHistory(history) ?: return focused
@@ -81,6 +94,22 @@ internal fun HomeViewModel.receiveSeasonalCatalog(key: String, fresh: CatalogRow
             replaceCatalogRow(key, fresh)
         }
     }
+}
+
+/** A forward key on the last real poster authorizes replacing a changed visible window. */
+internal fun HomeViewModel.advanceSeasonalTail(key: String) {
+    val shown = _uiState.value.catalogRows.firstOrNull { it.stableKey() == key } ?: return
+    val raw = readCatalogRow(shown.legacyKey()) ?: return
+    val addon = addonFor(raw) ?: return
+    val profile = profileManager.activeProfileId.value
+    val now = System.currentTimeMillis()
+    if (!shown.validSeasonalWindow(addon, profile, now) || !raw.validSeasonalWindow(addon, profile, now) ||
+        raw.rowRevision != addon.configVersion) return
+    if (shown.rowRevision != raw.rowRevision) {
+        seasonalFocusReleased = true
+        scheduleUpdateCatalogRows()
+    }
+    loadMoreCatalogItemsPipeline(raw.catalogId, raw.addonId, raw.apiType)
 }
 
 internal fun HomeViewModel.releaseSeasonalFocus(previous: String?, returningToHome: Boolean = false) {

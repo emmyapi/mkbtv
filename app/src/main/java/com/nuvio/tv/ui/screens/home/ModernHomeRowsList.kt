@@ -96,6 +96,7 @@ internal fun ModernHomeRowsList(
     onNavigateToDetail: (String, String, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    onSeasonalTail: ((String) -> Unit)? = null,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingOptions: (ContinueWatchingItem) -> Unit,
     onRequestLazyCatalogLoad: (String) -> Unit,
@@ -484,6 +485,7 @@ internal fun ModernHomeRowsList(
                         onNavigateToDetail(payload.itemId, payload.itemType, payload.addonBaseUrl)
                     },
                     onNavigateToFolderDetail = onNavigateToFolderDetail,
+                    onSeasonalTail = onSeasonalTail,
                     onLoadMoreCatalog = onLoadMoreCatalog,
                     onBackdropInteraction = onBackdropInteraction,
                     onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,

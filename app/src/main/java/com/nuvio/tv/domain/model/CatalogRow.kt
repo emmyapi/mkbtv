@@ -24,7 +24,9 @@ data class CatalogRow(
     val extraArgs: Map<String, String> = emptyMap(),
     val seasonalOccurrence: String? = null,
     val seasonalValidUntil: Long? = null,
-    val rowRevision: Long? = null
+    val rowRevision: Long? = null,
+    /** A validated replacement waiting for the viewer to reach the end of this displayed window. */
+    val pendingSeasonalRevision: Long? = null
 ) {
     val apiType: String
         get() = rawType.trim().ifBlank { type.toApiString() }

@@ -60,6 +60,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CollectionFolder
+import com.nuvio.tv.domain.model.isSeasonalCatalog
 import com.nuvio.tv.domain.model.legacyKey
 import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.stableKey
@@ -125,6 +126,7 @@ fun ClassicHomeContent(
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    onSeasonalTail: ((String) -> Unit)? = null,
     onRequestLazyCatalogLoad: (String) -> Unit = {}
 ) {
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -915,7 +917,8 @@ fun ClassicHomeContent(
                     val rowFocusRequester = rowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
 
                     if (catalogRow.supportsSkip && catalogRow.hasMore) {
-                        CatalogPagePrefetch(listState, catalogRow.items.size, catalogRow.nextSkip) {
+                        CatalogPagePrefetch(listState, catalogRow.items.size, catalogRow.nextSkip,
+                            catalogRow.pendingSeasonalRevision ?: catalogRow.rowRevision) {
                             onLoadMoreCatalog(catalogRow.catalogId, catalogRow.addonId, catalogRow.apiType)
                         }
                     }
@@ -937,6 +940,10 @@ fun ClassicHomeContent(
                         isItemWatched = isCatalogItemWatched,
                         onItemLongPress = onCatalogItemLongPress,
                         seeAllLabel = catalogSeeAllLabel,
+                        onSeasonalTail = onSeasonalTail?.let { advance -> { advance(catalogKey) } },
+                        showSeeAll = if (isSeasonalCatalog(catalogRow.addonId, catalogRow.catalogId)) {
+                            !catalogRow.hasMore && catalogRow.items.size >= 15
+                        } else catalogRow.hasMore || catalogRow.items.size >= 15,
                         onItemClick = { id, type, addonBaseUrl ->
                             val clickedCard: (MetaPreview) -> Boolean = { it.id == id && it.apiType == type }
                             val focusedIndex = rowFocusedItemIndex[catalogKey]

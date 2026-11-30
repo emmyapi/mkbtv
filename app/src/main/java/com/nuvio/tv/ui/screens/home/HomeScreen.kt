@@ -486,7 +486,9 @@ private fun ClassicHomeRoute(
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     ClassicHomeContent(
-        onLoadMoreCatalog = viewModel::loadMoreCatalogItems,        uiState = uiState,
+        onSeasonalTail = viewModel::advanceSeasonalTail,
+        onLoadMoreCatalog = viewModel::loadMoreCatalogItems,
+        uiState = uiState,
         posterCardStyle = posterCardStyle,
         focusState = focusState,
         scrollToTopTrigger = scrollToTopTrigger,
@@ -639,6 +641,7 @@ private fun ModernHomeRoute(
         onContinueWatchingPlayManually = onContinueWatchingPlayManually,
         showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
         onRequestTrailerPreview = requestTrailerPreview,
+        onSeasonalTail = viewModel::advanceSeasonalTail,
         onLoadMoreCatalog = viewModel::loadMoreCatalogItems,
         onMarkContinueWatchingWatched = remember(viewModel) {
             { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }

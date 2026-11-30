@@ -483,6 +483,7 @@ internal fun ModernRowSection(
     onOpenCatalogItem: (String, ModernPayload.Catalog) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    onSeasonalTail: ((String) -> Unit)?,
     onBackdropInteraction: () -> Unit,
     onExpandedCatalogFocusKeyChange: (String?) -> Unit,
     sharedPlaceholderShimmerOffsetState: State<Float>?,
@@ -564,6 +565,17 @@ internal fun ModernRowSection(
             )
         }
 
+        var seasonalFocusedKey by remember { mutableStateOf<String?>(null) }
+        val tailNavigation = if (row.seasonalOccurrence != null && onSeasonalTail != null) {
+            val keys = remember(row.items) { row.items.list.map { it.key } }
+            seasonalTailNavigation(row.seasonalOccurrence, row.pagingRevision, row.hasMore, keys, { seasonalFocusedKey },
+                rowListState, { onSeasonalTail(row.key) },
+                requester = { itemFocusRequesters[it] },
+                onFocused = { index ->
+                    seasonalFocusedKey = keys[index]
+                    onRowItemFocused(row.key, index, false)
+                })
+        } else Modifier
         val firstItemKey = row.items.list.firstOrNull()?.key
 
         // When placeholder items are replaced by real data and this row
@@ -625,7 +637,7 @@ internal fun ModernRowSection(
         }
 
         if (canObserveLoadMore) {
-            CatalogPagePrefetch(rowListState, row.items.list.size, row.nextSkip) {
+            CatalogPagePrefetch(rowListState, row.items.list.size, row.nextSkip, row.pagingRevision) {
                 onLoadMoreCatalog(loadMoreCatalogId, loadMoreAddonId, loadMoreApiType)
             }
         }
@@ -889,6 +901,8 @@ internal fun ModernRowSection(
                 state = rowListState,
                 modifier = Modifier
                     .recompositionHighlighter()
+                    .then(tailNavigation)
+                    .onFocusChanged { if (!it.hasFocus) seasonalFocusedKey = null }
                     .focusRequester(rowFocusRequester)
                     .focusRestorer {
                         val savedIdx = rowFocusedIndex.value
@@ -923,6 +937,7 @@ internal fun ModernRowSection(
                     val isContinueWatchingRow = row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY
                     val onFocused = remember(row.key, index, isContinueWatchingRow) {
                         focused@{
+                            if (row.seasonalOccurrence != null) seasonalFocusedKey = item.key
                             if (catalogReturn?.value != null) return@focused
                             onRowItemFocused(row.key, index, isContinueWatchingRow)
                             if (pendingRowFocusKey.value == row.key && (pendingRowFocusIndex.value ?: 0) == index) {

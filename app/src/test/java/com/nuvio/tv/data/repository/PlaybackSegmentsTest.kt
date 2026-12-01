@@ -9,6 +9,7 @@ import com.nuvio.tv.ui.screens.player.findActiveSkipInterval
 import com.nuvio.tv.ui.screens.player.mergeSkipIntervals
 import com.nuvio.tv.ui.screens.player.terminalCreditsTriggerMs
 import com.squareup.moshi.Moshi
+import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -54,6 +55,21 @@ class PlaybackSegmentsTest {
         assertEquals(1125.0, findActiveSkipInterval(merged, 1_130_000)!!.startTime, 0.0)
         assertEquals(1_125_000L, terminalCreditsTriggerMs(merged, duration))
         assertEquals(duration, terminalCreditsTriggerMs(marks, duration))
+    }
+
+    @Test fun mappedAnimeEpisodeKeepsTvdbCoordinateSpaceForReadsAndWrites() = runBlocking {
+        val resolver = mockk<SimklIdResolver>()
+        val repo = SkipIntroRepository(mockk(), mockk(), mockk(), resolver, mockk(), mockk(), mockk())
+        val ids = SimklIdResolver.ResolvedIds(12L, "anime", imdb = "tt0111161", tvdbId = 42)
+        coEvery { resolver.resolveEpisodeTvdb("kitsu", "17", 5) } returns (2 to 9)
+        coEvery { resolver.resolveIds("kitsu", "17") } returns ids
+        val target = requireNotNull(repo.resolveAnimeTarget("kitsu:17:5", 5))
+        assertEquals(SegmentMedia(null, null, 42, 2, 9), target)
+        val payload = requireNotNull(target.submission(SegmentKind.INTRO, 1000, 9000, duration))
+        assertEquals(42, payload.tvdb)
+        assertNull(payload.imdb)
+        coEvery { resolver.resolveIds("kitsu", "17") } returns ids.copy(tvdbId = null)
+        assertNull(repo.resolveAnimeTarget("kitsu:17:5", 5))
     }
 
     @Test fun submissionUsesOnlyAValidPersonalMeasurement() {

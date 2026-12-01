@@ -10,6 +10,8 @@ from uuid import uuid4
 
 from discovery import ThreadingHTTPServer, handler_for
 from native_library import WATCH_LATER, native_library_response
+from profile_admin import copy_database
+from profile_store import database_path
 
 
 def playlist():
@@ -101,10 +103,12 @@ class NativeLibraryTest(unittest.TestCase):
             list(workers.map(self.post, edits))
         before = self.post()
         self.assertEqual({a: 20, b: 30}, before['snapshot']['items'][0]['playlistAddedAt'])
-        path = self.root / 'data/native-library/profile-1.json'
-        backup = path.read_bytes()
+        path = database_path(self.root)
+        backup = self.root / 'backup.sqlite3'
+        copy_database(path, backup)
         self.post(op('delete', key=b))
-        path.write_bytes(backup)
+        self.root /= 'restored'
+        copy_database(backup, database_path(self.root), restore=True)
         self.assertEqual(before['snapshot'], self.post(*edits)['snapshot'])
         self.assertEqual(before['revision'], self.post()['revision'])
         self.assertEqual(0o600, path.stat().st_mode & 0o777)

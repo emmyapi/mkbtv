@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import sqlite3
@@ -12,9 +11,7 @@ from http.client import HTTPConnection
 import unittest
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('discovery', Path(__file__).with_name('discovery.py'))
-d = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(d)
+import discovery as d
 
 
 def meta(i, genre='Drama', kind='movie'):

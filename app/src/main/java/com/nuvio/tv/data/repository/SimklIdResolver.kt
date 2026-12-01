@@ -37,7 +37,8 @@ class SimklIdResolver @Inject constructor(
         val anilist: String? = null,
         val kitsu: String? = null,
         val imdb: String? = null,
-        val tvdbSeason: Int? = null
+        val tvdbSeason: Int? = null,
+        val tvdbId: Int? = null
     )
 
     data class EpisodeMapping(
@@ -69,7 +70,8 @@ class SimklIdResolver @Inject constructor(
                 anilist = ids?.optString("anilist")?.takeIf { it.isNotBlank() },
                 kitsu = ids?.optString("kitsu")?.takeIf { it.isNotBlank() },
                 imdb = ids?.optString("imdb")?.takeIf { it.isNotBlank() },
-                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 }
+                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 },
+                tvdbId = ids?.optInt("tvdb", -1)?.takeIf { it in 1..100_000_000 }
             ).also { idsCache[cacheKey] = it }
         } catch (e: Exception) {
             Log.d(TAG, "resolveIds $source:$id failed: ${e.message}")
@@ -91,7 +93,7 @@ class SimklIdResolver @Inject constructor(
                 val tvdb = ep.optJSONObject("tvdb") ?: continue
                 val tvdbSeason = tvdb.optInt("season", -1)
                 val tvdbEpisode = tvdb.optInt("episode", -1)
-                if (epNum > 0 && tvdbSeason > 0 && tvdbEpisode > 0) {
+                if (epNum > 0 && tvdbSeason in 0..9999 && tvdbEpisode in 0..10000) {
                     mapping.add(EpisodeMapping(epNum, tvdbSeason, tvdbEpisode))
                 }
             }
@@ -104,8 +106,8 @@ class SimklIdResolver @Inject constructor(
 
     suspend fun resolveEpisodeTvdb(source: String, id: String, episode: Int): Pair<Int, Int>? {
         val ids = resolveIds(source, id) ?: return null
-        val entry = getEpisodeMapping(ids.simklId, ids.type).firstOrNull { it.animeEpisode == episode }
-        return entry?.let { it.tvdbSeason to it.tvdbEpisode }
+        return getEpisodeMapping(ids.simklId, ids.type).filter { it.animeEpisode == episode }
+            .map { it.tvdbSeason to it.tvdbEpisode }.distinct().singleOrNull()
     }
 
     /**
@@ -178,7 +180,8 @@ class SimklIdResolver @Inject constructor(
                 anilist = ids?.optString("anilist")?.takeIf { it.isNotBlank() },
                 kitsu = ids?.optString("kitsu")?.takeIf { it.isNotBlank() },
                 imdb = ids?.optString("imdb")?.takeIf { it.isNotBlank() },
-                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 }
+                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 },
+                tvdbId = ids?.optInt("tvdb", -1)?.takeIf { it in 1..100_000_000 }
             ).also { idsCache[cacheKey] = it }
         } catch (e: Exception) {
             Log.d(TAG, "resolveIdsBySimklId $type:$simklId failed: ${e.message}")

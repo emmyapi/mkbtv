@@ -68,14 +68,14 @@ class SkipIntroRepository @Inject constructor(
 ) {
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
 
-    internal suspend fun primaryIntervals(target: SegmentMedia, duration: Long): List<SkipInterval> =
+    internal suspend fun primarySegments(target: SegmentMedia, duration: Long): EditionSegments =
         try {
             primary.media(target.imdb, target.tmdb, target.tvdb, target.season, target.episode, duration)
-                .body()?.intervalsFor(target, duration).orEmpty()
+                .body()?.segmentsFor(target, duration) ?: EditionSegments()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            emptyList()
+            EditionSegments()
         }
 
     internal suspend fun submit(key: String, body: SegmentSubmission): SubmissionResult =
@@ -102,8 +102,10 @@ class SkipIntroRepository @Inject constructor(
         val parts = id.split(':')
         val animeId = parts.getOrNull(1) ?: return null
         val mapping = simklResolver.resolveEpisodeTvdb(parts[0], animeId, episode) ?: return null
-        val imdb = simklResolver.resolveIds(parts[0], animeId)?.imdb ?: return null
-        return SegmentMedia.resolve(false, mapping.first, mapping.second, imdb)
+        // Simkl returns coordinates in TVDB's numbering. An IMDb ID would tell TheIntroDB
+        // to convert those same numbers from IMDb order a second time.
+        val tvdb = simklResolver.resolveIds(parts[0], animeId)?.tvdbId ?: return null
+        return SegmentMedia.resolve(false, mapping.first, mapping.second, "tvdb:$tvdb")
     }
 
     internal suspend fun supplementary(target: SegmentMedia?, videoId: String, episode: Int?): List<SkipInterval> =

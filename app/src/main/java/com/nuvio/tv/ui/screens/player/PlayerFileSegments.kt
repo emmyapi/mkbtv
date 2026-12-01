@@ -4,7 +4,7 @@ import com.nuvio.tv.data.repository.SegmentKind
 import com.nuvio.tv.data.repository.SegmentMedia
 import com.nuvio.tv.data.repository.SubmissionResult
 import com.nuvio.tv.data.repository.checkEdition
-import com.nuvio.tv.data.repository.mergeSegmentSources
+import com.nuvio.tv.data.repository.EditionSegments
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -81,13 +81,13 @@ internal fun PlayerRuntimeController.refreshFileSegments() {
             if (!current()) return@launch
             acceptTarget(target)
             if (!skipIntroEnabled) return@launch
-            val primary = target?.let { skipIntroRepository.primaryIntervals(it, file.duration) }.orEmpty()
+            val primary = target?.let { skipIntroRepository.primarySegments(it, file.duration) } ?: EditionSegments()
             if (!current()) return@launch
-            apiSkipIntervals = primary
+            apiSkipIntervals = primary.intervals
             recomputeMergedSkipIntervals()
             val fallback = withTimeoutOrNull(15_000L) { skipIntroRepository.supplementary(target, effective, ep) }.orEmpty()
             if (!current()) return@launch
-            apiSkipIntervals = mergeSegmentSources(primary, fallback)
+            apiSkipIntervals = primary.withFallback(fallback)
             recomputeMergedSkipIntervals()
         } catch (e: CancellationException) {
             throw e

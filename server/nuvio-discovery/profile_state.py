@@ -183,23 +183,28 @@ def put_source(db, profile, media, item, source, session=None):
             'INSERT OR IGNORE INTO session_source VALUES (?,?,?,?,?)',
             (profile, session, at, media, encoded(source)),
         )
-    roles = [(media, 'played')]
-    def already_chosen(key, role):
-        return migrate and db.execute(
-            'SELECT 1 FROM source_choice WHERE profile=? AND media=? AND role=?', (profile, key, role)
-        ).fetchone()
-
-    if source['explicit'] and not already_chosen(media, 'chosen'):
-        roles.append((media, 'chosen'))
-        if source['seasonPack'] and item.get('season') is not None:
-            season = media_key(db, item['type'], item['id'], item['season'], -1)
-            if not already_chosen(season, 'seasonPack'):
-                roles.append((season, 'seasonPack'))
+    roles = ['played']
+    has_chosen = migrate and db.execute(
+        "SELECT 1 FROM source_choice WHERE profile=? AND media=? AND role='chosen'", (profile, media)
+    ).fetchone()
+    if source['explicit'] and not has_chosen:
+        roles.append('chosen')
+    payload = encoded(source)
     db.executemany(
         """INSERT INTO source_choice VALUES (?,?,?,?,?) ON CONFLICT(profile,media,role)
-                      DO UPDATE SET at=excluded.at,source=excluded.source WHERE excluded.at>source_choice.at""",
-        ((profile, key, role, at, encoded(source)) for key, role in roles),
+           DO UPDATE SET at=excluded.at,source=excluded.source WHERE excluded.at>source_choice.at""",
+        ((profile, media, role, at, payload) for role in roles),
     )
+    if source['seasonPack'] and item.get('season') is not None and not has_chosen:
+        season = media_key(db, item['type'], item['id'], item['season'], -1)
+        # Keep the first confirmed automatic pack until the user expressly chooses another.
+        # Delayed automatic seeds compete by earliest start, explicit choices by latest start.
+        db.execute("""INSERT INTO source_choice VALUES (?,?,'seasonPack',?,?) ON CONFLICT(profile,media,role)
+                   DO UPDATE SET at=excluded.at,source=excluded.source WHERE NOT ? AND CASE
+                   WHEN json_extract(source_choice.source,'$.explicit') THEN ? AND excluded.at>source_choice.at
+                   ELSE ? OR excluded.at<source_choice.at END""",
+                   (profile,season,at,payload,migrate,source['explicit'],source['explicit']))
+
 
 
 def merged_ranges(ranges):

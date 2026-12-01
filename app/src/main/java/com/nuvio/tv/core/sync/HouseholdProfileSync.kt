@@ -105,7 +105,9 @@ class HouseholdProfileSync @Inject constructor(
             if (result["applied"]?.asInt == null) throw IOException("Missing profile state acknowledgement")
             outbox.acknowledge(profile, page)
         }
-        for (record in records.sortedBy { !it.key.name.startsWith("out|session|") }) {
+        val ordered = records.sortedWith(compareBy<PendingProfileValue> { !it.key.name.startsWith("out|session|") }
+            .thenBy { it.body["source"]?.asJsonObject?.get("at")?.asLong ?: 0L })
+        for (record in ordered) {
             val body = record.body
             val result = api.profileState(profile, body)
             val sent = body["playback"]?.asJsonObject?.get("sequence")?.asInt

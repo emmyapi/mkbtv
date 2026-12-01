@@ -1,9 +1,11 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.player.isHouseholdGuardBase
 import com.nuvio.tv.core.player.householdMedia
 import com.nuvio.tv.core.player.withHouseholdHistory
 import com.nuvio.tv.core.sync.HouseholdProfileSync
 import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.R
@@ -57,6 +59,7 @@ private const val TAG = "StreamRepositoryImpl"
 class StreamRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
+    @javax.inject.Named("householdGuard") private val householdGuardApi: AddonApi,
     private val addonRepository: AddonRepository,
     private val pluginManager: PluginManager,
     private val profileManager: ProfileManager,
@@ -700,7 +703,8 @@ class StreamRepositoryImpl @Inject constructor(
     ): NetworkResult<List<Stream>> = fetchAddonStreams(addon, type, videoId, profileManager.activeProfileId.value)
 
     private suspend fun fetchAddonStreams(addon: Addon, type: String, videoId: String, profileId: Int): NetworkResult<List<Stream>> {
-        val household = addon.enabled && addon.id == "local.mkb.torboxhome" && addon.displayName == HOUSEHOLD_ADDON
+        val household = addon.enabled && addon.id == "local.mkb.torboxhome" && addon.displayName == HOUSEHOLD_ADDON &&
+            addon.baseUrl.toHttpUrlOrNull()?.isHouseholdGuardBase() == true
         val history = if (household) householdMedia(type, videoId)?.let { householdProfileSync.sources(profileId, it) } else null
         val cleanBaseUrl = addon.baseUrl.trimEnd('/')
         val queryStart = cleanBaseUrl.indexOf('?')
@@ -719,7 +723,8 @@ class StreamRepositoryImpl @Inject constructor(
         val addonName = addon.displayName
         val addonLogo = addon.logo
 
-        return when (val result = safeApiCall(context) { api.getStreams(streamUrl) }) {
+        val transport = if (household) householdGuardApi else api
+        return when (val result = safeApiCall(context) { transport.getStreams(streamUrl) }) {
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 

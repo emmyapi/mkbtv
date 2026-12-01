@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.isHouseholdGuardBase
 import com.nuvio.tv.core.player.preferredHouseholdOffers
 import android.util.Log
 import com.nuvio.tv.data.local.PlayerSettings
@@ -54,17 +55,7 @@ internal object HouseholdAutoPlay {
     internal fun guardEndpoint(base: HttpUrl, stream: Stream): HttpUrl? {
         if (stream.householdManualSourceId() == null) return null
         val url = stream.url?.toHttpUrlOrNull() ?: return null
-        val parts = base.host.split('.')
-        if (parts.size != 4) return null
-        val address = parts.map { part ->
-            // Require canonical decimal octets; other hostnames would trigger a DNS lookup.
-            val octet = part.toIntOrNull() ?: return null
-            if (octet !in 0..255 || octet.toString() != part) return null
-            octet
-        }
-        val privateLan = address[0] == 10 || (address[0] == 172 && address[1] in 16..31) ||
-            (address[0] == 192 && address[1] == 168)
-        if (!privateLan) return null
+        if (!base.isHouseholdGuardBase()) return null
         if (url.scheme != base.scheme || url.host != base.host || url.port != base.port ||
             url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) return null
         val prefix = base.encodedPath.trimEnd('/') + "/play/"

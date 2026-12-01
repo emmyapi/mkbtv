@@ -317,6 +317,7 @@ class StreamRepositoryPluginIsolationTest {
             repository = StreamRepositoryImpl(
                 context = mockk<Context>(relaxed = true),
                 api = api,
+                householdGuardApi = api,
                 addonRepository = addonRepository,
                 pluginManager = pluginManager,
                 profileManager = profileManager,

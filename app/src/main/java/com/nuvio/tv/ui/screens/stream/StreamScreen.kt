@@ -157,6 +157,7 @@ fun StreamScreen(
     val context = LocalContext.current
     var focusedStreamIndex by rememberSaveable { mutableStateOf(0) }
     var restoreFocusedStream by rememberSaveable { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<com.nuvio.tv.core.sync.HouseholdSource?>(null) }
     var pendingRestoreOnResume by rememberSaveable { mutableStateOf(false) }
     var showPlayerChoiceDialog by remember { mutableStateOf(false) }
     var pendingPlaybackInfo by remember { mutableStateOf<StreamPlaybackInfo?>(null) }
@@ -311,7 +312,14 @@ fun StreamScreen(
         // builds a torrent:// sentinel URL downstream.
         if (playbackInfo.url != null || (playbackInfo.isTorrent && playbackInfo.infoHash != null)) {
             viewModel.awaitStreamLinkCacheSave()
-            if (viewModel.uiState.value.autoPlayStream == stream) routeAutoPlay(playbackInfo)
+            if (viewModel.uiState.value.autoPlayStream == stream) {
+                if (playbackInfo.householdSource != null) {
+                    viewModel.uiState.value.allStreams.firstNotNullOfOrNull { it.householdMark.unavailable }?.let { label ->
+                        Toast.makeText(context, context.getString(R.string.household_last_missing, label), Toast.LENGTH_LONG).show()
+                    }
+                }
+                routeAutoPlay(playbackInfo)
+            }
         }
     }
 
@@ -466,6 +474,7 @@ fun StreamScreen(
 
                 // Right side - Streams container
                 RightStreamSection(
+                    selectedSource = selectedSource,
                     isLoading = uiState.isLoading,
                     resumeText = resumeText,
                     error = uiState.error,
@@ -505,13 +514,19 @@ fun StreamScreen(
                         if (currentIndex >= 0) {
                             focusedStreamIndex = currentIndex
                         }
+                        val selected = stream.householdSource()
+                        selectedSource = selected
                         scope.coroutineLaunch {
-                            val playbackInfo = viewModel.resolveStreamForPlayback(stream)
-                            if (playbackInfo != null) {
-                                viewModel.persistManualSelection(stream)
-                                pendingRestoreOnResume = true
-                                routePlayback(playbackInfo.copy(householdSource = playbackInfo.householdSource?.copy(explicit = true)))
-                                viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                            try {
+                                val playbackInfo = viewModel.resolveStreamForPlayback(stream)
+                                if (playbackInfo != null && selectedSource == selected) {
+                                    viewModel.persistManualSelection(stream)
+                                    pendingRestoreOnResume = true
+                                    routePlayback(playbackInfo.copy(householdSource = playbackInfo.householdSource?.copy(explicit = true)))
+                                    viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                                }
+                            } finally {
+                                if (selectedSource == selected) selectedSource = null
                             }
                         }
                     },
@@ -781,6 +796,7 @@ private fun RightStreamSection(
     onRefresh: () -> Unit,
     sharedStream: SharedStream?,
     partySource: PartySource?,
+    selectedSource: com.nuvio.tv.core.sync.HouseholdSource?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
     focusedStreamIndex: Int,
@@ -987,6 +1003,7 @@ private fun RightStreamSection(
                                 sharedStream = sharedStream,
                                 partySource = partySource,
                                 onSharedStreamSelected = onSharedStreamSelected,
+                                selectedSource = selectedSource,
                                 onStreamSelected = onStreamSelected,
                                 focusedStreamIndex = focusedStreamIndex,
                                 shouldRestoreFocusedStream = shouldRestoreFocusedStream,
@@ -1109,6 +1126,7 @@ private fun StreamsList(
     streams: List<Stream>,
     sharedStream: SharedStream?,
     partySource: PartySource?,
+    selectedSource: com.nuvio.tv.core.sync.HouseholdSource?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
     focusedStreamIndex: Int = 0,
@@ -1132,7 +1150,6 @@ private fun StreamsList(
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
-    var selectedSource by remember(shouldRestoreFocusedStream, streams) { mutableStateOf<com.nuvio.tv.core.sync.HouseholdSource?>(null) }
     val streamListState = rememberLazyListState()
     val streamKeys = remember(streams) {
         val seen = mutableMapOf<String, Int>()
@@ -1327,7 +1344,7 @@ private fun StreamsList(
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
                     selectedSource = selectedSource,
-                    onClick = { selectedSource = stream.householdSource(); onStreamSelected(stream) },
+                    onClick = { onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
                         else -> streamFocusRequesters.getOrPut(streamKeys[index]) { FocusRequester() }

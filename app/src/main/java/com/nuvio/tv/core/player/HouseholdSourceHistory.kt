@@ -7,9 +7,17 @@ import com.nuvio.tv.core.sync.profileText
 import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
 import com.nuvio.tv.domain.model.HouseholdSourceMark
 import com.nuvio.tv.domain.model.Stream
+import okhttp3.HttpUrl
 
 private val opaqueId = Regex("[0-9a-f]{64}")
 private val episodeId = Regex("(.+):([0-9]+):([0-9]+)")
+
+internal fun HttpUrl.isHouseholdGuardBase(): Boolean {
+    if (username.isNotEmpty() || password.isNotEmpty() || fragment != null || encodedPath.trim('/').isEmpty()) return false
+    val octets = host.split('.').map { part -> part.toIntOrNull()?.takeIf { it in 0..255 && it.toString() == part } ?: return false }
+    if (octets.size != 4) return false
+    return octets[0] == 10 || octets[0] == 172 && octets[1] in 16..31 || octets[0] == 192 && octets[1] == 168
+}
 
 internal fun householdMedia(type: String?, videoId: String?): HouseholdMedia? {
     if (videoId == null) return null
@@ -40,17 +48,22 @@ internal fun sourceFromRoute(key: String?, filename: String?): HouseholdSource? 
     return HouseholdSource(fields[0], fields[1], fields[2], safeReleaseLabel(filename), fields[3] == "1", fields[4] != "0", migrate = true.takeIf { fields[4] == "2" })
 }
 
+private fun List<Stream>.householdMatch(source: HouseholdSource?): Int? {
+    if (source == null) return null
+    val files = indices.filter { i ->
+        val hints = this[i].behaviorHints
+        this[i].addonName == HOUSEHOLD_ADDON && hints?.nuvioTorrentId == source.torrentId && hints.nuvioFileId == source.fileId
+    }
+    return files.firstOrNull { this[it].behaviorHints?.nuvioSourceId == source.offerId } ?: files.firstOrNull()
+}
+
+internal fun List<Stream>.displayedHouseholdSource(source: HouseholdSource?): HouseholdSource? =
+    householdMatch(source)?.let { source?.copy(offerId = this[it].behaviorHints?.nuvioSourceId) }
+
 /** Keep the displayed bitrate order. Pick just one of the offers for each remembered file. */
 internal fun List<Stream>.withHouseholdHistory(history: HouseholdSources): List<Stream> {
-    fun match(source: HouseholdSource?): Int? {
-        if (source == null) return null
-        val files = indices.filter { i ->
-            this[i].behaviorHints?.let { it.nuvioTorrentId == source.torrentId && it.nuvioFileId == source.fileId } == true
-        }
-        return files.firstOrNull { this[it].behaviorHints?.nuvioSourceId == source.offerId } ?: files.firstOrNull()
-    }
-    val chosen = match(history.chosen)
-    val played = match(history.played)
+    val chosen = householdMatch(history.chosen)
+    val played = householdMatch(history.played)
     return mapIndexed { index, stream ->
         val hints = stream.behaviorHints
         val pack = history.seasonPack != null && history.seasonPack.torrentId == hints?.nuvioTorrentId

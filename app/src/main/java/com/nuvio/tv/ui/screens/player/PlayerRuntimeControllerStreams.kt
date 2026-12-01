@@ -1492,6 +1492,10 @@ private suspend fun PlayerRuntimeController.verifyEpisodeAutoPlay(
     )
     if (verified == null) {
         Toast.makeText(context, com.nuvio.tv.R.string.household_autoplay_unverified, Toast.LENGTH_SHORT).show()
+    } else {
+        offers.firstNotNullOfOrNull { it.householdMark.unavailable }?.let { label ->
+            Toast.makeText(context, context.getString(com.nuvio.tv.R.string.household_last_missing, label), Toast.LENGTH_LONG).show()
+        }
     }
     return if (verified != null && !verified.householdMark.hasChosen && rememberedId != null &&
         verified.householdManualSourceId() == rememberedId) {

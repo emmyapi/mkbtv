@@ -9,6 +9,7 @@ import com.nuvio.tv.domain.model.Stream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.nuvio.tv.core.player.displayedHouseholdSource
 import com.nuvio.tv.core.player.householdMedia
 import com.nuvio.tv.core.player.householdSource
 import com.nuvio.tv.core.player.preferredHouseholdOffers
@@ -46,6 +47,8 @@ class HouseholdManualSourceTest {
         assertEquals(listOf(high.name, otherProvider.name, chosen.name), display.map { it.name })
         assertEquals(listOf(chosenId, high.householdManualSourceId(), firstId), display.preferredHouseholdOffers().map { it.householdManualSourceId() })
         assertEquals(true, listOf(otherProvider).withHouseholdHistory(sources).single().householdMark.chosen)
+        assertEquals(otherProvider.behaviorHints?.nuvioSourceId,
+            listOf(otherProvider).displayedHouseholdSource(sources.chosen)?.offerId)
         assertEquals(high.householdSource()?.label, listOf(otherProvider).withHouseholdHistory(sources).single().householdMark.unavailable)
         val stable = requireNotNull(chosen.householdSource(true))
         assertEquals(stable, sourceFromRoute(stable.routeKey(), "folder/same.mkv")?.copy(at = stable.at))

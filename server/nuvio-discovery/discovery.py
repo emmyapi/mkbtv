@@ -599,7 +599,8 @@ def live_history(document, previous, session):
 def update_profile(root, document, previous, session, excluded):
     from for_you import LINEUP_VERSION, publish
     exported_count = len(document['watched'])
-    live, snapshot = live_history(document, previous, session)
+    from profile_history import session_observations
+    live, snapshot = session_observations(root, document['profile_id'], document, previous, session)
     watches = watched_unique(document)
     signature = hashlib.sha256(json.dumps([sorted(watches.items()), sorted(excluded)]).encode()).hexdigest()
     history_changed = signature != previous.get('history_signature')
@@ -667,49 +668,19 @@ def refresh(root, history, requested_profile=None, session=None):
         config_path = root / 'config.json'
         config = json.loads(config_path.read_text()) if config_path.exists() else {
             'listen': '127.0.0.1', 'port': 8387, 'tokens': {}}
-        manifest_data = json.loads((history / 'manifest.json').read_text())
-        if manifest_data.get('format') != 'nuvio-backup-manifest-v1':
-            raise DiscoveryError('HISTORY_MANIFEST_INVALID')
-        generation = manifest_data.get('generation', '')
-        if not isinstance(generation, str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}\.[0-9]{6}Z', generation):
-            raise DiscoveryError('HISTORY_GENERATION_INVALID')
-        directory = history / 'generations' / generation
-        records = manifest_data.get('profiles', [])
-        profiles = [row.get('profile_id') for row in records]
-        if not profiles or any(type(p) is not int or p not in range(1, 7) for p in profiles) or len(set(profiles)) != len(profiles):
-            raise DiscoveryError('HISTORY_PROFILES_INVALID')
+        from profile_history import synchronize, recommendation_document
+        profiles = synchronize(root, history)
         state_path = root / 'data' / 'catalogs.json'
         previous = json.loads(state_path.read_text()).get('profiles', {}) if state_path.exists() else {}
         built = dict(previous) if requested_profile is not None else {}
         summaries = []
         if requested_profile is not None and requested_profile not in profiles:
             raise DiscoveryError('HISTORY_PROFILE_UNAVAILABLE')
-        for record in records:
-            profile = record['profile_id']
+        for profile in profiles:
             if requested_profile is not None and profile != requested_profile:
                 continue
-            path = directory / ('profile-' + str(profile) + '.json')
-            body = path.read_bytes()
-            if hashlib.sha256(body).hexdigest() != record.get('sha256'):
-                raise DiscoveryError('HISTORY_CHECKSUM_MISMATCH')
-            document = json.loads(body)
-            if document.get('profile_id') != profile or document.get('format') != 'nuvio-profile-backup-v2':
-                raise DiscoveryError('HISTORY_PROFILE_INVALID')
-            for field in ('library', 'watched', 'progress'):
-                rows = document.get(field)
-                if not isinstance(rows, list) or len(rows) != record.get('counts', {}).get(field):
-                    raise DiscoveryError('HISTORY_COUNTS_INVALID')
-                if not all(isinstance(row, dict) and isinstance(row.get('content_id'), str) and
-                           row['content_id'] and isinstance(row.get('content_type'), str) and row['content_type'] for row in rows):
-                    raise DiscoveryError('HISTORY_ROWS_INVALID')
+            document = recommendation_document(root, profile)
             old = previous.get(str(profile), {})
-            if not document['watched'] and old.get('exported_count', old.get('summary', {}).get('watched_distinct', 0)):
-                raise DiscoveryError('HISTORY_UNEXPECTEDLY_EMPTY')
-            try:
-                if datetime.fromisoformat(document['capture_finished_at']).tzinfo is None:
-                    raise ValueError()
-            except (ValueError, TypeError, KeyError):
-                raise DiscoveryError('HISTORY_TIME_INVALID') from None
             data = update_profile(root, document, old, session, config.get('excluded_seed_ids', {}).get(str(profile), []))
             if data is old:
                 return manifest(data)
@@ -953,7 +924,7 @@ def handler_for(root, history, public_origin=None, releases=None):
             except (OSError, ValueError, KeyError):
                 return self.reply(503, {'error': 'catalog_unavailable'})
             limits = {'discover.json': 4 * 1024**2, 'session.json': 128 * 1024, 'movie-releases.json': 8 * 1024,
-                      'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
+                      'profile-state.json': 1024**2, 'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
             if len(parts) != 2 or parts[1] not in limits or profile is None:
                 return self.reply(404, {'error': 'not_found'})
             resource = parts[1]
@@ -965,6 +936,9 @@ def handler_for(root, history, public_origin=None, releases=None):
                 session = json.loads(self.rfile.read(size))
             except (ValueError, UnicodeError, RecursionError):
                 return self.reply(400, invalid)
+            if resource == 'profile-state.json':
+                from profile_state import response
+                return self.reply(*response(root, int(profile), session))
             if resource == 'native-library.json':
                 from native_library import native_library_response
                 return self.reply(*native_library_response(root, int(profile), session, history))

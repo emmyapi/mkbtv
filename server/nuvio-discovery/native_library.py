@@ -1,14 +1,14 @@
-"""Profile-token-owned native playlists. One atomically replaced, backup-ready document per profile."""
+"""Profile-token-owned native playlists. SQLite owns writes after importing the legacy state under its per-profile lock."""
 
 from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
-import os
+import sqlite3
 import re
 from uuid import uuid4
 
-from discovery import atomic_json
+from profile_store import load_library, save_library, transaction
 
 WATCH_LATER = 'local'
 UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
@@ -337,35 +337,41 @@ def exchange(root, profile, request, history):
     path = directory / f'profile-{profile}.json'
     with (directory / f'profile-{profile}.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            state = json.loads(path.read_text())
-            if state['format'] != 'native-library-v1' or state['profile'] != profile:
-                raise OSError('invalid library file')
+        with transaction(root, profile) as db:
+            state = load_library(db, profile)
             changed = False
-        except FileNotFoundError:
-            if request.get('revision') is not None:
-                raise OSError('missing library file')
-            state = {'format': 'native-library-v1', 'profile': profile, 'rows': [], 'playlists': [],
-                     'retired': [], 'applied': []}
-            changed = True
-        applied = set(state['applied'])
-        for op in ops:
-            if op['id'] not in applied:
-                apply_operation(state, op)
-                applied.add(op['id'])
-                state['applied'].append(op['id'])
+            if state is None:
+                if path.exists():
+                    state = json.loads(path.read_text())
+                    if state['format'] != 'native-library-v1' or state['profile'] != profile:
+                        raise OSError('invalid library file')
+                    save_library(db, profile, state)
+                    if state != load_library(db, profile):
+                        raise OSError('native migration mismatch')
+                    # The existing native snapshot is the authority on cutover. A cloud-only Watch
+                    # Later import remains available to a brand-new profile.
+                    if 'legacyExport' not in state:
+                        state['legacyExport'] = 'native-cutover'
+                        save_library(db, profile, state)
+                else:
+                    if request.get('revision') is not None:
+                        raise OSError('missing library file')
+                    state = {'format': 'native-library-v1', 'profile': profile, 'rows': [], 'playlists': [],
+                             'retired': [], 'applied': []}
+                    changed = True
+            applied = set(state['applied'])
+            for op in ops:
+                if op['id'] not in applied:
+                    apply_operation(state, op)
+                    applied.add(op['id'])
+                    state['applied'].append(op['id'])
+                    changed = True
+            # Apply TV mutations first, so deletions win even on the very first request.
+            if seed_export(history, profile, state):
                 changed = True
-        # Apply TV mutations first, so deletions win even on the very first request.
-        if seed_export(history, profile, state):
-            changed = True
-        if changed:
-            state['revision'] = str(uuid4())
-            atomic_json(path, state)
-            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+            if changed:
+                state['revision'] = str(uuid4())
+                save_library(db, profile, state)
         result = {'profile': profile, 'revision': state['revision'], 'acknowledged': [op['id'] for op in ops]}
         if request['includeSnapshot'] and request.get('revision') != state['revision']:
             result['snapshot'] = {'playlists': state['playlists'],
@@ -378,5 +384,5 @@ def native_library_response(root, profile, request, history=None):
         return 200, exchange(root, profile, request, history)
     except InvalidEdit:
         return 400, {'error': 'invalid_library_edit'}
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError):
         return 503, {'error': 'library_unavailable'}

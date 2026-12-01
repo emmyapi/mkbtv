@@ -207,21 +207,13 @@ internal fun PlayerRuntimeController.skipActiveInterval(): Boolean {
 }
 
 internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boolean {
-    if (interval.type == "post-credits") return false
-    val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
-    val postCredits = interval.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs())
-    val targetTime = postCredits?.startTime ?: interval.endTime
-    val seekMs = if (targetTime == Double.MAX_VALUE) {
-        duration
-    } else {
-        (targetTime * 1000).toLong()
-    }
-    val seekParameters = if (postCredits != null || interval.type == "movie-credits") {
-        SeekParameters.EXACT
-    } else SeekParameters.NEXT_SYNC
-    val requested = seekMs.coerceAtMost(duration)
+    if (_uiState.value.segmentDraft != null || interval.type == "post-credits" || interval !in skipIntervals) return false
+    val position = currentPlaybackPositionMs() ?: return false
+    if (findActiveSkipInterval(listOf(interval), position) == null) return false
+    val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: return false
+    val requested = (interval.endTime * 1000).toLong().coerceAtMost(duration)
     val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return false else requested
-    seekPlaybackTo(target, seekParameters)
+    seekPlaybackTo(target, SeekParameters.EXACT, exact = true)
     scheduleProgressSyncAfterSeek()
     publishPartyPlayback(positionMs = target)
     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
@@ -412,7 +404,9 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         bufferedPosition = (pos + (view.demuxerCacheDurationSec() * 1000.0).toLong())
                             .coerceAtLeast(displayPosition),
                         playerReportsLive = view.isLiveStreamNow() || mpvDurationGrowth.grew,
-                        isPlaying = playingForWatchClock
+                        isPlaying = playingForWatchClock,
+                        actualPosition = pos,
+                        requestedMedia = view.isPositionFromRequestedMedia()
                     )
                     // Prefer the largest known duration; MPV can report a shorter one transiently.
                     // The playerDuration check stays: lastKnownDuration can still hold the previous
@@ -475,7 +469,8 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     duration = playerDuration.coerceAtLeast(0L),
                     bufferedPosition = player.bufferedPosition.coerceAtLeast(displayPosition),
                     playerReportsLive = player.isCurrentMediaItemLive,
-                    isPlaying = player.isPlaying
+                    isPlaying = player.isPlaying,
+                    actualPosition = pos
                 )
                 playbackAnalyticsDiagnostics.recordProgressSnapshot(
                     player = player,
@@ -919,6 +914,7 @@ internal fun PlayerRuntimeController.handleNaturalPlaybackEnded() {
         return
     }
 
+    playbackMeasurement.complete(System.currentTimeMillis())
     emitCompletionScrobbleStop(progressPercent = 99.5f)
     if (contentType.equals("cloud", ignoreCase = true)) {
         saveCloudLibraryProgress(position, duration, completed = true)
@@ -1273,6 +1269,7 @@ internal fun PlayerRuntimeController.scheduleProgressSyncAfterSeek() {
 }
 
 fun PlayerRuntimeController.scheduleHideControls() {
+    if (_uiState.value.segmentDraft?.endMs != null) return
     hideControlsJob?.cancel()
     hideControlsJob = scope.launch {
         delay(3000)
@@ -2249,6 +2246,7 @@ private fun formatTorrentSpeed(context: android.content.Context, bytesPerSec: Lo
 private suspend fun PlayerRuntimeController.rememberManualSelection(stream: Stream, videoId: String?) {
     val type = contentType?.takeIf { it.isNotBlank() } ?: return
     if (videoId.isNullOrBlank()) return
+    if (stream.behaviorHints?.nuvioFileId != null) return
     val sourceId = stream.householdManualSourceId()
     streamLinkCacheDataStore.replaceManualChoice(profileId, "${type.lowercase()}|$videoId", sourceId, fromPlayer = true)
 }

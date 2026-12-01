@@ -3,6 +3,10 @@ package com.nuvio.tv.data.repository
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.sync.WatchProgressSyncService
+import com.nuvio.tv.core.sync.HouseholdMedia
+import com.nuvio.tv.core.sync.HouseholdProfileOutbox
+import com.nuvio.tv.core.sync.profileChange
+import com.nuvio.tv.core.sync.removal
 import com.nuvio.tv.core.sync.WatchStateMutationStore
 import com.nuvio.tv.core.sync.WatchedItemsSyncService
 import android.os.SystemClock
@@ -142,6 +146,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
     private val trackingHistoryWriters: TrackingHistoryWriterRegistry,
     private val mutationStore: WatchStateMutationStore,
     private val serverWatched: ServerWatched,
+    private val householdOutbox: HouseholdProfileOutbox? = null,
 ) : WatchProgressRepository {
     companion object {
         private const val TAG = "WatchProgressRepo"
@@ -811,6 +816,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
                 nowMs = SystemClock.elapsedRealtime()
             )
         if (syncRemote) {
+            householdOutbox?.changes(profileId, listOfNotNull(progress.profileChange("tv")))
             mutationStore.queueProgressUpserts(mapOf(progressKey to progress), profileId)
         }
         if (profileManager.activeProfileId.value == profileId) {
@@ -834,6 +840,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
             val watchedItem = progress.toWatchedItem()
             watchedItemsPreferences.markAsWatched(watchedItem, profileId = profileId)
             if (syncRemote) {
+                householdOutbox?.changes(profileId, listOfNotNull(watchedItem.profileChange("tv")))
                 mutationStore.queueWatchedUpserts(listOf(watchedItem), profileId)
             }
             if (syncRemote && authManager.isAuthenticated) {
@@ -849,6 +856,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         if (progressList.isEmpty()) return
         val profileId = profileManager.activeProfileId.value
         if (syncRemote) {
+            householdOutbox?.changes(profileId, progressList.mapNotNull { it.profileChange("tv") })
             mutationStore.queueProgressUpserts(
                 progressList.associateBy(::progressKey),
                 profileId
@@ -873,6 +881,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         if (completedWatchedItems.isNotEmpty()) {
             watchedItemsPreferences.markAsWatchedBatch(completedWatchedItems, profileId = profileId)
             if (syncRemote) {
+                householdOutbox?.changes(profileId, completedWatchedItems.mapNotNull { it.profileChange("tv") })
                 mutationStore.queueWatchedUpserts(completedWatchedItems, profileId)
             }
             if (syncRemote && authManager.isAuthenticated) {
@@ -884,6 +893,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
     override suspend fun removeProgress(contentId: String, season: Int?, episode: Int?) {
         val profileId = profileManager.activeProfileId.value
         val remoteDeleteKeys = resolveRemoteDeleteKeys(contentId, season, episode, profileId = profileId)
+        recordProfileRemoval(profileId, contentId, remoteDeleteKeys, removeWatched = false)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         supervisorScope {
             connectedProgressProviders().map { provider ->
@@ -910,6 +920,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         val profileId = profileManager.activeProfileId.value
         val remoteDeleteKeys = resolveRemoteDeleteKeys(contentId, season, episode, profileId = profileId)
         val watchedDeleteKey = WatchedMutationKey(contentId, season, episode)
+        recordProfileRemoval(profileId, contentId, remoteDeleteKeys, removeWatched = true)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         mutationStore.queueWatchedDeletes(listOf(watchedDeleteKey), profileId)
         val media = buildTrackingMediaReference(
@@ -960,6 +971,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         val watchedDeleteKeys = episodePairs.map { (season, episode) ->
             WatchedMutationKey(contentId, season, episode)
         }
+        recordProfileRemoval(profileId, contentId, remoteDeleteKeys, removeWatched = true)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         mutationStore.queueWatchedDeletes(watchedDeleteKeys, profileId)
         watchProgressPreferences.removeProgressBatch(contentId, episodePairs, profileId)
@@ -1025,6 +1037,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
             progressPercent = 100f,
             lastWatched = now
         )
+        householdOutbox?.changes(profileId, listOfNotNull(completed.profileChange("manual")))
         mutationStore.queueProgressUpserts(mapOf(progressKey to completed), profileId)
         if (profileManager.activeProfileId.value == profileId) {
             optimisticContinueWatchingUpdates.tryEmit(completed)
@@ -1033,6 +1046,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         watchProgressPreferences.saveProgress(completed, profileId = profileId)
         val watchedItem = completed.toWatchedItem(watchedAt = now)
         watchedItemsPreferences.markAsWatched(watchedItem, profileId = profileId)
+        householdOutbox?.changes(profileId, listOfNotNull(watchedItem.profileChange("manual")))
         mutationStore.queueWatchedUpserts(listOf(watchedItem), profileId)
         if (broadcastTrackingHistory) {
             broadcastHistoryAdd(profileId, listOf(completed.toTrackingHistoryItem(now)))
@@ -1065,6 +1079,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
             )
         }
 
+        householdOutbox?.changes(profileId, completedList.mapNotNull { it.profileChange("manual") })
         mutationStore.queueProgressUpserts(completedList.associateBy(::progressKey), profileId)
         if (profileManager.activeProfileId.value == profileId) {
             activeProgressProvider()?.let { provider ->
@@ -1077,6 +1092,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         watchProgressPreferences.saveProgressBatch(completedList, profileId = profileId)
         val watchedItems = completedList.map { progress -> progress.toWatchedItem(watchedAt = now) }
         watchedItemsPreferences.markAsWatchedBatch(watchedItems, profileId = profileId)
+        householdOutbox?.changes(profileId, watchedItems.mapNotNull { it.profileChange("manual") })
         mutationStore.queueWatchedUpserts(watchedItems, profileId)
         broadcastHistoryAdd(profileId, completedList.map { it.toTrackingHistoryItem(now) })
         syncServerWatched(completedList.map { it.toServerWatchMark() }, played = true, profileId = profileId)
@@ -1307,6 +1323,21 @@ class WatchProgressRepositoryImpl @Inject constructor(
         } else {
             progress.contentId
         }
+    }
+
+    private suspend fun recordProfileRemoval(profile: Int, id: String, keys: List<String>, removeWatched: Boolean) {
+        val outbox = householdOutbox?.takeIf { it.enabled } ?: return
+        val episodeKey = Regex("_s([0-9]+)e([0-9]+)")
+        val episodes = keys.mapNotNull { key ->
+            val match = episodeKey.matchEntire(key.removePrefix(id)) ?: return@mapNotNull null
+            HouseholdMedia.from("series", id, match.groupValues[1].toIntOrNull(), match.groupValues[2].toIntOrNull())
+        }
+        val media = episodes.ifEmpty { listOfNotNull(HouseholdMedia.from("movie", id, null, null)) }
+        val at = System.currentTimeMillis()
+        outbox.changes(profile, media.flatMap { item ->
+            if (removeWatched) listOf(item.removal("progress", at, "manual"), item.removal("watched", at, "manual"))
+            else listOf(item.removal("progress", at, "manual"))
+        })
     }
 
     private suspend fun resolveRemoteDeleteKeys(

@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.navigation
 
+import com.nuvio.tv.core.player.routeKey
+
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.components.PlaybackAvailabilityProvider
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
@@ -635,6 +637,7 @@ private fun PlaybackNavHost(
                                 contentLanguage = playbackInfo.contentLanguage,
                                 profileId = playbackInfo.profileId,
                                 audioDelayMs = playbackInfo.audioDelayMs,
+                                householdSource = playbackInfo.householdSource?.routeKey(),
                                 audioDelayLanguage = playbackInfo.audioDelayLanguage
                             )
                         )
@@ -678,6 +681,7 @@ private fun PlaybackNavHost(
                                 contentLanguage = playbackInfo.contentLanguage,
                                 profileId = playbackInfo.profileId,
                                 audioDelayMs = playbackInfo.audioDelayMs,
+                                householdSource = playbackInfo.householdSource?.routeKey(),
                                 audioDelayLanguage = playbackInfo.audioDelayLanguage
                             )
                         ) {
@@ -837,6 +841,11 @@ private fun PlaybackNavHost(
                     defaultValue = null
                 },
                 navArgument("audioDelayMs") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("householdSource") {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null

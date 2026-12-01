@@ -2720,4 +2720,31 @@
         <item quantity="one">%1$d resultat</item>
         <item quantity="other">%1$d resultater</item>
     </plurals>
+    <string name="segment_mark">Markér segment</string>
+    <string name="segment_mark_end">Markér slut</string>
+    <string name="segment_recap">Recap</string>
+    <string name="segment_intro">Intro</string>
+    <string name="segment_credits">Rulletekster</string>
+    <string name="segment_start">Start</string>
+    <string name="segment_end">Slut</string>
+    <string name="segment_send">Send</string>
+    <string name="segment_close">Luk</string>
+    <string name="segment_cancel">Annuller</string>
+    <string name="segment_sending">Sender…</string>
+    <string name="segment_retry">Send igen</string>
+    <string name="segment_sent">TheIntroDB har modtaget dit bidrag til gennemgang.</string>
+    <string name="segment_key">Personlig API-nøgle</string>
+    <string name="segment_key_hint">Opret en personlig API-nøgle på din konto på theintrodb.org. Efter et godkendt svar gemmer TV’et nøglen for denne profil.</string>
+    <string name="segment_key_required">Indtast din nøgle for at sende segmentet.</string>
+    <string name="segment_key_rejected">TheIntroDB afviste adgangen. Kontrollér din personlige nøgle og konto.</string>
+    <string name="segment_key_storage">Den gemte nøgle kunne ikke læses. Indtast din personlige nøgle.</string>
+    <string name="segment_invalid">Kontrollér tiderne. Segmentet skal vare mindst 5 sekunder. Grænsen er 5 minutter for en intro, 20 for en recap og 30 for rulletekster.</string>
+    <string name="segment_conflict">TheIntroDB meldte om konflikt med et eksisterende bidrag. Kontrollér dine bidrag før en ny afsendelse.</string>
+    <string name="segment_rate_limit">TheIntroDB har nået sin forespørgselsgrænse. Prøv igen senere.</string>
+    <string name="segment_uncertain">Kvitteringen mangler. TheIntroDB kan have modtaget segmentet. Kontrollér dine bidrag før en ny afsendelse.</string>
+    <string name="segment_suggestion">Forslag · %1$s</string>
+    <string name="segment_skip_preview">Spring forsmag over</string>
+    <string name="segment_sent_key_unsaved">TheIntroDB har modtaget bidraget. Nøglen kunne ikke gemmes på TV’et.</string>
+    <string name="segment_locked">TheIntroDB har låst denne konto for bidrag.</string>
+    <string name="segment_rejected">TheIntroDB afviste bidraget. Kontrollér afsnittet og segmentets tider.</string>
 </resources>

@@ -80,6 +80,7 @@ import com.nuvio.tv.ui.components.MDBListRatingsRow
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
@@ -113,6 +114,7 @@ fun HeroContentSection(
     isMovieWatched: Boolean,
     isMovieWatchedPending: Boolean,
     onToggleMovieWatched: () -> Unit,
+    onViewingHistory: (() -> Unit)? = null,
     trailerAvailable: Boolean = false,
     onTrailerClick: () -> Unit = {},
     showRandomEpisodeButton: Boolean = false,
@@ -312,6 +314,15 @@ fun HeroContentSection(
                                 toggleable = true,
                                 selectedContainerColor = Color.White,
                                 selectedContentColor = Color.Black,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
+
+                        if (meta.apiType == "movie" && onViewingHistory != null) {
+                            ActionIconButton(
+                                icon = Icons.Outlined.Schedule,
+                                contentDescription = stringResource(R.string.household_history),
+                                onClick = onViewingHistory,
                                 onFocused = onHeroActionFocused
                             )
                         }

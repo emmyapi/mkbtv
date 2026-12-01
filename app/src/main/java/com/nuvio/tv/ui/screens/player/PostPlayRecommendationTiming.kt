@@ -96,37 +96,5 @@ private fun movieRecommendationTriggerPositionMs(
         PlayerSettings.MAX_POST_PLAY_MOVIE_THRESHOLD_PERCENT
     )
     val fallbackPositionMs = kotlin.math.ceil(durationMs * (threshold / 100.0)).toLong()
-    val validIntervals = skipIntervals.filter {
-        it.startTime.isFinite() && it.endTime.isFinite() &&
-            it.startTime >= 0.0 && it.endTime > it.startTime &&
-            it.startTime * 1_000.0 < durationMs
-    }
-    val credits = validIntervals.filter {
-        it.type == "movie-credits" &&
-            it.endTime * 1_000.0 <= durationMs + PlayerNextEpisodeRules.END_OF_VIDEO_EPSILON_MS
-    }
-    val firstCreditsStart = credits.minOfOrNull { it.startTime }
-    val scenes = validIntervals.filter {
-        it.type == "post-credits" && (firstCreditsStart == null || it.startTime >= firstCreditsStart)
-    }
-    if (scenes.isNotEmpty()) {
-        // Keep a playable scene even when its submitted end exceeds this release's runtime.
-        return (scenes.maxOf { it.endTime } * 1_000.0).toLong().coerceAtMost(durationMs)
-    }
-    if (credits.isEmpty()) return fallbackPositionMs
-
-    val latestCreditsEndMs = (credits.maxOf { it.endTime } * 1_000.0).toLong()
-    val postCreditsGapMs = durationMs - latestCreditsEndMs
-    val userThresholdMs = when (episodeThresholdMode) {
-        NextEpisodeThresholdMode.PERCENTAGE ->
-            ((1.0 - episodeThresholdPercent.coerceIn(97f, 100f) / 100.0) * durationMs).toLong()
-        NextEpisodeThresholdMode.MINUTES_BEFORE_END ->
-            (episodeThresholdMinutesBeforeEnd.coerceIn(0f, 3.5f) * 60_000f).toLong()
-    }
-    // An unexplained tail may contain a scene: use the later episode threshold, not the movie setting.
-    return if (postCreditsGapMs > userThresholdMs) {
-        (durationMs - userThresholdMs).coerceAtLeast(latestCreditsEndMs)
-    } else {
-        (credits.minOf { it.startTime } * 1_000.0).toLong()
-    }
+    return terminalCreditsTriggerMs(skipIntervals, durationMs) ?: fallbackPositionMs
 }

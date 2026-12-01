@@ -14,6 +14,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     flushPlaybackState: Boolean,
     keepTorrentStream: Boolean = false
 ) {
+    playbackMeasurement.interrupt(System.currentTimeMillis(), currentPlaybackPositionMs(), android.os.SystemClock.elapsedRealtime())
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
 
     // Preserve current subtitle selection across any rebuild. When the user explicitly
@@ -47,6 +48,7 @@ internal fun PlayerRuntimeController.releasePlayer(
         }
     }
 
+    clearChapterSkipState()
     isReleasingPlayer = true
     com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
     if (flushPlaybackState) {

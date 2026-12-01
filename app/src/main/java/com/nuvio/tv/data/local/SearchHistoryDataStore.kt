@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.local
 
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -28,6 +29,23 @@ class SearchHistoryDataStore @Inject constructor(
     private val gson = Gson()
     private val recentSearchesKey = stringPreferencesKey("recent_searches")
 
+    private val changedAt = longPreferencesKey("household_recent_at")
+
+    internal suspend fun profileSearches(profile: Int): Pair<Long, List<String>> {
+        val prefs = store(profile).data.first()
+        val queries = parseRecentSearches(prefs[recentSearchesKey])
+        return (prefs[changedAt] ?: if (queries.isEmpty()) 0L else 1L) to queries
+    }
+
+    internal suspend fun applyProfileSearches(profile: Int, at: Long, queries: List<String>) {
+        store(profile).edit { prefs ->
+            if ((prefs[changedAt] ?: 0L) < at) {
+                prefs[recentSearchesKey] = gson.toJson(queries)
+                prefs[changedAt] = at
+            }
+        }
+    }
+
     val recentSearches: Flow<List<String>> = profileManager.activeProfileId.flatMapLatest { profileId ->
         factory.get(profileId, FEATURE).data.map { prefs ->
             parseRecentSearches(prefs[recentSearchesKey])
@@ -38,28 +56,23 @@ class SearchHistoryDataStore @Inject constructor(
         val normalized = query.trim()
         if (normalized.isEmpty()) return
 
-        val current = recentSearches.first()
-        val updated = buildList {
-            add(normalized)
-            addAll(
-                current.filterNot { existing ->
-                    existing.equals(normalized, ignoreCase = true) ||
-                        // Live search saves each query the user pauses on, and on a remote every
-                        // prefix of a word is one of those. Collapse them into the query actually
-                        // landed on instead of listing "f", "fr", "fri" alongside "frieren".
-                        normalized.startsWith(existing, ignoreCase = true)
-                }
-            )
-        }.take(maxItems.coerceAtLeast(1))
-
         store().edit { prefs ->
-            prefs[recentSearchesKey] = gson.toJson(updated)
+            val current = parseRecentSearches(prefs[recentSearchesKey])
+            val updated = buildList {
+                add(normalized)
+                addAll(current.filterNot { normalized.startsWith(it, ignoreCase = true) })
+            }.take(maxItems.coerceAtLeast(1))
+            if (updated != current) {
+                prefs[recentSearchesKey] = gson.toJson(updated)
+                prefs[changedAt] = maxOf(System.currentTimeMillis(), (prefs[changedAt] ?: 0L) + 1)
+            }
         }
     }
 
     suspend fun clearRecentSearches() {
         store().edit { prefs ->
             prefs.remove(recentSearchesKey)
+            prefs[changedAt] = maxOf(System.currentTimeMillis(), (prefs[changedAt] ?: 0L) + 1)
         }
     }
 
@@ -71,6 +84,7 @@ class SearchHistoryDataStore @Inject constructor(
             val updated = parseRecentSearches(prefs[recentSearchesKey])
                 .filterNot { it.equals(normalized, ignoreCase = true) }
 
+            prefs[changedAt] = maxOf(System.currentTimeMillis(), (prefs[changedAt] ?: 0L) + 1)
             if (updated.isEmpty()) {
                 prefs.remove(recentSearchesKey)
             } else {

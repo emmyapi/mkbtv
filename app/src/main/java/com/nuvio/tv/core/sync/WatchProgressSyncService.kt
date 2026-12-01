@@ -47,7 +47,8 @@ class WatchProgressSyncService @Inject constructor(
     private val traktSettingsDataStore: TraktSettingsDataStore,
     private val profileManager: ProfileManager,
     private val syncClientIdentity: SyncClientIdentity,
-    private val mutationStore: WatchStateMutationStore
+    private val mutationStore: WatchStateMutationStore,
+    private val householdOutbox: HouseholdProfileOutbox? = null
 ) {
     private val deltaSyncMutex = Mutex()
     private val outboundSyncMutexes = ConcurrentHashMap<Int, Mutex>()
@@ -436,6 +437,17 @@ class WatchProgressSyncService @Inject constructor(
                     break
                 }
 
+                householdOutbox?.changes(profileId, events.sortedBy { it.eventId }.mapNotNull { event ->
+                    val media = HouseholdMedia.from(event.contentType, event.contentId, event.season, event.episode)
+                        ?: return@mapNotNull null
+                    // A delete of the redundant series-level Nuvio mirror does not remove its episode.
+                    if (media.episode != null && media.progressKey != event.progressKey) return@mapNotNull null
+                    when (event.operation.lowercase()) {
+                        WATCH_PROGRESS_EVENT_DELETE -> media.removal("progress", event.lastWatched + 1, "cloud", event.eventId)
+                        WATCH_PROGRESS_EVENT_UPSERT -> event.toWatchProgress().profileChange("cloud", event.eventId)
+                        else -> null
+                    }
+                })
                 val pageChanges = linkedMapOf<String, WatchProgress?>()
                 events.forEach { event ->
                     if (event.operation.equals(WATCH_PROGRESS_EVENT_DELETE, ignoreCase = true)) {

@@ -485,6 +485,8 @@ private fun EpisodeStreamsView(
                 }) { index, stream ->
                     StreamItem(
                         stream = stream,
+                        pendingSource = uiState.pendingHouseholdSource.takeIf { uiState.error == null && uiState.episodeStreamsForVideoId == uiState.currentVideoId },
+                        playingSource = uiState.playingHouseholdSource.takeIf { uiState.episodeStreamsForVideoId == uiState.currentVideoId },
                         focusRequester = streamFocusRequesters.getValue(streamKeys[index]),
                         showFileSizeBadges = uiState.showFileSizeBadges,
                         showAddonLogo = uiState.showAddonLogo,

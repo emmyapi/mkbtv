@@ -116,7 +116,11 @@ fun BehaviorHintsDto.toDomain(): StreamBehaviorHints = StreamBehaviorHints(
     filename = filename,
     audioDelayMs = audioDelayMs.toStreamAudioDelayMs(),
     audioDelayLanguage = audioDelayLanguage.toStreamAudioDelayLanguage(),
-    nuvioSourceId = nuvioSourceId
+    nuvioSourceId = nuvioSourceId,
+    nuvioTorrentId = nuvioTorrentId,
+    nuvioFileId = nuvioFileId,
+    nuvioSeasonPack = nuvioSeasonPack,
+    nuvioBitrateBps = nuvioBitrateBps
 )
 
 fun ProxyHeadersDto.toDomain(): ProxyHeaders = ProxyHeaders(

@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.householdSource
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -508,7 +510,7 @@ fun StreamScreen(
                             if (playbackInfo != null) {
                                 viewModel.persistManualSelection(stream)
                                 pendingRestoreOnResume = true
-                                routePlayback(playbackInfo)
+                                routePlayback(playbackInfo.copy(householdSource = playbackInfo.householdSource?.copy(explicit = true)))
                                 viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
                             }
                         }
@@ -1130,6 +1132,7 @@ private fun StreamsList(
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
+    var selectedSource by remember(shouldRestoreFocusedStream, streams) { mutableStateOf<com.nuvio.tv.core.sync.HouseholdSource?>(null) }
     val streamListState = rememberLazyListState()
     val streamKeys = remember(streams) {
         val seen = mutableMapOf<String, Int>()
@@ -1323,7 +1326,8 @@ private fun StreamsList(
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
-                    onClick = { onStreamSelected(stream) },
+                    selectedSource = selectedSource,
+                    onClick = { selectedSource = stream.householdSource(); onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
                         else -> streamFocusRequesters.getOrPut(streamKeys[index]) { FocusRequester() }
@@ -1370,6 +1374,7 @@ private fun StreamCard(
     showAddonLogo: Boolean,
     badgePlacement: StreamBadgePlacement,
     reserveBadgeSpace: Boolean = false,
+    selectedSource: com.nuvio.tv.core.sync.HouseholdSource? = null,
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
@@ -1452,6 +1457,7 @@ private fun StreamCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
             ) {
+                HouseholdSourceIndicators(stream, pending = selectedSource)
                 if (hasBadges && badgePlacement == StreamBadgePlacement.TOP) {
                     if (stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null)) {
                         StreamBadgeChips(

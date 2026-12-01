@@ -355,7 +355,7 @@ internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boo
 }
 
 internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionMs: Long, durationMs: Long) {
-    if (_playbackTimeline.value.isLive) return
+    if (_playbackTimeline.value.isLive || _uiState.value.segmentDraft != null) return
     if (!hasRenderedFirstFrame) return
     // Short debrid/error clips must never arm next-episode auto-play (see #2819).
     // Prefer the largest known duration; the per-poll value can drop transiently.
@@ -462,7 +462,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
-    if (skipIntervals.isEmpty()) {
+    if (skipIntervals.isEmpty() || _uiState.value.segmentDraft != null) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
         }
@@ -492,7 +492,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         val segmentType = AutoSkipSegmentType.fromSkipIntervalType(active.type)
         val activeKey = active.autoSkipKey()
         if (
-            segmentType != null &&
+            active.automatic && segmentType != null &&
             segmentType in autoSkipSegmentTypes &&
             activeKey !in autoSkippedIntervalKeys &&
             !isPartyControlLocked
@@ -501,24 +501,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
             skipInterval(active)
         }
     } else if (currentActive != null) {
-        // When the same segment type exists just ahead (within 2s), swap to keep the button
-        // visible during the brief gap when chapters replace an API interval with a slightly
-        // later start time. The 2s tolerance covers the typical 1s "Scene 1" -> "Recap" gap.
-        val positionSec = positionMs / 1000.0
-        val replacement = skipIntervals.firstOrNull {
-            segmentCategory(it.type) == segmentCategory(currentActive.type) &&
-                positionSec < it.startTime &&
-                it.startTime - positionSec <= 2.0
-        }
-        if (replacement != null) {
-            val targetsPostCredits = replacement.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs()) != null
-            _uiState.update { it.copy(
-                activeSkipInterval = replacement,
-                activeSkipTargetsPostCredits = targetsPostCredits
-            ) }
-        } else {
-            _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
-        }
+        _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
     }
 }
 

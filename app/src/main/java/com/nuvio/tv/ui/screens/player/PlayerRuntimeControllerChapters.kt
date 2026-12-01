@@ -117,12 +117,15 @@ private fun PlayerRuntimeController.tryComputeChapterSkipIntervals(): Boolean {
  * becomes known, then stops. Guarded by skipIntroEnabled.
  */
 internal fun PlayerRuntimeController.recomputeChapterSkipIntervalsIfNeeded() {
+    refreshFileSegments()
     if (!skipIntroEnabled) return
     if (skipChaptersComputedForDuration > 0L) return // already computed for this stream
     tryComputeChapterSkipIntervals()
 }
 
 internal fun PlayerRuntimeController.clearChapterSkipState() {
+    exoChapterLoadJob?.cancel()
+    invalidateFileSegments()
     skipDetectionChapters = emptyList()
     chapterSkipIntervals = emptyList()
     skipChaptersComputedForDuration = 0L

@@ -499,21 +499,15 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                 fetchParentalGuide(contentId, contentType, currentSeason, currentEpisode)
             }
 
-            if (!skipIntroEnabled) {
-                if (skipIntervals.isNotEmpty() || _uiState.value.activeSkipInterval != null) {
-                    skipIntervals = emptyList()
-                    apiSkipIntervals = emptyList()
-                    chapterSkipIntervals = emptyList()
-                    skipChaptersComputedForDuration = 0L
-                    skipIntroFetchedKey = null
-                    autoSkippedIntervalKeys.clear()
-                    _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
-                }
-            } else {
-                if (!wasEnabled || skipIntroFetchedKey == null) {
-                    _uiState.update { it.copy(skipIntervalDismissed = false) }
-                    fetchSkipIntervals(contentId, currentSeason, currentEpisode)
-                }
+            if (skipIntroEnabled != wasEnabled) {
+                segmentLookupJob?.cancel()
+                segmentFile = null
+                skipIntervals = emptyList()
+                apiSkipIntervals = emptyList()
+                chapterSkipIntervals = emptyList()
+                skipChaptersComputedForDuration = 0
+                autoSkippedIntervalKeys.clear()
+                _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
             }
         }
     }
@@ -625,96 +619,6 @@ private fun PlayerRuntimeController.loadCloudLibraryResumeProgress(): WatchProgr
         lastWatched = saved.updatedAtMs,
         progressPercent = if (saved.durationMs <= 0L) 5f else null
     )
-}
-
-internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int?, episode: Int?) {
-    if (!skipIntroEnabled) return
-    if (id.isNullOrBlank()) return
-
-    // Prefer videoId over contentId - videoId carries the season/episode-specific ID
-    val effectiveId = currentVideoId?.takeIf { it.isNotBlank() } ?: id
-
-    if (contentType.equals("movie", ignoreCase = true)) {
-        val key = "movie:$id:$effectiveId"
-        if (skipIntroFetchedKey == key) return
-        skipIntroFetchedKey = key
-        scope.launch {
-            val api = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getMovieSkipIntervals(id, effectiveId)
-            } ?: emptyList()
-            setApiSkipIntervals(api)
-        }
-        return
-    }
-
-    val metaImdbId = contentType?.let { type ->
-        metaRepository.getCachedMeta(type, id)?.imdbId
-            ?: metaRepository.getCachedMeta(type, effectiveId.substringBefore(':'))?.imdbId
-    }?.takeIf { it.startsWith("tt") }
-
-    // MAL ID format: "mal:57658:1" (malId:episode)
-    if (effectiveId.startsWith("mal:")) {
-        val parts = effectiveId.split(":")
-        val malId = parts.getOrNull(1) ?: return
-        val malEpisode = parts.getOrNull(2)?.toIntOrNull() ?: episode ?: return
-        val key = "mal:$malId:$malEpisode"
-        if (skipIntroFetchedKey == key) return
-        skipIntroFetchedKey = key
-        val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
-            val api = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getSkipIntervalsForMal(malId, malEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
-            } ?: emptyList()
-            setApiSkipIntervals(api)
-        }
-        return
-    }
-
-    // Kitsu ID format: "kitsu:12345:1" (kitsuId:episode)
-    if (effectiveId.startsWith("kitsu:")) {
-        val parts = effectiveId.split(":")
-        val kitsuId = parts.getOrNull(1) ?: return
-        val kitsuEpisode = parts.getOrNull(2)?.toIntOrNull() ?: episode ?: return
-        val key = "kitsu:$kitsuId:$kitsuEpisode"
-        if (skipIntroFetchedKey == key) return
-        skipIntroFetchedKey = key
-        val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
-            val api = withTimeoutOrNull(15_000L) {
-                skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, kitsuEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
-            } ?: emptyList()
-            setApiSkipIntervals(api)
-        }
-        return
-    }
-
-    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") } ?: return
-    if (season == null || episode == null) return
-
-    val key = "$imdbId:$season:$episode"
-    if (skipIntroFetchedKey == key) return
-    skipIntroFetchedKey = key
-
-    scope.launch {
-        val api = withTimeoutOrNull(15_000L) {
-            skipIntroRepository.getSkipIntervals(imdbId, season, episode)
-        } ?: emptyList()
-        setApiSkipIntervals(api)
-    }
-}
-
-/** Store API results and recompute the merged skipIntervals. */
-private fun PlayerRuntimeController.setApiSkipIntervals(api: List<SkipInterval>) {
-    apiSkipIntervals = api
-    recomputeMergedSkipIntervals()
-}
-
-/** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */
-internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
-    val isMovie = contentType.equals("movie", ignoreCase = true)
-    val merged = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
-    if (merged == skipIntervals) return
-    skipIntervals = merged
 }
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {

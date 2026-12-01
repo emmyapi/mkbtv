@@ -20,7 +20,7 @@ class Fake:
         self.failure=None
         self.torrent={'id':7,'hash':HASH,'download_finished':True,'download_present':True,'files':[{'id':2,'name':'folder/'+NAME,'size':1000}]}
         self.link='https://nord.tb-cdn.st/video'
-    def __call__(self,method,url,headers=None,body=None):
+    def __call__(self,method,url,headers=None,body=None,timeout=None):
         self.calls.append((method,url,body))
         if '/stream/' in url:return {'streams':self.raw}
         if self.failure:raise self.failure
@@ -41,6 +41,38 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(rows[0]),{'name','description','url','behaviorHints'})
         self.assertNotIn('P2P',rows[0]['description'])
         self.assertFalse(any('createtorrent' in x[1] for x in self.fake.calls))
+    def test_preferred_pack_uses_exact_episode_even_when_the_index_omits_it(self):
+        second = NAME.replace('E01','E02')
+        self.fake.cache[HASH]['files'] = [{'name': NAME, 'size': 100}, {'name': second, 'size': 200}]
+        original, = self.g.streams('series','tt123:1:1')['streams']
+        hints = original['behaviorHints']
+        self.assertTrue(hints['nuvioSeasonPack'])
+        pack = hints['nuvioTorrentId']
+        self.fake.raw.clear()
+        self.assertEqual(self.g.streams('series','tt999:1:2', pack)['streams'], [])
+        selected, = self.g.streams('series','tt123:1:2', pack)['streams']
+        next_hints = selected['behaviorHints']
+        self.assertEqual(next_hints['nuvioTorrentId'], pack)
+        self.assertNotEqual(next_hints['nuvioFileId'], hints['nuvioFileId'])
+        self.assertEqual(next_hints['filename'], second)
+        self.assertEqual(self.g.verify(selected['url'].split('/play/')[1])['e'], 2)
+        self.fake.cache[HASH]['files'].append({'name': second.replace('REMUX','OTHER'), 'size': 300})
+        self.assertEqual(self.g.streams('series','tt123:1:2', pack)['streams'], [])
+        self.fake.cache.clear()
+        self.assertEqual(self.g.streams('series','tt123:1:2', pack)['streams'], [])
+        self.assertFalse(any('createtorrent' in url for _,url,_ in self.fake.calls))
+
+    def test_cold_pack_lookup_is_title_bound_and_never_uses_an_uncached_hash(self):
+        second = NAME.replace('E01','E02')
+        self.fake.raw.clear()
+        self.fake.torrent = [{'hash': HASH}]
+        self.fake.cache[HASH]['files'] = [{'name': NAME, 'size': 100}, {'name': second, 'size': 200}]
+        pack = guard.torrent_id_for('tt123', HASH)
+        self.assertEqual(self.g.streams('series','tt999:1:2', pack)['streams'], [])
+        row, = self.g.streams('series','tt123:1:2', pack)['streams']
+        self.assertEqual(row['behaviorHints']['filename'], second)
+        self.assertTrue(any('limit=100' in url for _,url,_ in self.fake.calls))
+
     def test_uncached_empty(self):
         self.fake.cache={}
         self.assertEqual(self.g.streams('series','tt123:1:1'),{'streams':[]})

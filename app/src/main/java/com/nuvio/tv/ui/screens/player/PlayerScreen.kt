@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -241,6 +242,23 @@ fun PlayerScreen(
     val streamsFocusRequester = remember { FocusRequester() }
     val sourceStreamsFocusRequester = remember { FocusRequester() }
     val skipIntroFocusRequester = remember { FocusRequester() }
+    val segmentFocusRequester = remember { FocusRequester() }
+    var restoreSegmentFocus by remember { mutableStateOf(false) }
+    val segmentDialogOpen = uiState.segmentDraft?.endMs != null
+    if (segmentDialogOpen) {
+        SegmentEditorDialog(requireNotNull(uiState.segmentDraft), viewModel.controller::editSegment,
+            viewModel.controller::submitSegment) {
+            restoreSegmentFocus = true
+            viewModel.controller.closeSegmentEditor()
+        }
+    }
+    LaunchedEffect(segmentDialogOpen, restoreSegmentFocus) {
+        if (!segmentDialogOpen && restoreSegmentFocus) {
+            withFrameNanos { }
+            runCatching { segmentFocusRequester.requestFocus() }
+            restoreSegmentFocus = false
+        }
+    }
     val streamInfoFocusRequester = remember { FocusRequester() }
     val postPlayRecommendationFocusRequester = remember { FocusRequester() }
     val postPlayRecommendationPlayerWindowFocusRequester = remember { FocusRequester() }
@@ -301,7 +319,7 @@ fun PlayerScreen(
     }
     val shouldConfirmNextEpisodeOnEnd =
         uiState.playbackEnded &&
-            uiState.error == null &&
+            uiState.error == null && uiState.segmentDraft == null &&
             (uiState.streamAutoPlayMode != StreamAutoPlayMode.MANUAL ||
                 uiState.streamAutoPlayPreferBingeGroupForNextEpisode) &&
             !uiState.streamAutoPlayNextEpisodeEnabled &&
@@ -428,11 +446,12 @@ fun PlayerScreen(
         uiState.playbackEnded,
         uiState.error,
         uiState.pendingExitReason,
+        uiState.segmentDraft != null,
         shouldConfirmNextEpisodeOnEnd,
         postPlayRecommendationState.blocksNaturalCompletion
     ) {
         val explicitReason = uiState.pendingExitReason
-        val shouldDispatchNatural = uiState.playbackEnded &&
+        val shouldDispatchNatural = uiState.playbackEnded && uiState.segmentDraft == null &&
             uiState.error == null &&
             uiState.postPlayMode?.blocksNaturalCompletion() != true &&
             !postPlayRecommendationState.blocksNaturalCompletion &&
@@ -1604,6 +1623,7 @@ fun PlayerScreen(
                 playPauseFocusRequester = playPauseFocusRequester,
                 progressBarFocusRequester = progressBarFocusRequester,
                 streamInfoFocusRequester = streamInfoFocusRequester,
+                segmentFocusRequester = segmentFocusRequester,
                 reportCodeVisible = reportCodeVisible,
                 progressBarUpFocusRequester = when {
                     skipButtonActuallyVisible -> skipIntroFocusRequester
@@ -2761,6 +2781,7 @@ private fun PlayerControlsOverlay(
     playPauseFocusRequester: FocusRequester,
     progressBarFocusRequester: FocusRequester,
     streamInfoFocusRequester: FocusRequester,
+    segmentFocusRequester: FocusRequester,
     progressBarUpFocusRequester: FocusRequester? = null,
     onPlayPause: () -> Unit,
     onPlayNextEpisode: () -> Unit,
@@ -3002,6 +3023,14 @@ private fun PlayerControlsOverlay(
                         onDownKey = onHideControls,
                         onFocused = onResetHideTimer
                     )
+
+                    if (uiState.canMarkSegment && !isLivePlayback && !viewModel.controller.isPartyControlLocked) {
+                        Button(onClick = { viewModel.controller.markSegment() },
+                            modifier = Modifier.focusRequester(segmentFocusRequester)
+                                .onFocusChanged { if (it.isFocused) onResetHideTimer() }) {
+                            Text(stringResource(if (uiState.segmentDraft == null) R.string.segment_mark else R.string.segment_mark_end))
+                        }
+                    }
 
                     if (showNextEpisodeButton) {
                         ControlButton(

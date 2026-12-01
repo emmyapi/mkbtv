@@ -80,21 +80,23 @@ class MergeSkipIntervalsTest {
     }
 
     @Test
-    fun `movie mode prefers API entirely when it has data`() {
+    fun `movie chapters preserve the API scene and resume credits afterwards`() {
         val api = listOf(
             interval("movie-credits", 5400.0, 5700.0, "introdb"),
             interval("post-credits", 5700.0, 5800.0, "introdb")
         )
         val chapters = listOf(interval("outro", 5400.0, 6000.0, "chapters"))
         val merged = mergeSkipIntervals(api, chapters, isMovie = true)
-        assertEquals(api, merged)
+        assertEquals(listOf(5400.0 to 5700.0, 5800.0 to 6000.0),
+            merged.filter { it.type == "movie-credits" }.map { it.startTime to it.endTime })
+        assertEquals(api.last(), merged.last())
     }
 
     @Test
     fun `movie mode falls back to chapters when API is empty`() {
         val chapters = listOf(interval("outro", 5400.0, 6000.0, "chapters"))
         val merged = mergeSkipIntervals(emptyList(), chapters, isMovie = true)
-        assertEquals(chapters, merged)
+        assertEquals(chapters.map { it.copy(type = "movie-credits") }, merged)
     }
 
     @Test

@@ -21,7 +21,6 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
-import com.nuvio.tv.data.repository.SkipIntroRepository
 import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.ui.screens.player.PlayerNextEpisodeRules
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,7 +47,7 @@ internal fun PlayerSettings.shouldSendSkipSegments(): Boolean = externalPlayerSe
 
 internal fun externalSkipIntervals(
     intervals: List<SkipInterval>
-): List<SkipInterval> = intervals.map {
+): List<SkipInterval> = intervals.filter { it.automatic && it.type != "post-credits" }.map {
     if (it.type == "movie-credits") it.copy(type = "end-credits") else it
 }
 
@@ -189,7 +188,6 @@ class ExternalPlaybackTracker @Inject constructor(
     private val metaRepository: MetaRepository,
     private val episodeShufflePlayback: EpisodeShufflePlayback,
     private val playerSettingsDataStore: PlayerSettingsDataStore,
-    private val skipIntroRepository: SkipIntroRepository,
     private val cloudLibraryRepository: CloudLibraryRepository,
     private val cloudPlaybackProgressStore: CloudLibraryPlaybackProgressStore,
     private val cloudPlaybackSessionStore: CloudLibraryPlaybackSessionStore,
@@ -219,7 +217,6 @@ class ExternalPlaybackTracker @Inject constructor(
          *  the external session died without ever returning, so the loader must not stay stuck. */
         private const val STALE_RETURN_WATCHDOG_MS = 8_000L
         /** Upper bound on how long resolving skip segments may delay an external launch. */
-        private const val SKIP_RESOLVE_TIMEOUT_MS = 4_000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -393,6 +390,7 @@ class ExternalPlaybackTracker @Inject constructor(
         nextEpisodeSnapshot: ExternalNextEpisodeSnapshot? = null,
         cloudSessionToken: String? = null,
         ownsTorrentStream: Boolean = false,
+        measuredIntervals: List<SkipInterval> = emptyList(),
         context: Context
     ): Boolean {
         this.ownsTorrentStream = false
@@ -416,22 +414,13 @@ class ExternalPlaybackTracker @Inject constructor(
             cloudSessionToken = cloudSessionToken
         )
 
-        // Resolve resume position (if not given) and intro/outro skip segments off the main
-        // thread, then launch. Skip resolution is bounded so it never stalls the launch for long
-        // and is cached, so an auto-next chain pays it only once.
         val launched = coroutineScope {
-            val positionDeferred = async {
-                when {
-                    startFromBeginning -> 0L
-                    resumePositionMs > 0L -> resumePositionMs
-                    else -> getResumePosition(metadata)
-                }
+            val position = when {
+                startFromBeginning -> 0L
+                resumePositionMs > 0L -> resumePositionMs
+                else -> getResumePosition(metadata)
             }
-            val skipSegmentsDeferred = async {
-                resolveSkipSegmentsJson(metadata)
-            }
-            val position = positionDeferred.await()
-            val skipSegmentsJson = skipSegmentsDeferred.await()
+            val skipSegmentsJson = resolveSkipSegmentsJson(measuredIntervals)
             if (shouldCancelPendingAutoLaunch(autoLaunch)) {
                 Log.d(AUTO_NEXT_TAG, "auto launch cancelled during player preparation")
                 false
@@ -466,51 +455,11 @@ class ExternalPlaybackTracker @Inject constructor(
         return launched
     }
 
-    /**
-     * Resolves intro/outro skip segments for [metadata] via the same repository the internal
-     * player uses, and serializes them to a JSON array string for the external player. Mirrors
-     * the id-format handling in `fetchSkipIntervals`. Returns null when forwarding is disabled, the
-     * content can't be identified, or nothing is found.
-     */
-    private suspend fun resolveSkipSegmentsJson(metadata: ExternalPlaybackMetadata): String? {
-        if (metadata.contentType.equals("cloud", ignoreCase = true)) return null
-        val settings = playerSettingsDataStore.playerSettings.first()
-        if (!settings.shouldSendSkipSegments()) return null
-
-        // videoId carries the episode-specific id (e.g. mal:/kitsu:/imdb); fall back to contentId.
-        val effectiveId = metadata.videoId.takeIf { it.isNotBlank() } ?: metadata.contentId
-
-        val intervals = withTimeoutOrNull(SKIP_RESOLVE_TIMEOUT_MS) {
-            when {
-                metadata.contentType.equals("movie", ignoreCase = true) ->
-                    skipIntroRepository.getMovieSkipIntervals(metadata.contentId, effectiveId)
-                effectiveId.startsWith("mal:") -> {
-                    val parts = effectiveId.split(":")
-                    val malId = parts.getOrNull(1) ?: return@withTimeoutOrNull null
-                    val ep = parts.getOrNull(2)?.toIntOrNull() ?: metadata.episode ?: return@withTimeoutOrNull null
-                    val imdb = metadata.contentId.takeIf { it.startsWith("tt") }
-                    skipIntroRepository.getSkipIntervalsForMal(malId, ep, imdbId = imdb, imdbSeason = metadata.season, imdbEpisode = metadata.episode)
-                }
-                effectiveId.startsWith("kitsu:") -> {
-                    val parts = effectiveId.split(":")
-                    val kitsuId = parts.getOrNull(1) ?: return@withTimeoutOrNull null
-                    val ep = parts.getOrNull(2)?.toIntOrNull() ?: metadata.episode ?: return@withTimeoutOrNull null
-                    val imdb = metadata.contentId.takeIf { it.startsWith("tt") }
-                    skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, ep, imdbId = imdb, imdbSeason = metadata.season, imdbEpisode = metadata.episode)
-                }
-                else -> {
-                    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
-                        ?: return@withTimeoutOrNull null
-                    val s = metadata.season ?: return@withTimeoutOrNull null
-                    val e = metadata.episode ?: return@withTimeoutOrNull null
-                    skipIntroRepository.getSkipIntervals(imdbId, s, e)
-                }
-            }
-        }
-        if (intervals.isNullOrEmpty()) return null
-
+    // A direct external launch has no measured timeline. An internal handoff carries only
+    // the in-memory observations from the exact file that the external player will receive.
+    private suspend fun resolveSkipSegmentsJson(intervals: List<SkipInterval>): String? {
         val forwardedIntervals = externalSkipIntervals(intervals)
-
+        if (forwardedIntervals.isEmpty() || !playerSettingsDataStore.playerSettings.first().shouldSendSkipSegments()) return null
         val arr = org.json.JSONArray()
         forwardedIntervals.forEach { iv ->
             arr.put(

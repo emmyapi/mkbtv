@@ -95,6 +95,7 @@ import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import com.nuvio.tv.core.sync.HouseholdMedia
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
@@ -573,6 +574,19 @@ fun MetaDetailsScreen(
             }
             uiState.meta != null -> {
                 val meta = uiState.meta!!
+                val historyProfile by viewModel.historyProfile.collectAsStateWithLifecycle(initialValue = null)
+                var history by remember(meta.id, historyProfile) { mutableStateOf<HouseholdMedia?>(null) }
+                val profile = historyProfile
+                history?.let { media ->
+                    if (profile != null) androidx.compose.runtime.key(profile, media) {
+                        val subtitle = if (media.season != null && media.episode != null)
+                            "${meta.name} · ${stringResource(R.string.season_episode_format, media.season, media.episode)}"
+                        else meta.name
+                        HouseholdHistoryDialog(subtitle, { cursor -> viewModel.viewingHistory(profile, media, cursor) }) {
+                            history = null
+                        }
+                    }
+                }
                 val context = LocalContext.current
                 val genresString = remember(meta.genres) {
                     meta.genres.takeIf { it.isNotEmpty() }
@@ -832,6 +846,9 @@ fun MetaDetailsScreen(
                     onPlayButtonFocused = { viewModel.onEvent(MetaDetailsEvent.OnPlayButtonFocused) },
                     onToggleWatchLater = { viewModel.onEvent(MetaDetailsEvent.OnToggleWatchLater) },
                     onOpenPlaylists = { viewModel.onEvent(MetaDetailsEvent.OnOpenPlaylists) },
+                    onViewingHistory = if (profile == null || HouseholdMedia.from(meta.apiType, meta.id, null, null) == null) null else { video ->
+                        history = HouseholdMedia.from(meta.apiType, meta.id, video?.season, video?.episode)
+                    },
                     onToggleMovieWatched = { viewModel.onEvent(MetaDetailsEvent.OnToggleMovieWatched) },
                     onToggleEpisodeWatched = { video ->
                         viewModel.onEvent(MetaDetailsEvent.OnToggleEpisodeWatched(video))
@@ -999,6 +1016,7 @@ private fun MetaDetailsContent(
     onPlayButtonFocused: () -> Unit,
     onToggleWatchLater: () -> Unit,
     onOpenPlaylists: () -> Unit,
+    onViewingHistory: ((Video?) -> Unit)?,
     onToggleMovieWatched: () -> Unit,
     onToggleEpisodeWatched: (Video) -> Unit,
     onMarkSeasonWatched: (Int) -> Unit,
@@ -2089,6 +2107,7 @@ private fun MetaDetailsContent(
                         isMovieWatched = isMovieWatched,
                         isMovieWatchedPending = isMovieWatchedPending,
                         onToggleMovieWatched = onToggleMovieWatched,
+                        onViewingHistory = onViewingHistory?.let { show -> { show(null) } },
                         mdbListRatings = visibleMdbListRatings,
                         mdbListRatingOrder = mdbListRatingOrder,
                         hideMetaInfoImdb = !showStandardOverallRatings,
@@ -2193,6 +2212,7 @@ private fun MetaDetailsContent(
                             },
                             showManualPlayOption = showManualPlayOption,
                             onToggleEpisodeWatched = onToggleEpisodeWatched,
+                            onViewingHistory = onViewingHistory,
                             onMarkSeasonWatched = onMarkSeasonWatched,
                             onMarkSeasonUnwatched = onMarkSeasonUnwatched,
                             isSeasonFullyWatched = isSeasonFullyWatched(selectedSeason),

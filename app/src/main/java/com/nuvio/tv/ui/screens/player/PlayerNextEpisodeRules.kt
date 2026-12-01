@@ -47,68 +47,7 @@ object PlayerNextEpisodeRules {
         // A duration below the current position is not a valid end-of-video signal.
         if (durationMs > 0L && positionMs > durationMs + END_OF_VIDEO_EPSILON_MS) return false
 
-        val outroSegments = skipIntervals.filter { it.type in OUTRO_SEGMENT_TYPES }
-
-        if (outroSegments.isNotEmpty()) {
-            if (durationMs <= 0L) return false
-
-            // Use the same post-credits detection as the skip-credits button so
-            // the next-episode card never appears over a post-credits scene.
-            val latestOutro = outroSegments.maxByOrNull { it.endTime }
-            val postCreditsScene = latestOutro?.followingPostCreditsScene(skipIntervals, durationMs)
-
-            if (postCreditsScene != null) {
-                val sceneEndMs = (postCreditsScene.endTime * 1_000.0).toLong()
-                    .coerceAtMost(durationMs)
-                val userTriggerMs = userThresholdPositionMs(
-                    durationMs, thresholdMode, thresholdPercent, thresholdMinutesBeforeEnd
-                )
-                val isHeuristic = postCreditsScene.provider == "heuristic"
-                val sceneDurationMs = sceneEndMs - (postCreditsScene.startTime * 1_000.0).toLong()
-                val userThresholdFromEndMs = durationMs - userTriggerMs
-                return if (isHeuristic && sceneDurationMs < userThresholdFromEndMs) {
-                    // Short heuristic scene (shorter than user threshold window):
-                    // card is not needed - autoplay will handle it at playback end.
-                    false
-                } else if (isHeuristic) {
-                    positionMs >= userTriggerMs
-                } else {
-                    positionMs >= maxOf(sceneEndMs, userTriggerMs)
-                }
-            }
-
-            val latestOutroEndMs = (outroSegments.maxOf { it.endTime } * 1_000.0).toLong()
-            val postOutroGapMs = durationMs - latestOutroEndMs
-
-            // Calculate the user's configured threshold as milliseconds from end.
-            val userThresholdMs = when (thresholdMode) {
-                NextEpisodeThresholdMode.PERCENTAGE -> {
-                    val clampedPercent = thresholdPercent.coerceIn(97f, 100f)
-                    ((1.0 - clampedPercent / 100.0) * durationMs).toLong()
-                }
-                NextEpisodeThresholdMode.MINUTES_BEFORE_END -> {
-                    val clampedMinutes = thresholdMinutesBeforeEnd.coerceIn(0f, 3.5f)
-                    (clampedMinutes * 60_000f).toLong()
-                }
-            }
-
-            return if (postOutroGapMs > userThresholdMs) {
-                when (thresholdMode) {
-                    NextEpisodeThresholdMode.PERCENTAGE -> {
-                        val clampedPercent = thresholdPercent.coerceIn(97f, 100f)
-                        (positionMs.toDouble() / durationMs.toDouble()) >= (clampedPercent / 100.0)
-                    }
-                    NextEpisodeThresholdMode.MINUTES_BEFORE_END -> {
-                        val clampedMinutes = thresholdMinutesBeforeEnd.coerceIn(0f, 3.5f)
-                        val remainingMs = durationMs - positionMs
-                        remainingMs <= (clampedMinutes * 60_000f).toLong()
-                    }
-                }
-            } else {
-                // Outro ends close to the file end — fire at earliest outro start.
-                positionMs / 1_000.0 >= outroSegments.minOf { it.startTime }
-            }
-        }
+        terminalCreditsTriggerMs(skipIntervals, durationMs)?.let { return positionMs >= it }
 
         // Fallback to the settings threshold when no outro data exists.
         if (durationMs <= 0L) return false
@@ -162,19 +101,17 @@ object PlayerNextEpisodeRules {
     /** How close to the duration MPV treats as the end of the file. */
     const val NEAR_END_MS = 500L
 
-    private fun userThresholdPositionMs(
-        durationMs: Long,
-        thresholdMode: NextEpisodeThresholdMode,
-        thresholdPercent: Float,
-        thresholdMinutesBeforeEnd: Float,
-    ): Long = when (thresholdMode) {
-        NextEpisodeThresholdMode.PERCENTAGE -> {
-            val clampedPercent = thresholdPercent.coerceIn(97f, 100f)
-            kotlin.math.ceil(durationMs * (clampedPercent / 100.0)).toLong()
-        }
-        NextEpisodeThresholdMode.MINUTES_BEFORE_END -> {
-            val clampedMinutes = thresholdMinutesBeforeEnd.coerceIn(0f, 3.5f)
-            durationMs - (clampedMinutes * 60_000f).toLong()
-        }
-    }
+}
+
+// When a credits track exists, only its final verified block can advance the player.
+// Unverified timings or an unexplained tail leave playback running until the actual end.
+internal fun terminalCreditsTriggerMs(intervals: List<SkipInterval>, duration: Long): Long? {
+    if (duration <= 0) return null
+    val credits = intervals.filter { it.type == "movie-credits" || it.type in PlayerNextEpisodeRules.OUTRO_SEGMENT_TYPES }
+    val latest = credits.maxByOrNull { it.endTime }
+    val lastScene = intervals.filter { it.type == "post-credits" }.maxOfOrNull { it.endTime }
+    if (latest == null) return lastScene?.let { duration }
+    if (!latest.automatic || latest.endTime * 1000 < duration - 500 ||
+        (lastScene != null && lastScene > latest.startTime)) return duration
+    return (latest.startTime * 1000).toLong().coerceIn(0, duration)
 }

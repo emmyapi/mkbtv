@@ -1163,6 +1163,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         reason: Int
                     ) {
                         if (isReleasingPlayer || reason != Player.DISCONTINUITY_REASON_SEEK) return
+                        playbackMeasurement.interrupt(System.currentTimeMillis(), oldPosition.positionMs, android.os.SystemClock.elapsedRealtime())
                         // Holding the seek button emits a discontinuity per step, and reading the
                         // span set on each one is real work on a cache holding thousands of spans.
                         val seekedToMs = newPosition.positionMs
@@ -1407,6 +1408,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (!isPlaying && !isReleasingPlayer) {
+                            playbackMeasurement.interrupt(System.currentTimeMillis(), currentPosition, android.os.SystemClock.elapsedRealtime())
+                        }
                         logScrobbleDiagnostic(
                             "exo_is_playing_changed",
                             "isPlaying=$isPlaying playbackState=$playbackState playWhenReady=$playWhenReady " +

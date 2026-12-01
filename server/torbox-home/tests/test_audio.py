@@ -82,6 +82,34 @@ class AudioTests(unittest.TestCase):
                 if expected_requests == 2:
                     self.assertEqual(read.call_args.args[2:4],(size-audio.TAIL_BYTES,size-1))
 
+    def test_reads_large_mp4_index_before_or_after_media_without_reading_media(self):
+        def box(kind, data):
+            return (len(data) + 8).to_bytes(4, 'big') + kind + data
+
+        header = box(b'ftyp', bytes(16))
+        media = box(b'mdat', bytes(3 * 1024 * 1024))
+        index = box(b'moov', bytes(4 * 1024 * 1024) + b'audio track metadata')
+        for boxes in ((media, index), (index, media)):
+            data = header + b''.join(boxes)
+            start = data.index(b'moov') - 4
+            head = data[:audio.HEAD_BYTES]
+            destination = io.BytesIO(head)
+            def read(a, b):
+                self.assertGreaterEqual(a, len(head))
+                self.assertGreaterEqual(a, start)
+                self.assertLess(b, start + len(index))
+                return data[a:b+1]
+            audio.load_mp4_index(destination, head, len(data), read)
+            destination.seek(start)
+            self.assertEqual(destination.read(len(index)), index)
+
+    def test_invalid_or_oversized_mp4_index_cannot_trigger_a_payload_read(self):
+        for length in (4, 10_000_000, 30_000_000):
+            head = length.to_bytes(4, 'big') + b'moov' + bytes(8)
+            with self.assertRaises(audio.ProbeUnavailable):
+                audio.load_mp4_index(io.BytesIO(head), head, 20_000_000,
+                                     lambda *_: self.fail('unexpected range'))
+
     def test_mp4_commentary_handler_does_not_identify_spoken_language(self):
         from subprocess import CompletedProcess
         result = CompletedProcess([], 0, b'{"streams":[{"tags":{"language":"eng","handler_name":"Director Commentary"}},'

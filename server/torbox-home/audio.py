@@ -165,6 +165,40 @@ def matroska_audio(head, size):
     return frozenset(languages)
 
 
+def load_mp4_index(file, head, size, read):
+    """Fill the sparse file with the real movie index, skipping media payloads."""
+    offset = 0
+    for _ in range(24):
+        if size - offset < 8:
+            break
+        end = min(offset + 16, size)
+        if end <= len(head):
+            header = head[offset:end]
+        else:
+            header = read(offset, end - 1)
+            file.seek(offset)
+            file.write(header)
+        length = int.from_bytes(header[:4], 'big')
+        header_size = 8
+        if length == 1:
+            header_size = 16
+            length = int.from_bytes(header[8:16], 'big')
+        elif length == 0:
+            length = size - offset
+        if not header_size <= length <= size - offset:
+            raise ProbeUnavailable
+        if header[4:8] == b'moov':
+            if length > 8 * 1024 * 1024:
+                raise ProbeUnavailable
+            start = max(offset + len(header), len(head))
+            if start < offset + length:
+                file.seek(start)
+                file.write(read(start, offset + length - 1))
+            return
+        offset += length
+    raise ProbeUnavailable
+
+
 def probe_audio(link, size, filename, opener, executable='ffprobe'):
     """Inspect a sparse, anonymous local file. ffprobe has no network protocols."""
     if type(size) is not int or not 0 < size < (1 << 50):
@@ -179,8 +213,20 @@ def probe_audio(link, size, filename, opener, executable='ffprobe'):
             # Preserve MP4 absolute box offsets without allocating the whole video.
             file.truncate(size)
             tracks = inspected_tracks(file.fileno(), executable, deadline, complete=len(head) == size)
-            if tracks is not None:
+            indexed_mp4 = head[4:8] == b'ftyp' and len(head) < size
+            if tracks or (not indexed_mp4 and tracks is not None):
                 return tracks
+            if indexed_mp4:
+                def read(start, end):
+                    return range_bytes(opener, link, start, end, size, deadline)
+                try:
+                    load_mp4_index(file, head, size, read)
+                except ProbeUnavailable:
+                    pass  # Some files can still be inspected using the bounded tail below.
+                else:
+                    tracks = inspected_tracks(file.fileno(), executable, deadline)
+                    if tracks is not None:
+                        return tracks
             if size > len(head) and filename.casefold().endswith(('.mp4', '.m4v', '.mov')):
                 offset = max(len(head), size - TAIL_BYTES)
                 tail = range_bytes(opener, link, offset, size - 1, size, deadline)

@@ -2,7 +2,9 @@
 from collections import Counter, OrderedDict
 from contextlib import closing
 from datetime import date
+from functools import lru_cache
 from hashlib import blake2b
+from math import log10
 import json
 import os
 from pathlib import Path
@@ -14,7 +16,7 @@ import discovery as d
 from discover_query import EXTRA_GENRES, GENRES, uri
 from for_you_pool import Cache, Titles, key, load_cards, local_titles
 from original_language import catalog_origins, original_languages
-from origin_countries import origin_affinity
+from origin_countries import country_codes, origin_affinity
 
 BLOCK = 60
 # Consecutive requests seek from the last votes/id pair. A direct jump can recreate
@@ -171,6 +173,108 @@ def seed_genres(meta):
     return {g: 1 / len(genres) for g in genres}
 
 
+def index_genres(directory, ids):
+    path = directory / 'catalog.sqlite3'
+    numbers = {int(uid[2:]) for _, uid in ids if uid.startswith('tt')}
+    if not numbers or not path.is_file():
+        return {}
+    with closing(sqlite3.connect(uri(path), uri=True)) as db:
+        return {(kind, imdb): set(labels.split(',')) for kind, imdb, labels in db.execute(
+            'SELECT type,imdb_id,genres FROM title WHERE id IN (SELECT value FROM json_each(?)) AND genres IS NOT NULL',
+            (json.dumps(sorted(numbers)),)) if labels}
+
+
+def catalog_genres(meta):
+    return {g for tag in seed_genres(meta) for g in GENRES.get(tag.casefold(), ())}
+
+
+def matches(column, values):
+    parts = [f"instr(',' || {column} || ',', ?) > 0" for _ in values]
+    return '(' + ' OR '.join(parts) + ')' if parts else '0'
+
+
+@lru_cache(maxsize=96)
+def regional_catalog(directory, snapshot_id, kind, genres, countries, languages):
+    """Reuse a bounded public shortlist until its underlying catalog snapshot changes."""
+    index, feeds = directory / 'catalog.sqlite3', directory / 'feeds.sqlite3'
+    if not index.is_file() or not feeds.is_file():
+        return ()
+    with closing(sqlite3.connect(uri(index), uri=True)) as db:
+        db.execute('ATTACH ? AS facts', (uri(feeds),))
+        if not db.execute("SELECT 1 FROM facts.sqlite_master WHERE type='table' AND name='origin_title'").fetchone():
+            return ()
+        # A shared Drama label alone is weak evidence when the seed has more specific genres.
+        core = sorted(set(genres) - {'Drama'} or genres)
+        query = ('WITH related AS (SELECT o.id,' + matches('o.countries', countries) + ' AS country_match,'
+                 + matches('o.languages', languages) + ' AS language_match FROM facts.origin_title o) '
+                 'SELECT t.imdb_id,t.type,t.name,t.year,t.genres,t.rating,t.votes,r.country_match,r.language_match '
+                 'FROM related r CROSS JOIN title t ON t.id=r.id WHERE (r.country_match OR r.language_match) '
+                 'AND t.adult=0 AND t.year<=? AND t.votes>0 AND ' + matches('t.genres', core) +
+                 ' ORDER BY r.country_match DESC,r.language_match DESC,t.votes DESC,t.id LIMIT 200')
+        args = [',' + value + ',' for value in countries + languages] + [date.today().year]
+        args.extend(',' + g + ',' for g in core)
+        def similarity(row):
+            overlap = len(set(row[4].split(',')).intersection(genres))
+            return 2 * overlap + (row[1] == kind) + row[7] + row[8] + log10(1 + row[6])
+        return tuple(sorted(db.execute(query, args), key=similarity, reverse=True))
+
+
+def detail_neighbours(directory, stamp, seed, titles, blocked, prefix, indexed):
+    def identity(meta):
+        return tuple(titles.resolve(key(meta['type'], meta['id'])).split('/'))
+    seed_key = identity(seed)
+    direct = {identity(m): m for m in prefix}
+    ids = set(direct) | {seed_key}
+    bulk = catalog_origins(directory, (uid for _, uid in ids))
+    def traits(typed, meta):
+        ident = '/'.join(typed)
+        places, langs = bulk.get(typed[1], ((), ()))
+        return (set(places) | set(meta.get('mkbtvOriginCountries', [])) | titles.countries[ident],
+                set(langs) | set(original_languages(meta)) | titles.languages[ident])
+    origins, languages = traits(seed_key, seed)
+    if not (origins or languages):
+        return {}
+    genres = indexed.get(seed_key) or catalog_genres(seed)
+    core = genres - {'Drama'} or genres
+    selected = {}
+    for typed, card in direct.items():
+        places, langs = traits(typed, card)
+        tags = indexed.get(typed) or catalog_genres(card)
+        if (origins & places or languages & langs) and (not core or not tags or core & tags):
+            selected['/'.join(typed)] = card
+            if len(selected) == d.CATALOG_PAGE_SIZE:
+                return selected
+    if not genres:
+        return selected
+    aliases = country_codes()[0]
+    codes = tuple(sorted({aliases[c.casefold()] for c in origins if c.casefold() in aliases}))
+    rows = regional_catalog(directory, stamp, seed['type'], tuple(sorted(genres)), codes, tuple(sorted(languages)))
+    for imdb, kind, name, year, tags, rating, *_ in rows:
+        ident = key(kind, imdb)
+        if ident in blocked or ident in selected:
+            continue
+        selected[ident] = direct.get((kind, imdb)) or {
+            'id': imdb, 'type': kind, 'name': name, 'releaseInfo': str(year),
+            'genres': tags.split(','), **({'imdbRating': str(rating)} if rating is not None else {})}
+        if len(selected) == d.CATALOG_PAGE_SIZE:
+            break
+    return selected
+
+
+def blend_page(nearby, read_other, skip, count, nearby_first):
+    """Interleave a seed-origin discovery every three cards, keeping a matching provider lead."""
+    if skip >= 3 * len(nearby):
+        return read_other(skip - len(nearby), count)
+    others = iter(read_other(0, max(2 * len(nearby), skip + count - len(nearby))))
+    window = []
+    for card in nearby:
+        first = next(others, None)
+        pair = (card, first) if nearby_first else (first, card)
+        window.extend(item for item in (*pair, next(others, None)) if item is not None)
+    window.extend(others)
+    return window[skip:skip + count]
+
+
 def page(root, profile, row, skip, *, seed=None):
     directory = Path(os.environ.get('MKBTV_CATALOG_DIR', root.parent / 'catalog'))
     prefs = profile.get('recommendations', {})
@@ -228,8 +332,20 @@ def page(root, profile, row, skip, *, seed=None):
             genres = {g: weight / total for g, weight in votes.most_common(3)}
     blocked.update(titles.resolve(ident) for ident in tuple(blocked))
 
+    indexed = {}
+    if family == 'more-like-this':
+        # The device and IMDb can classify the same title differently. Use its specific
+        # indexed genres for catalog retrieval, including when provider candidates run out.
+        typed_seed = tuple(titles.resolve(key(seed['type'], seed['id'])).split('/'))
+        typed_cards = {tuple(titles.resolve(ident).split('/')) for ident in ids}
+        indexed = index_genres(directory, typed_cards | {typed_seed})
+        labels = indexed.get(typed_seed)
+        if labels:
+            weights = seed_genres({'genres': sorted(labels - {'Drama'} or labels)})
+            genres = weights or genres
+
     extra_genres = sorted('genre:' + g.casefold() for g in genres if g.casefold() in EXTRA_GENRES)
-    taste = bool(prefs.get('origins') or prefs.get('languages'))
+    taste = family == 'more-like-this' or bool(prefs.get('origins') or prefs.get('languages'))
     stamp = snapshot(directory, extra_genres, taste, titles.links)
     if family.startswith('because-watched') or family == 'more-like-this':
         ranked = []
@@ -250,15 +366,26 @@ def page(root, profile, row, skip, *, seed=None):
             display.add(meta['id'])
         seen.update(aliases)
     size = d.CATALOG_PAGE_SIZE
-    items = prefix[skip:skip + size + 1]
-    if len(items) <= size:
-        items.extend(catalog_tail(root, directory, stamp, genres, blocked | seen, prefs, revision,
-                                  max(0, skip - len(prefix)), size + 1 - len(items),
-                                  browse_all=family == 'for-you' and not genres))
+    nearby = {}
+    nearby_first = False
+    if family == 'more-like-this':
+        nearby = detail_neighbours(directory, stamp, seed, titles, blocked, prefix, indexed)
+        if nearby:
+            nearby_first = not prefix or titles.resolve(key(prefix[0]['type'], prefix[0]['id'])) in nearby
+            prefix = [m for m in prefix if titles.resolve(key(m['type'], m['id'])) not in nearby]
+            seen.update(nearby)
+    def read_other(offset, count):
+        items = prefix[offset:offset + count]
+        if len(items) < count:
+            items.extend(catalog_tail(root, directory, stamp, genres, blocked | seen, prefs, revision,
+                                      max(0, offset - len(prefix)), count - len(items),
+                                      browse_all=family == 'for-you' and not genres))
+        return items
+    items = blend_page(list(nearby.values()), read_other, skip, size + 1, nearby_first)
     if stamp != snapshot(directory, extra_genres, taste, titles.links):
         raise d.DiscoveryError('CATALOG_REPLACED')
     return {'metas': items[:size], 'nextSkip': skip + min(size, len(items)), 'hasMore': len(items) > size,
-            'catalogSnapshot': stamp, 'rowRevision': revision}
+            'catalogSnapshot': stamp + ('-detail-seed-v1' if family == 'more-like-this' else ''), 'rowRevision': revision}
 
 
 def detail_response(root, pid, body):

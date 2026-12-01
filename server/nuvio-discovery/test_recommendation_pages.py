@@ -11,7 +11,7 @@ from unittest.mock import patch
 import discovery as d
 import for_you_pool as pool
 from origin_countries import origin_preferences
-from recommendation_pages import detail_response, ordered, page as home_page
+from recommendation_pages import blend_page, detail_response, ordered, page as home_page
 
 
 def card(number, **fields):
@@ -105,6 +105,60 @@ class RecommendationPageTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(page['metas']), d.CATALOG_PAGE_SIZE)
         self.assertTrue(all('Drama' in m['genres'] for m in page['metas']))
+
+    def test_detail_uses_the_open_title_across_providers_origins_languages_and_pages(self):
+        directory = self.root.parent / 'catalog'
+        with sqlite3.connect(directory / 'catalog.sqlite3') as db:
+            db.execute("UPDATE title SET genres='Drama,Fantasy,Horror' WHERE id=3")
+            db.execute("UPDATE title SET genres='Horror' WHERE id BETWEEN 6 AND 119")
+        with sqlite3.connect(directory / 'feeds.sqlite3') as db:
+            db.execute("INSERT INTO member VALUES ('chart',96648,'tt0000003','series','tv')")
+            db.execute("INSERT INTO origin_title VALUES(3,'KR','ko'),(4,'KR','ko')")
+            db.executemany("INSERT INTO origin_title VALUES(?,?,?)",
+                           [(n, 'KR,US' if n % 2 else '', 'ko' if n % 2 == 0 else '')
+                            for n in range(90, 120)])
+        # A cold profile supplies no household affinity. Global provider picks have no
+        # shared origin. Both language-only and co-production matches must enter the row.
+        profile = {'revision': 0, 'recommendations': {'blocked': ['movie/tt0000091']}}
+        d.atomic_json(self.root / 'data' / 'catalogs.json', {'profiles': {'2': profile}})
+        seed = card(3, type='series', genres=['Action & Adventure'])
+        direct = [card(9, type='series'), card(13)]
+        def detail(source, candidates, skip=0):
+            status, result = detail_response(self.root, 2, {'seed': source, 'candidates': candidates, 'skip': skip})
+            self.assertEqual(status, 200)
+            return [item['id'] for item in result['metas']]
+        regional = {card(n)['id'] for n in range(90, 120)}
+        first = detail(seed, direct)
+        self.assertEqual(first[0], direct[0]['id'])
+        self.assertIn(first[1], regional)
+        self.assertGreaterEqual(len(regional.intersection(first)), 6)
+        self.assertTrue(any(int(uid[2:]) % 2 == 0 for uid in regional.intersection(first)))
+        self.assertTrue(any(int(uid[2:]) % 2 == 1 for uid in regional.intersection(first)))
+        full = sum((detail(seed, direct, offset) for offset in range(0, 160, 20)), [])
+        self.assertEqual(len(full), len(set(full)))
+        self.assertTrue({seed['id'], card(91)['id'], card(4)['id']}.isdisjoint(full))
+        self.assertEqual(detail(seed, direct, 53), full[53:73])
+        self.assertEqual(detail(dict(seed, id='tmdb:96648'), direct), first)
+        self.assertEqual(detail(seed, [card(93, type='series'), *direct])[0], card(93)['id'])
+        self.assertIn(detail(seed, [])[0], regional)
+        self.assertNotIn(card(93)['id'], detail(card(4, name=seed['name']), [])[:5])
+
+    def test_interleaving_handles_short_providers_and_direct_jumps_to_exhaustion(self):
+        for regional_count in (0, 1, 4, 20):
+            for ordinary_count in (0, 1, 3, 10, 52):
+                for nearby_first in (True, False):
+                    nearby = list(range(1, regional_count + 1))
+                    ordinary = list(range(100, 100 + ordinary_count))
+                    def read(offset, count):
+                        return ordinary[offset:offset + count]
+                    expected = []
+                    for index, title in enumerate(nearby):
+                        group = ordinary[2 * index:2 * index + 2]
+                        group.insert(0 if nearby_first else 1, title)
+                        expected.extend(group)
+                    expected.extend(ordinary[2 * len(nearby):])
+                    for skip in range(len(expected) + 2):
+                        self.assertEqual(blend_page(nearby, read, skip, 21, nearby_first), expected[skip:skip + 21])
 
     def test_fractional_title_votes_and_origin_language_ordering_from_public_facts(self):
         # Shared IMDb evidence applies even to provider picks that have no country fields.

@@ -32,7 +32,10 @@ data class IntroDbSegmentsResponse(
     @Json(name = "intro") val intro: IntroDbSegment? = null,
     @Json(name = "recap") val recap: IntroDbSegment? = null,
     @Json(name = "outro") val outro: IntroDbSegment? = null,
-    @Json(name = "post_credits") val postCredits: IntroDbSegment? = null
+    @Json(name = "post_credits") val postCredits: IntroDbSegment? = null,
+    @Json(name = "no_intro") val noIntro: Boolean = false,
+    @Json(name = "no_recap") val noRecap: Boolean = false,
+    @Json(name = "no_outro") val noOutro: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

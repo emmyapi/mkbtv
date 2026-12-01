@@ -196,6 +196,8 @@ data class PlayerUiState(
     val parentalWarnings: List<ParentalWarning> = emptyList(),
     val showParentalGuide: Boolean = false,
     val parentalGuideHasShown: Boolean = false,
+    val canMarkSegment: Boolean = false,
+    val segmentDraft: SegmentDraft? = null,
     // Skip intro
     val activeSkipInterval: SkipInterval? = null,
     val activeSkipTargetsPostCredits: Boolean = false,

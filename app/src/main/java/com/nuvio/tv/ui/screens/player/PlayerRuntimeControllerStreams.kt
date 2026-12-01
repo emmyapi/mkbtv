@@ -1800,12 +1800,10 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     skipIntervals = emptyList()
     apiSkipIntervals = emptyList()
     clearChapterSkipState()
-    skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
 
     fetchParentalGuide(contentId, contentType, currentSeason, currentEpisode)
-    fetchSkipIntervals(contentId, currentSeason, currentEpisode)
 
     queuePlaybackRawEventLine(
         "LINK_SELECTED: source=in_player_source host=${playbackUrl.safeStreamTraceHost()} " +
@@ -1924,12 +1922,10 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     skipIntervals = emptyList()
     apiSkipIntervals = emptyList()
     clearChapterSkipState()
-    skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
 
     fetchParentalGuide(contentId, contentType, currentSeason, currentEpisode)
-    fetchSkipIntervals(contentId, currentSeason, currentEpisode)
 }
 
 internal fun PlayerRuntimeController.showEpisodeStreamPicker(
@@ -2042,6 +2038,7 @@ internal fun PlayerRuntimeController.cancelNextEpisodePreload() {
 }
 
 internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = false) {
+    if (!userInitiated && _uiState.value.segmentDraft != null) return
     if (isPartyControlLocked) {
         if (userInitiated) partyBlocksControl()
         return

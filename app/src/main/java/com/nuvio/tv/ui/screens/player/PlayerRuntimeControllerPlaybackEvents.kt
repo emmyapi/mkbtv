@@ -207,21 +207,13 @@ internal fun PlayerRuntimeController.skipActiveInterval(): Boolean {
 }
 
 internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boolean {
-    if (interval.type == "post-credits") return false
-    val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
-    val postCredits = interval.followingPostCreditsScene(skipIntervals, currentPlaybackDurationMs())
-    val targetTime = postCredits?.startTime ?: interval.endTime
-    val seekMs = if (targetTime == Double.MAX_VALUE) {
-        duration
-    } else {
-        (targetTime * 1000).toLong()
-    }
-    val seekParameters = if (postCredits != null || interval.type == "movie-credits") {
-        SeekParameters.EXACT
-    } else SeekParameters.NEXT_SYNC
-    val requested = seekMs.coerceAtMost(duration)
+    if (_uiState.value.segmentDraft != null || interval.type == "post-credits" || interval !in skipIntervals) return false
+    val position = currentPlaybackPositionMs() ?: return false
+    if (findActiveSkipInterval(listOf(interval), position) == null) return false
+    val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: return false
+    val requested = (interval.endTime * 1000).toLong().coerceAtMost(duration)
     val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return false else requested
-    seekPlaybackTo(target, seekParameters)
+    seekPlaybackTo(target, SeekParameters.EXACT, exact = true)
     scheduleProgressSyncAfterSeek()
     publishPartyPlayback(positionMs = target)
     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
@@ -1273,6 +1265,7 @@ internal fun PlayerRuntimeController.scheduleProgressSyncAfterSeek() {
 }
 
 fun PlayerRuntimeController.scheduleHideControls() {
+    if (_uiState.value.segmentDraft?.endMs != null) return
     hideControlsJob?.cancel()
     hideControlsJob = scope.launch {
         delay(3000)

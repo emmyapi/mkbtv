@@ -6,11 +6,32 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
+import java.io.IOException
+import kotlinx.coroutines.delay
+import retrofit2.Response
 
 internal data class HouseholdRelatedPage(
     val items: List<MetaPreview>, val nextSkip: Int, val hasMore: Boolean, val rowRevision: Long,
     val catalogSnapshot: String?
 )
+
+/** Reissue the exact page on a short transport or server interruption. */
+internal suspend inline fun <T> fetchHouseholdPage(
+    onFirstRetry: () -> Unit = {}, fetch: () -> Response<T>
+): Response<T> {
+    for (backoff in listOf(1_000L, 3_000L)) {
+        try {
+            val response = fetch()
+            if (response.code() != 429 && response.code() !in 500..599) return response
+            response.errorBody()?.close()
+        } catch (_: IOException) {
+            // A missing response leaves the cursor valid.
+        }
+        if (backoff == 1_000L) onFirstRetry()
+        delay(backoff)
+    }
+    return fetch()
+}
 
 // Send public title facts only. Keep the provider's original card, artwork and addon URLs on TV.
 @JsonClass(generateAdapter = true)

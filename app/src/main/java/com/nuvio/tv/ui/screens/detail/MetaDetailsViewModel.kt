@@ -178,7 +178,8 @@ class MetaDetailsViewModel @Inject constructor(
     private var moreLikeThisJob: Job? = null
     private var relatedPageJob: Job? = null
     private data class RelatedQuery(
-        val profile: Int, val seed: Meta, val candidates: List<MetaPreview>, val revision: Long, val snapshot: String?
+        val profile: Int, val seed: Meta, val candidates: List<MetaPreview>, val source: MoreLikeThisSource?,
+        val revision: Long, val snapshot: String?
     )
     private var relatedQuery: RelatedQuery? = null
     private var collectionJob: Job? = null
@@ -222,18 +223,18 @@ class MetaDetailsViewModel @Inject constructor(
         observeMovieRelease()
         observeRelatedWatchedStatus()
         viewModelScope.launch {
-            combine(profileManager.activeProfileId, householdRecommendations.rowRevisions) { profile, revisions ->
-                profile to revisions[profile]
-            }.distinctUntilChanged().collect { (profile, revision) ->
+            combine(profileManager.activeProfileId, discoverSearch.movieReleaseProfile, householdRecommendations.rowRevisions) {
+                    profile, connected, revisions -> Triple(profile, connected == profile, revisions[profile])
+            }.distinctUntilChanged().collect { (profile, connected, revision) ->
                 val query = relatedQuery
-                if (query != null && query.profile != profile) {
+                if (query != null && (query.profile != profile || !connected)) {
                     relatedQuery = null
                     relatedPageJob?.cancel()
                     _uiState.update { it.copy(moreLikeThis = emptyList(), moreLikeThisHasMore = false,
                         moreLikeThisNextSkip = 0, moreLikeThisRevision = null, moreLikeThisWindow = null,
                         moreLikeThisSource = null) }
                 }
-                if (query == null || query.profile != profile || query.revision != revision) {
+                if (query == null || query.profile != profile || !connected || query.revision != revision) {
                     _uiState.value.meta?.let(::loadMoreLikeThisAsync)
                 }
             }
@@ -1296,7 +1297,6 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun loadMoreLikeThisAsync(meta: Meta) {
         moreLikeThisJob?.cancel()
-        relatedPageJob?.cancel()
         val profile = profileManager.activeProfileId.value
         val expectedRevision = householdRecommendations.rowRevisions.value[profile]
         moreLikeThisJob = viewModelScope.launch {
@@ -1335,12 +1335,20 @@ class MetaDetailsViewModel @Inject constructor(
                 cinemetaRelatedService.related(meta, excludedIds, hideUnreleasedContent)
             } else preferred
             if (profileManager.activeProfileId.value != profile) return@launch
-            val householdEnabled = !isServerItem && (settings.useMoreLikeThis || selectedSource != null)
+            val householdEnabled = !isServerItem && (settings.useMoreLikeThis || selectedSource != null) &&
+                discoverSearch.movieReleaseProfile.first() == profile
             val page = if (householdEnabled) {
-                discoverSearch.relatedPage(meta, rawRecommendations, 0, expectedRevision?.toString().orEmpty())
+                discoverSearch.relatedPage(profile, meta, rawRecommendations, 0, expectedRevision?.toString().orEmpty()) {
+                    if (relatedQuery == null && rawRecommendations.isNotEmpty()) {
+                        val fallback = prepareRelatedCards(rawRecommendations)
+                        ensureActive()
+                        if (_uiState.value.meta?.id == meta.id && profileManager.activeProfileId.value == profile) {
+                            _uiState.update { it.copy(moreLikeThis = fallback,
+                                moreLikeThisSource = selectedSource.takeIf { preferred.isNotEmpty() }) }
+                        }
+                    }
+                }
             } else null
-            val window = page?.let { RelatedQuery(profile, meta, rawRecommendations, it.rowRevision, it.catalogSnapshot) }
-            val items = prepareRelatedCards(page?.items ?: rawRecommendations)
             ensureActive()
             if (_uiState.value.meta?.id != meta.id || profileManager.activeProfileId.value != profile) return@launch
             val previous = relatedQuery
@@ -1348,8 +1356,14 @@ class MetaDetailsViewModel @Inject constructor(
                 // A failed first-page recheck must not erase a usable paged publication.
                 if (page == null && householdEnabled) return@launch
                 if (page != null && previous.revision == page.rowRevision && previous.snapshot == page.catalogSnapshot &&
-                    previous.candidates == rawRecommendations) return@launch
+                    previous.source == selectedSource) return@launch
             }
+            val window = page?.let { RelatedQuery(profile, meta, rawRecommendations, selectedSource,
+                it.rowRevision, it.catalogSnapshot) }
+            val items = prepareRelatedCards(page?.items ?: rawRecommendations)
+            ensureActive()
+            if (_uiState.value.meta?.id != meta.id || profileManager.activeProfileId.value != profile) return@launch
+            relatedPageJob?.cancel()
             relatedQuery = window
             _uiState.update { state ->
                 state.copy(
@@ -1386,7 +1400,8 @@ class MetaDetailsViewModel @Inject constructor(
         relatedPageJob = viewModelScope.launch {
             do {
                 val skip = _uiState.value.moreLikeThisNextSkip
-                val page = discoverSearch.relatedPage(query.seed, query.candidates, skip, query.revision.toString()) ?: return@launch
+                val page = discoverSearch.relatedPage(query.profile, query.seed, query.candidates, skip,
+                    query.revision.toString()) ?: return@launch
                 ensureActive()
                 if (relatedQuery !== query || profileManager.activeProfileId.value != query.profile) return@launch
                 if (page.rowRevision != query.revision || page.catalogSnapshot != query.snapshot) {

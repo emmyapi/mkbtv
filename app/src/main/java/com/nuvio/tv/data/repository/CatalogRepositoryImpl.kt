@@ -75,7 +75,12 @@ class CatalogRepositoryImpl @Inject constructor(
 
         // Old releases cached private rows for five minutes at the same stable URL.
         val cacheControl = if (isPrivateDiscovery) "no-cache" else null
-        when (val result = safeApiCall(context) { api.getCatalog(url, cacheControl) }) {
+        val result = safeApiCall(context) {
+            if (isPrivateDiscovery && supportsSkip) {
+                fetchHouseholdPage { api.getCatalog(url, cacheControl) }
+            } else api.getCatalog(url, cacheControl)
+        }
+        when (result) {
             is NetworkResult.Success -> {
                 val rawItemCount = result.data.metas.size
                 val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern

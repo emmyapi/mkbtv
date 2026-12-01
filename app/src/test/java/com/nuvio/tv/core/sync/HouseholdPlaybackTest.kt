@@ -57,6 +57,9 @@ class HouseholdPlaybackTest {
         every { identity.currentClientId() } returns "device-one"
         fun store() = HouseholdProfileOutbox(factory, identity, true)
         val queue = store()
+        val visit = queue.visitNumber(1, "opened")
+        assertEquals(visit, store().visitNumber(1, "opened"))
+        assertEquals(visit.sequence + 1, queue.visitNumber(1, "reopened").sequence)
         val media = episode
         val samples = mutableListOf<MeasuredPlayback>()
         val clock = PlaybackMeasurement { _, playback -> samples.add(playback) }

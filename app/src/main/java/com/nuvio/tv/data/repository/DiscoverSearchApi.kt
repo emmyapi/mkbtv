@@ -356,10 +356,10 @@ class DiscoverSearchApi internal constructor(
     }
 
     internal suspend fun relatedPage(
-        meta: Meta, candidates: List<MetaPreview>, skip: Int, generation: String
+        profile: Int, meta: Meta, candidates: List<MetaPreview>, skip: Int, generation: String,
+        onFirstRetry: suspend () -> Unit = {}
     ): HouseholdRelatedPage? {
-        if (origin.isBlank() || skip < 0 || !profiles.activeProfileReady.value) return null
-        val profile = profiles.activeProfileId.value
+        if (origin.isBlank() || skip < 0) return null
         val seed = relatedTitle(meta.id, meta.imdbId, meta.type, meta.name, meta.genres, meta.country) ?: return null
         val cards = buildMap<Pair<String, String>, MetaPreview> {
             for (item in candidates) {
@@ -371,9 +371,13 @@ class DiscoverSearchApi internal constructor(
         val stubs = candidates.mapNotNull {
             relatedTitle(it.id, it.imdbId, it.type, it.name, it.genres, it.country, it.originalLanguage)
         }.distinctBy { it.type to it.id }.take(200)
+        val request = RelatedRequest(seed, stubs, skip, generation.ifBlank { null })
         return try {
-            val url = privateDiscoverUrl(profile).newBuilder().setPathSegment(1, "more-like-this.json").build()
-            val response = endpoint.related(url, RelatedRequest(seed, stubs, skip, generation.ifBlank { null }))
+            val response = fetchHouseholdPage({ onFirstRetry() }) {
+                if (movieReleaseProfile.first() != profile) return null
+                val url = privateDiscoverUrl(profile).newBuilder().setPathSegment(1, "more-like-this.json").build()
+                endpoint.related(url, request)
+            }
             response.errorBody()?.close()
             verifyProfile(profile)
             if (response.isSuccessful) response.body()?.relatedPage(cards, skip) else null

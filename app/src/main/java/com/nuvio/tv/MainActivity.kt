@@ -378,7 +378,9 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        householdRecommendations.visit.restoreExternalPlayer(savedInstanceState?.getString("household_player_visit"))
+        savedInstanceState?.getString("household_player_visit")?.let { visit ->
+            if (externalPlaybackTracker.hasPendingPlayerResult) householdRecommendations.visit.restoreExternalPlayer(visit)
+        }
         isFirstResumeAfterCreate = true
         window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
 

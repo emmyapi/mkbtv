@@ -13,6 +13,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
+import com.nuvio.tv.domain.model.WatchProgress
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,6 +42,9 @@ internal data class PendingProfileValue(val key: Preferences.Key<String>, val ra
 @androidx.annotation.Keep
 private data class LocalViewing(val viewingId: String, val sessionId: String, val completed: Boolean)
 
+@JsonClass(generateAdapter = true)
+internal data class HomeVisitNumber(val device: String, val sequence: Long)
+
 /** Last confirmed player completion. The durable per-device sequence coalesces offline events. */
 @JsonClass(generateAdapter = true)
 @androidx.annotation.Keep
@@ -60,6 +64,25 @@ class HouseholdProfileOutbox internal constructor(
     private val cursor = longPreferencesKey("state_cursor")
     private val deviceId by lazy { UUID.nameUUIDFromBytes(identity.currentClientId().toByteArray()).toString() }
 
+    // Resetting this profile's local store also resets its counters. Start a new lineage then.
+    private val homeDeviceKey = stringPreferencesKey("home_event_device")
+    private fun homeDevice(prefs: MutablePreferences): String =
+        prefs[homeDeviceKey] ?: UUID.randomUUID().toString().also { prefs[homeDeviceKey] = it }
+
+    private val visitId = stringPreferencesKey("home_visit_id")
+    private val visitSequence = longPreferencesKey("home_visit_sequence")
+
+    internal suspend fun visitNumber(profile: Int, id: String): HomeVisitNumber {
+        val prefs = store(profile).edit {
+            homeDevice(it)
+            if (it[visitId] != id) {
+                it[visitId] = id
+                it[visitSequence] = (it[visitSequence] ?: 0L) + 1
+            }
+        }
+        return HomeVisitNumber(requireNotNull(prefs[homeDeviceKey]), requireNotNull(prefs[visitSequence]))
+    }
+
     private val lastCompletion = stringPreferencesKey("home_playback")
     private val discoveryId = Regex("tt[0-9]{1,12}|tmdb:[0-9]{1,12}")
 
@@ -70,7 +93,7 @@ class HouseholdProfileOutbox internal constructor(
     private fun recordHomePlayback(prefs: MutablePreferences, media: HouseholdMedia, at: Long) {
         val previous = prefs[lastCompletion]?.let { profileGson.fromJson(it, HomePlayback::class.java) }
         prefs[lastCompletion] = profileGson.toJson(HomePlayback(
-            deviceId, (previous?.sequence ?: 0L) + 1, media.type, media.id.takeIf(discoveryId::matches), at
+            homeDevice(prefs), (previous?.sequence ?: 0L) + 1, media.type, media.id.takeIf(discoveryId::matches), at
         ))
     }
 
@@ -102,7 +125,7 @@ class HouseholdProfileOutbox internal constructor(
             val viewingId = if (restart || previous == null) sample.sessionId else previous.viewingId
             val completed = sample.completed || (!restart && previous?.completed == true)
             val finishedViewing = sample.completed && sample.activeMs > 0 &&
-                !com.nuvio.tv.domain.model.WatchProgress.isShortPlaceholderDuration(sample.durationMs)
+                !WatchProgress.isShortPlaceholderDuration(sample.durationMs)
             if (finishedViewing && (restart || previous?.completed != true)) {
                 recordHomePlayback(prefs, media, sample.updatedAt)
             }

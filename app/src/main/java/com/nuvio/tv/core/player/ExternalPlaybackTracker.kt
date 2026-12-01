@@ -24,6 +24,8 @@ import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.ui.screens.player.PlayerNextEpisodeRules
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.nuvio.tv.core.sync.HouseholdMedia
+import com.nuvio.tv.core.sync.HouseholdProfileOutbox
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -192,7 +194,7 @@ class ExternalPlaybackTracker @Inject constructor(
     private val cloudPlaybackProgressStore: CloudLibraryPlaybackProgressStore,
     private val cloudPlaybackSessionStore: CloudLibraryPlaybackSessionStore,
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
-    private val householdOutbox: com.nuvio.tv.core.sync.HouseholdProfileOutbox,
+    private val householdOutbox: HouseholdProfileOutbox,
     private val torrentService: TorrentService
 ) {
     companion object {
@@ -295,6 +297,8 @@ class ExternalPlaybackTracker @Inject constructor(
         private set
 
     val isTracking: Boolean get() = pendingMetadata != null
+    internal val hasPendingPlayerResult: Boolean get() = isTracking || persistedPrefs.contains("contentId")
+
 
     /**
      * Called before launching an external player. Stores metadata and starts keep-alive service.
@@ -1411,7 +1415,7 @@ class ExternalPlaybackTracker @Inject constructor(
             try {
                 watchProgressRepository.saveProgress(progress, metadata.profileId)
                 if (progress.isCompleted() && (effectiveDuration == 0L || effectiveDuration >= MIN_REAL_PLAYBACK_DURATION_MS)) {
-                    com.nuvio.tv.core.sync.HouseholdMedia.from(metadata.contentType, metadata.contentId, metadata.season, metadata.episode)?.let {
+                    HouseholdMedia.from(metadata.contentType, metadata.contentId, metadata.season, metadata.episode)?.let {
                         householdOutbox.externalCompletion(metadata.profileId, it, progress.lastWatched)
                     }
                 }

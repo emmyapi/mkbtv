@@ -4,10 +4,42 @@ import com.nuvio.tv.data.mapper.toDomainOrNull
 import com.nuvio.tv.data.remote.dto.CatalogResponseDto
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
 import com.nuvio.tv.domain.model.ContentType
+import java.io.IOException
+import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import retrofit2.Response
 
 class HouseholdRelatedPageTest {
+    @Test fun temporaryPageFailureCanRecoverWithTheSameCursor() = runTest {
+        var attempts = 0
+        var fallbackShown = 0
+        val result = fetchHouseholdPage({ fallbackShown++ }) {
+            when (++attempts) {
+                1 -> throw IOException("offline")
+                2 -> Response.error(503, "".toResponseBody())
+                else -> Response.success("page at 20")
+            }
+        }
+        assertEquals("page at 20", result.body())
+        assertEquals(1, fallbackShown)
+        assertEquals(3, attempts)
+    }
+
+    @Test fun permanentFailureStopsAndTemporaryFailureHasABoundedRetry() = runTest {
+        for ((code, expectedAttempts) in listOf(403 to 1, 503 to 3)) {
+            var attempts = 0
+            val result = fetchHouseholdPage {
+                attempts++
+                Response.error<String>(code, "".toResponseBody())
+            }
+            assertEquals(code, result.code())
+            assertEquals(expectedAttempts, attempts)
+            result.errorBody()?.close()
+        }
+    }
+
     @Test fun nonCatalogIdUsesPublicAliasAndOnlyDeclaredOrigin() {
         val title = relatedTitle("local:opaque", "tt12", ContentType.SERIES, "Test", listOf("Comedy"),
             "Denmark, Sweden, Denmark")!!

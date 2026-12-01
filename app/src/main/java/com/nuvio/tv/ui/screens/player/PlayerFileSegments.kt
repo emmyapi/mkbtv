@@ -2,14 +2,12 @@ package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.data.repository.SegmentKind
 import com.nuvio.tv.data.repository.SegmentMedia
-import com.nuvio.tv.data.repository.SubmissionResult
+import com.nuvio.tv.data.repository.SegmentStatus
 import com.nuvio.tv.data.repository.checkEdition
 import com.nuvio.tv.data.repository.EditionSegments
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class SegmentFile(val url: String, val video: String?, val season: Int?, val episode: Int?, val duration: Long)
@@ -23,11 +21,7 @@ data class SegmentDraft(
     val sending: Boolean = false,
     val status: SegmentStatus? = null
 ) {
-    val received: Boolean get() = status == SegmentStatus.SENT || status == SegmentStatus.SENT_KEY_UNSAVED
-}
-
-enum class SegmentStatus {
-    SENT, SENT_KEY_UNSAVED, KEY_REQUIRED, KEY_REJECTED, LOCKED, INVALID, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN, KEY_STORAGE
+    val received: Boolean get() = status == SegmentStatus.SENT
 }
 
 internal fun PlayerRuntimeController.invalidateFileSegments() {
@@ -148,7 +142,7 @@ internal fun PlayerRuntimeController.editSegment(kind: SegmentKind, start: Long,
         endMs = end.coerceIn(0, draft.durationMs), status = draft.status?.takeIf { value -> value == SegmentStatus.UNCERTAIN } )) }
 }
 
-internal fun PlayerRuntimeController.submitSegment(enteredKey: String, confirmRetry: Boolean) {
+internal fun PlayerRuntimeController.submitSegment(confirmRetry: Boolean) {
     val draft = _uiState.value.segmentDraft ?: return
     val end = draft.endMs ?: return
     if (draft.sending || draft.received || isPartyControlLocked || segmentFile != currentSegmentFile()) return
@@ -161,26 +155,7 @@ internal fun PlayerRuntimeController.submitSegment(enteredKey: String, confirmRe
     val generation = segmentFileGeneration
     _uiState.update { it.copy(segmentDraft = draft.copy(sending = true, status = null)) }
     segmentSubmitJob = scope.launch {
-        try {
-            val key = enteredKey.trim().ifEmpty {
-                withContext(Dispatchers.IO) { skipIntroRepository.credentials.read(profileId) }.orEmpty()
-            }
-            if (generation != segmentFileGeneration || segmentFile != currentSegmentFile()) return@launch
-            if (key.isEmpty()) { status(SegmentStatus.KEY_REQUIRED); return@launch }
-            if (key.length > 512 || key.any { it.code !in 33..126 }) { status(SegmentStatus.KEY_REJECTED); return@launch }
-            val result = skipIntroRepository.submit(key, body)
-            if (generation != segmentFileGeneration || segmentFile != currentSegmentFile()) return@launch
-            if (result == SubmissionResult.SENT && enteredKey.isNotBlank()) {
-                // Receipt is authoritative even when saving the local key fails.
-                try { withContext(Dispatchers.IO) { skipIntroRepository.credentials.save(profileId, key) } }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { status(SegmentStatus.SENT_KEY_UNSAVED); return@launch }
-            }
-            status(SegmentStatus.valueOf(result.name))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            status(SegmentStatus.KEY_STORAGE)
-        }
+        val result = skipIntroRepository.submit(profileId, body)
+        if (generation == segmentFileGeneration && segmentFile == currentSegmentFile()) status(result)
     }
 }

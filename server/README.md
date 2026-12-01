@@ -80,6 +80,10 @@ Set optional credentials in the Discovery service environment or its private sta
 
 Discovery keeps household profile data in `data/profiles.sqlite3` below its state directory. Keep it when rebuilding the shared title catalog. Use the profile maintenance commands to migrate a working copy, compare the result, take an online backup and restore to an empty directory. [Profile storage and recovery](nuvio-discovery/profile-storage.md)
 
+## TheIntroDB contributions
+
+To enable **Send to TheIntroDB** in the household player, place the consenting account owner's TheIntroDB API key in `theintrodb.key` in the Discovery state directory. Set file permissions to `0600` for the service user. Discovery reads this file when an authenticated household profile submits a segment, so replacing it takes effect on the next submission. Every profile configured on that private Discovery instance submits under the same account. The Android app uses its existing profile connection and keeps segment drafts in memory until they are sent or dismissed. Public marker lookup also works without this file. [TheIntroDB API](https://theintrodb.org/docs)
+
 ## Household playlists
 
 The Android build uses the configured Discovery origin and profile token for playlist storage. Install the complete `nuvio-discovery/` directory from the same revision. Each profile's `native-library.json` endpoint accepts the household app's membership edits and returns that profile's current playlists. The TV imports its existing playlists with their original addition dates and retains queued edits across app restarts. The installed profile token works while signed out and with recommendation rows disabled. On a fresh TV, install the matching profile manifest to restore that profile's library.

@@ -12,8 +12,7 @@ import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.data.remote.api.SupportersApi
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.api.TrailerApi
-import com.nuvio.tv.core.profile.ProfileScopedCredentialStore
-import com.nuvio.tv.data.repository.SegmentCredentials
+import com.nuvio.tv.core.network.asOneShot
 import com.nuvio.tv.data.remote.api.TheIntroDbApi
 import com.nuvio.tv.data.remote.api.IntroDbApi
 import com.nuvio.tv.data.remote.api.ImdbTapframeApi
@@ -446,14 +445,7 @@ object NetworkModule {
             val body = request.body
             if (request.method != "POST" || body == null) chain.proceed(request)
             else {
-                // In particular, never replay a contribution after a "503, Retry-After: 0".
-                val once = object : okhttp3.RequestBody() {
-                    override fun contentType() = body.contentType()
-                    override fun contentLength() = body.contentLength()
-                    override fun isOneShot() = true
-                    override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
-                }
-                chain.proceed(request.newBuilder().post(once).build())
+                chain.proceed(request.newBuilder().post(body.asOneShot()).build())
             }
         }
         .build()
@@ -463,10 +455,6 @@ object NetworkModule {
     fun theIntroDbApi(@Named("segments") client: OkHttpClient, moshi: Moshi): TheIntroDbApi =
         Retrofit.Builder().baseUrl("https://api.theintrodb.org/v4/").client(client)
             .addConverterFactory(MoshiConverterFactory.create(moshi)).build().create(TheIntroDbApi::class.java)
-
-    @Provides
-    @dagger.multibindings.IntoSet
-    fun segmentCredentials(store: SegmentCredentials): ProfileScopedCredentialStore = store
 
     // --- Skip Intro APIs ---
 

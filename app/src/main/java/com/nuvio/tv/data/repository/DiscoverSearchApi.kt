@@ -4,9 +4,12 @@ import com.google.gson.Gson
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.domain.model.NativeLibraryReply
 import com.nuvio.tv.domain.model.NativeLibraryRequest
+import com.nuvio.tv.core.network.asOneShot
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import com.nuvio.tv.data.mapper.toDomainOrNull
+import com.nuvio.tv.data.remote.api.SegmentReceipt
+import com.nuvio.tv.data.remote.api.SegmentSubmission
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
 import com.nuvio.tv.domain.model.Addon
@@ -48,6 +51,7 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import retrofit2.http.Headers
 import retrofit2.http.GET
 import retrofit2.http.Body
 import retrofit2.http.POST
@@ -77,14 +81,16 @@ internal class DiscoverServiceException(val failure: DiscoverFailure) : IOExcept
 @JsonClass(generateAdapter = true)
 internal data class DiscoverErrorBody(val error: String)
 
-internal fun ResponseBody?.discoverFailure(moshi: Moshi): DiscoverFailure {
-    val code = this?.use {
+private fun ResponseBody?.discoverErrorCode(moshi: Moshi): String? =
+    this?.use {
         val source = it.source()
         if (source.request(257)) null else runCatching {
             moshi.adapter(DiscoverErrorBody::class.java).fromJson(source)?.error
         }.getOrNull()
     }
-    return when (code) {
+
+internal fun ResponseBody?.discoverFailure(moshi: Moshi): DiscoverFailure =
+    when (discoverErrorCode(moshi)) {
         "catalog_unavailable" -> DiscoverFailure.CATALOG
         "ranking_unavailable" -> DiscoverFailure.RANKING
         "index_unavailable" -> DiscoverFailure.INDEX
@@ -92,7 +98,6 @@ internal fun ResponseBody?.discoverFailure(moshi: Moshi): DiscoverFailure {
         "busy" -> DiscoverFailure.BUSY
         else -> DiscoverFailure.OTHER
     }
-}
 
 class DiscoverSnapshotExpiredException : IOException("Discover snapshot changed")
 
@@ -227,6 +232,10 @@ internal data class MovieReleaseRequest(val ids: List<String>)
 internal data class MovieReleaseReply(val releases: Map<String, MovieRelease>, val pending: Boolean)
 
 private interface PrivateDiscoverEndpoint {
+    @POST
+    @Headers("Cache-Control: no-store")
+    suspend fun submitSegment(@Url url: HttpUrl, @Body request: RequestBody): Response<SegmentReceipt>
+
     @GET suspend fun profileManifest(@Url url: HttpUrl): Response<AddonManifestDto>
     @POST suspend fun nativeLibrary(@Url url: HttpUrl, @Body request: RequestBody): Response<ResponseBody>
     @POST suspend fun libraryFacts(@Url url: HttpUrl, @Body request: DiscoverLibraryRequest): Response<DiscoverLibraryReply>
@@ -289,11 +298,15 @@ internal fun discoverSearchUrl(
     householdSessionUrl(profileId, addonId, baseUrl, origin)?.newBuilder()?.setPathSegment(1, "discover.json")?.build()
 
 @Singleton
-class DiscoverSearchApi @Inject constructor(
+class DiscoverSearchApi internal constructor(
     private val profiles: ProfileManager,
     private val addons: AddonRepository,
-    private val moshi: Moshi
+    private val moshi: Moshi,
+    private val origin: String
 ) {
+    @Inject constructor(profiles: ProfileManager, addons: AddonRepository, moshi: Moshi) :
+        this(profiles, addons, moshi, BuildConfig.MKBTV_DISCOVERY_ORIGIN)
+
     // Watched IDs are private. The destination is a profile's installed LAN addon; no proxies, redirects or telemetry.
     private val endpoint = Retrofit.Builder().baseUrl("http://localhost/")
         .client(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
@@ -303,13 +316,13 @@ class DiscoverSearchApi @Inject constructor(
 
     internal val movieReleaseProfile: Flow<Int?>
         get() = combine(profiles.activeProfileId, profiles.activeProfileReady, addons.getInstalledAddons()) { profile, ready, installed ->
-            profile.takeIf { ready && installed.any { it.enabled && discoverSearchUrl(profile, it.id, it.baseUrl) != null } }
+            profile.takeIf { ready && installed.any { it.enabled && discoverSearchUrl(profile, it.id, it.baseUrl, origin) != null } }
         }.distinctUntilChanged()
 
     // The addon's enable switch controls recommendation rows. Its installed, profile-owned
-    // credential also authorizes native playlist storage for a signed-out TV.
+    // credential also authorizes private profile requests, including on a signed-out TV.
     private fun libraryConnections(profile: Int, installed: List<Addon>): List<Addon> = installed.filter { addon ->
-        isHouseholdDiscoveryBase(addon.baseUrl) &&
+        isHouseholdDiscoveryBase(addon.baseUrl, origin) &&
             (addon.id == "dk.mkb.nuvio.discovery.p$profile" || addon.id == addon.baseUrl)
     }
 
@@ -332,7 +345,7 @@ class DiscoverSearchApi @Inject constructor(
         val url = withTimeoutOrNull(5_000) {
             addons.getInstalledAddons().map { installed ->
                 installed.firstNotNullOfOrNull { addon ->
-                    if (addon.enabled) discoverSearchUrl(profile, addon.id, addon.baseUrl) else null
+                    if (addon.enabled) discoverSearchUrl(profile, addon.id, addon.baseUrl, origin) else null
                 }
             }.filterNotNull().firstOrNull()
         } ?: throw IOException("Private Discover service is unavailable")
@@ -373,6 +386,38 @@ class DiscoverSearchApi @Inject constructor(
             libraryJson.fromJson(body.charStream(), replyType)
         }
             ?: throw IOException("Empty private library response")
+    }
+
+    internal suspend fun submitSegment(profile: Int, submission: SegmentSubmission): SegmentStatus {
+        val url = try {
+            "${privateProfileBase(profile)}/segment-submit.json".toHttpUrl()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return SegmentStatus.UNAVAILABLE
+        }
+        return try {
+            val json = moshi.adapter(SegmentSubmission::class.java).toJson(submission)
+            val reply = endpoint.submitSegment(url, json.toRequestBody("application/json".toMediaType()).asOneShot())
+            val error = reply.errorBody().discoverErrorCode(moshi)
+            verifyProfile(profile)
+            val receipt = reply.body()
+            when {
+                reply.isSuccessful && receipt?.ok == true && receipt.submissions.any { it.id.isNotBlank() } ->
+                    SegmentStatus.SENT
+                reply.code() == 401 || reply.code() == 404 ||
+                    (reply.code() == 503 && (error == "household_key_unavailable" || error == "catalog_unavailable")) -> SegmentStatus.UNAVAILABLE
+                reply.code() == 403 -> SegmentStatus.LOCKED
+                reply.code() == 409 -> SegmentStatus.CONFLICT
+                reply.code() == 429 -> SegmentStatus.RATE_LIMIT
+                reply.code() == 400 || reply.code() == 422 -> SegmentStatus.REJECTED
+                else -> SegmentStatus.UNCERTAIN
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            SegmentStatus.UNCERTAIN
+        }
     }
 
     internal suspend fun nativeLibrary(request: NativeLibraryRequest): NativeLibraryReply =

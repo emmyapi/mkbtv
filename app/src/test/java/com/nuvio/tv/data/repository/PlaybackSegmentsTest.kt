@@ -2,16 +2,23 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.di.NetworkModule
 import com.nuvio.tv.core.player.externalSkipIntervals
+import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.remote.api.TheIntroDbApi
 import com.nuvio.tv.data.remote.api.TheIntroDbInterval
 import com.nuvio.tv.data.remote.api.TheIntroDbMedia
+import com.nuvio.tv.domain.model.Addon
+import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.ui.screens.player.findActiveSkipInterval
 import com.nuvio.tv.ui.screens.player.mergeSkipIntervals
 import com.nuvio.tv.ui.screens.player.terminalCreditsTriggerMs
 import com.squareup.moshi.Moshi
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
@@ -93,7 +100,7 @@ class PlaybackSegmentsTest {
         assertEquals(5010L, episode.submission(SegmentKind.INTRO, 10, 5010, duration)!!.end)
     }
 
-    @Test fun privateUncachedClientReadsAndWritesAgainstLocalServer() = runBlocking {
+    @Test fun publicMediaLookupSendsNoCredentials() = runBlocking {
         MockWebServer().use { server ->
             val client = NetworkModule.segmentHttpClient()
             assertNull(client.cache)
@@ -111,31 +118,97 @@ class PlaybackSegmentsTest {
             assertEquals("true", url.queryParameter("details"))
             assertEquals("1200000", url.queryParameter("duration_ms"))
             assertNull(read.getHeader("Authorization"))
+        }
+    }
 
-            val body = episode.submission(SegmentKind.INTRO, 123, 35_123, duration)!!
+    private fun discovery(origin: String, base: String, addonId: String): DiscoverSearchApi {
+        val profiles = mockk<ProfileManager> {
+            every { activeProfileId } returns MutableStateFlow(2)
+            every { activeProfileReady } returns MutableStateFlow(true)
+        }
+        val installed = mockk<Addon> {
+            every { id } returns addonId
+            every { baseUrl } returns base
+            every { enabled } returns false
+        }
+        val addons = mockk<AddonRepository> {
+            every { getInstalledAddons() } returns flowOf(listOf(installed))
+        }
+        return DiscoverSearchApi(profiles, addons, Moshi.Builder().build(), origin)
+    }
+
+    private val measurement = requireNotNull(episode.submission(SegmentKind.INTRO, 123, 35_123, duration))
+
+    @Test fun activeProfileSubmitsOnceThroughTheHouseholdAndRequiresAReceipt() = runBlocking {
+        MockWebServer().use { server ->
+            val origin = server.url("/").toString()
+            val token = "A".repeat(43)
+            val api = discovery(origin, origin + token, "dk.mkb.nuvio.discovery.p2")
+            val repo = SkipIntroRepository(mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), api)
             server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[{"id":"test-receipt"}]}"""))
-            assertEquals(SubmissionResult.SENT, repo.submit("local-test-key", body))
-            val write = server.takeRequest(1, TimeUnit.SECONDS)!!
-            assertEquals("Bearer local-test-key", write.getHeader("Authorization"))
+            assertEquals(SegmentStatus.SENT, repo.submit(2, measurement))
+            val write = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+            assertNull(write.getHeader("Authorization"))
             assertEquals("no-store", write.getHeader("Cache-Control"))
             assertEquals("POST", write.method)
-            assertEquals("/v4/submit", write.path)
-            val json = moshi.adapter(Map::class.java).fromJson(write.body.readUtf8())!!
+            assertEquals("/$token/segment-submit.json", write.path)
+            val json = Moshi.Builder().build().adapter(Map::class.java).fromJson(write.body.readUtf8())!!
             assertEquals(setOf("type","segment","tmdb_id","season","episode","start_ms","end_ms","video_duration_ms"), json.keys)
             assertEquals(123.0, json["start_ms"])
             assertEquals(35123.0, json["end_ms"])
+
             server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
-            assertEquals(SubmissionResult.UNCERTAIN, repo.submit("local-test-key", body))
-            assertEquals(3, server.requestCount)
+            // A replay would consume this receipt and would incorrectly be reported as a successful submission.
+            server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[{"id":"explicit-retry"}]}"""))
+            assertEquals(SegmentStatus.UNCERTAIN, repo.submit(2, measurement))
+            assertEquals(2, server.requestCount)
+            assertEquals(SegmentStatus.SENT, repo.submit(2, measurement))
+
             server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[]}"""))
-            assertEquals(SubmissionResult.UNCERTAIN, repo.submit("local-test-key", body))
-            for ((code, expected) in mapOf(400 to SubmissionResult.REJECTED, 401 to SubmissionResult.KEY_REJECTED,
-                403 to SubmissionResult.LOCKED, 422 to SubmissionResult.REJECTED, 429 to SubmissionResult.RATE_LIMIT)) {
-                server.enqueue(MockResponse().setResponseCode(code))
-                assertEquals(expected, repo.submit("local-test-key", body))
+            assertEquals(SegmentStatus.UNCERTAIN, repo.submit(2, measurement))
+            for (reason in listOf("household_key_unavailable", "catalog_unavailable")) {
+                server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":"$reason"}"""))
+                assertEquals(SegmentStatus.UNAVAILABLE, repo.submit(2, measurement))
             }
-            server.enqueue(MockResponse().setResponseCode(409))
-            assertEquals(SubmissionResult.CONFLICT, repo.submit("local-test-key", body))
+            for ((code, expected) in mapOf(400 to SegmentStatus.REJECTED, 401 to SegmentStatus.UNAVAILABLE,
+                403 to SegmentStatus.LOCKED, 404 to SegmentStatus.UNAVAILABLE, 409 to SegmentStatus.CONFLICT,
+                422 to SegmentStatus.REJECTED, 429 to SegmentStatus.RATE_LIMIT, 502 to SegmentStatus.UNCERTAIN)) {
+                server.enqueue(MockResponse().setResponseCode(code))
+                assertEquals(expected, repo.submit(2, measurement))
+            }
+        }
+    }
+
+    @Test fun profileMismatchUntrustedOriginsAndRedirectsCannotForwardAMeasurement() = runTest {
+        MockWebServer().use { server ->
+            MockWebServer().use { other ->
+                val origin = server.url("/").toString()
+                val token = "A".repeat(43)
+                val addonId = "dk.mkb.nuvio.discovery.p2"
+                val base = origin + token
+                val api = discovery(origin, base, addonId)
+                assertEquals(SegmentStatus.UNAVAILABLE, api.submitSegment(1, measurement))
+                val wrongId = discovery(origin, base, "dk.mkb.nuvio.discovery.p3")
+                assertEquals(SegmentStatus.UNAVAILABLE, wrongId.submitSegment(2, measurement))
+                val wrongOrigin = discovery(origin, other.url("/$token").toString(), addonId)
+                assertEquals(SegmentStatus.UNAVAILABLE, wrongOrigin.submitSegment(2, measurement))
+                assertEquals(0, server.requestCount)
+                assertEquals(0, other.requestCount)
+
+                val restored = discovery(origin, base, base)
+                server.enqueue(MockResponse().setBody("""{"id":"dk.mkb.nuvio.discovery.p1","name":"Discovery","version":"1"}"""))
+                assertEquals(SegmentStatus.UNAVAILABLE, restored.submitSegment(2, measurement))
+                val manifest = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+                assertEquals("GET", manifest.method)
+                assertEquals("/$token/manifest.json", manifest.path)
+                assertEquals(1, server.requestCount)
+
+                server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", other.url("/elsewhere")))
+                other.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[{"id":"untrusted"}]}"""))
+                assertEquals(SegmentStatus.UNCERTAIN, api.submitSegment(2, measurement))
+                assertEquals(2, server.requestCount)
+                assertEquals(0, other.requestCount)
+            }
         }
     }
 }

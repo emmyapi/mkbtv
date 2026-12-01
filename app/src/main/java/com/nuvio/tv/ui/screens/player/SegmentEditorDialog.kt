@@ -6,28 +6,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -36,6 +27,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.SegmentKind
+import com.nuvio.tv.data.repository.SegmentStatus
 import com.nuvio.tv.ui.theme.NuvioTheme
 import java.util.Locale
 
@@ -43,12 +35,10 @@ import java.util.Locale
 internal fun SegmentEditorDialog(
     draft: SegmentDraft,
     onChange: (SegmentKind, Long, Long) -> Unit,
-    onSend: (String, Boolean) -> Unit,
+    onSend: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     val end = draft.endMs ?: return
-    var key by remember { mutableStateOf("") }
-    var editingKey by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val close = remember { FocusRequester() }
     val editable = !draft.sending && !draft.received
@@ -72,43 +62,25 @@ internal fun SegmentEditorDialog(
             }
             SegmentTimeRow(R.string.segment_start, draft.startMs, editable) { onChange(draft.kind, it, end) }
             SegmentTimeRow(R.string.segment_end, end, editable) { onChange(draft.kind, draft.startMs, it) }
-            if (editable && (editingKey || draft.status == SegmentStatus.KEY_REQUIRED || draft.status == SegmentStatus.KEY_REJECTED)) {
-                Text(stringResource(R.string.segment_key_hint), color = NuvioTheme.colors.TextSecondary)
-                OutlinedTextField(value = key, onValueChange = { key = it.take(512) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    label = { Text(stringResource(R.string.segment_key), color = NuvioTheme.colors.TextSecondary) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = NuvioTheme.colors.TextPrimary,
-                        unfocusedTextColor = NuvioTheme.colors.TextPrimary,
-                        focusedBorderColor = NuvioTheme.colors.FocusRing,
-                        unfocusedBorderColor = NuvioTheme.colors.Border,
-                        cursorColor = NuvioTheme.colors.FocusRing
-                    ))
-            } else if (editable) {
-                Button(onClick = { editingKey = true }) { Text(stringResource(R.string.segment_key)) }
-            }
             val notice = when (draft.status) {
                 SegmentStatus.SENT -> R.string.segment_sent
-                SegmentStatus.SENT_KEY_UNSAVED -> R.string.segment_sent_key_unsaved
+                SegmentStatus.UNAVAILABLE -> R.string.segment_unavailable
                 SegmentStatus.LOCKED -> R.string.segment_locked
                 SegmentStatus.REJECTED -> R.string.segment_rejected
-                SegmentStatus.KEY_REQUIRED -> R.string.segment_key_required
-                SegmentStatus.KEY_REJECTED -> R.string.segment_key_rejected
                 SegmentStatus.INVALID -> R.string.segment_invalid
                 SegmentStatus.CONFLICT -> R.string.segment_conflict
                 SegmentStatus.RATE_LIMIT -> R.string.segment_rate_limit
                 SegmentStatus.UNCERTAIN -> R.string.segment_uncertain
-                SegmentStatus.KEY_STORAGE -> R.string.segment_key_storage
                 null -> null
             }
             if (notice != null) Text(stringResource(notice), color = NuvioTheme.colors.TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onClose, modifier = Modifier.focusRequester(close)) {
-                    Text(stringResource(if (draft.received) R.string.segment_close else R.string.segment_cancel))
+                    val canCancel = !draft.sending && !draft.received && draft.status != SegmentStatus.UNCERTAIN
+                    Text(stringResource(if (canCancel) R.string.segment_cancel else R.string.segment_close))
                 }
                 if (!draft.received) {
-                    Button(onClick = { onSend(key, draft.status == SegmentStatus.UNCERTAIN) }, enabled = !draft.sending) {
+                    Button(onClick = { onSend(draft.status == SegmentStatus.UNCERTAIN) }, enabled = !draft.sending) {
                         Text(stringResource(when {
                             draft.sending -> R.string.segment_sending
                             draft.status == SegmentStatus.UNCERTAIN -> R.string.segment_retry
@@ -120,7 +92,6 @@ internal fun SegmentEditorDialog(
         }
         LaunchedEffect(Unit) { first.requestFocus() }
         LaunchedEffect(draft.status) {
-            if (draft.received) key = ""
             if (draft.received || draft.status == SegmentStatus.UNCERTAIN) close.requestFocus()
         }
     }

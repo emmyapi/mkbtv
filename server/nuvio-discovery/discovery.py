@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private Nuvio catalog from local watched exports; no account credentials.
+"""Private Nuvio catalog and profile services for household players.
 
 Candidates: Nuvio Catalog, TMDB title recommendations and Simkl related titles.
 Live profile sessions rotate genre rows based on recent distinct watched titles.
@@ -924,6 +924,7 @@ def handler_for(root, history, public_origin=None, releases=None):
             except (OSError, ValueError, KeyError):
                 return self.reply(503, {'error': 'catalog_unavailable'})
             limits = {'discover.json': 4 * 1024**2, 'session.json': 128 * 1024, 'movie-releases.json': 8 * 1024,
+                      'segment-submit.json': 2048,
                       'profile-state.json': 1024**2, 'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
             if len(parts) != 2 or parts[1] not in limits or profile is None:
                 return self.reply(404, {'error': 'not_found'})
@@ -936,6 +937,9 @@ def handler_for(root, history, public_origin=None, releases=None):
                 session = json.loads(self.rfile.read(size))
             except (ValueError, UnicodeError, RecursionError):
                 return self.reply(400, invalid)
+            if resource == 'segment-submit.json':
+                from segment_submit import submit_marker
+                return self.reply(*submit_marker(root, session))
             if resource == 'profile-state.json':
                 from profile_state import response
                 return self.reply(*response(root, int(profile), session))
@@ -975,7 +979,7 @@ def handler_for(root, history, public_origin=None, releases=None):
                 if not meta.get('poster') and TITLE_ID.fullmatch(imdb):
                     meta['poster'] = base + imdb + '.jpg'
 
-        def reply(self, status, value):
+        def reply(self, status, value, retry_after=None):
             body = json.dumps(value, ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -983,6 +987,8 @@ def handler_for(root, history, public_origin=None, releases=None):
             # discard this socket when the next filter request arrives.
             self.send_header('Connection', 'close')
             self.send_header('Cache-Control', 'private, no-store')
+            if retry_after is not None:
+                self.send_header('Retry-After', retry_after)
             self.send_header('Access-Control-Allow-Origin', '*')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()

@@ -64,7 +64,7 @@ class SkipIntroRepository @Inject constructor(
     private val simklResolver: SimklIdResolver,
     private val animeSkipSettingsDataStore: AnimeSkipSettingsDataStore,
     private val primary: TheIntroDbApi,
-    internal val credentials: SegmentCredentials
+    private val discovery: DiscoverSearchApi
 ) {
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
 
@@ -78,25 +78,8 @@ class SkipIntroRepository @Inject constructor(
             EditionSegments()
         }
 
-    internal suspend fun submit(key: String, body: SegmentSubmission): SubmissionResult =
-        try {
-            val reply = primary.submit("Bearer $key", body)
-            val receipt = reply.body()
-            when {
-                reply.isSuccessful && receipt?.ok == true && receipt.submissions.any { it.id.isNotBlank() } ->
-                    SubmissionResult.SENT
-                reply.code() == 401 -> SubmissionResult.KEY_REJECTED
-                reply.code() == 403 -> SubmissionResult.LOCKED
-                reply.code() == 409 -> SubmissionResult.CONFLICT
-                reply.code() == 429 -> SubmissionResult.RATE_LIMIT
-                reply.code() in listOf(400, 422) -> SubmissionResult.REJECTED
-                else -> SubmissionResult.UNCERTAIN
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            SubmissionResult.UNCERTAIN
-        }
+    internal suspend fun submit(profileId: Int, body: SegmentSubmission): SegmentStatus =
+        discovery.submitSegment(profileId, body)
 
     internal suspend fun resolveAnimeTarget(id: String, episode: Int): SegmentMedia? {
         val parts = id.split(':')
@@ -290,4 +273,4 @@ internal fun segmentCategory(type: String): String? = when (type.lowercase()) {
     else -> null
 }
 
-internal enum class SubmissionResult { SENT, KEY_REJECTED, LOCKED, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN }
+enum class SegmentStatus { SENT, UNAVAILABLE, LOCKED, INVALID, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN }

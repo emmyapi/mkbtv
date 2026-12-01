@@ -5,6 +5,7 @@ __pycache__/
 .env.*
 *.env
 config.json
+theintrodb.key
 data/
 state/
 history/

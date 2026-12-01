@@ -12,6 +12,9 @@ internal class PlaybackMeasurement(
     // Engine source identity is used only in memory to break sessions at a file change.
     private var source: String? = null
     private var sessionId = ""
+    private var previousMedia: HouseholdMedia? = null
+    private var previousFile: String? = null
+    private var previousSessionOnSwitch: String? = null
     private var startedAt = 0L
     private var position = 0L
     private var duration = 0L
@@ -30,11 +33,13 @@ internal class PlaybackMeasurement(
         key: HouseholdMedia?, file: String, positionMs: Long, durationMs: Long,
         playing: Boolean, playbackSpeed: Float, nowElapsed: Long, utc: Long
     ) {
-        if (key != media || file != source || ranges.size >= 4095) finish(utc)
+        val replay = completed && playing && positionMs <= 30_000 && position > 30_000
+        if (key != media || file != source || replay || ranges.size >= 4095) finish(utc)
         if (key == null || durationMs <= 0) return
         val current = positionMs.coerceIn(0L, durationMs)
         if (media == null) {
             if (!playing) return
+            previousSessionOnSwitch = sessionId.takeIf { previousMedia == key && previousFile != file }
             media = key
             source = file
             sessionId = UUID.randomUUID().toString()
@@ -79,8 +84,12 @@ internal class PlaybackMeasurement(
         ranges.add(index, low..high)
     }
 
-    fun interrupt(utc: Long) {
-        if (media != null && active) {
+    fun interrupt(utc: Long, positionMs: Long? = null, nowElapsed: Long = elapsed) {
+        val key = media ?: return
+        val file = source ?: return
+        if (active && positionMs != null) {
+            sample(key, file, positionMs, duration, false, speed, nowElapsed, utc)
+        } else if (active) {
             active = false
             write(utc, false)
         }
@@ -99,6 +108,8 @@ internal class PlaybackMeasurement(
             // Exiting during credits can complete a title under the existing Nuvio threshold.
             if (activeMs > 0 && duration > 0L && position.toDouble() / duration >= com.nuvio.tv.domain.model.WatchProgress.COMPLETED_THRESHOLD) completed = true
             write(utc, true)
+            previousMedia = media
+            previousFile = source
         }
         media = null
         source = null
@@ -109,6 +120,6 @@ internal class PlaybackMeasurement(
         val key = media ?: return
         checkpoint = elapsed
         emit(key, MeasuredPlayback(sessionId, ++sequence, startedAt, maxOf(utc, startedAt), activeMs,
-            position, duration, ranges.map { listOf(it.first, it.last) }, ended, completed))
+            position, duration, ranges.map { listOf(it.first, it.last) }, ended, completed, previousSessionOnSwitch))
     }
 }

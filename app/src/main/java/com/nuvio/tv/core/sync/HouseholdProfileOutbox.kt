@@ -70,6 +70,7 @@ class HouseholdProfileOutbox internal constructor(
             if (pendingSequence != null && pendingSequence >= sample.sequence) return@edit
             val previous = prefs[link]?.let { profileGson.fromJson(it, LocalViewing::class.java) }
             val restart = previous?.completed == true && previous.sessionId != sample.sessionId &&
+                previous.sessionId != sample.previousSessionOnSwitch &&
                 sample.positionMs <= 30_000 && sample.sequence == 1
             val viewingId = if (restart || previous == null) sample.sessionId else previous.viewingId
             val completed = sample.completed || (!restart && previous?.completed == true)

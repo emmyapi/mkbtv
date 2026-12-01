@@ -51,6 +51,8 @@ To set a viewing order, open a playlist and select **Sort → Manual**. Hold **O
 
 Household builds store each profile’s playlists, memberships and manual title order on the configured private Discovery server. Upgrading imports existing Watch Later and custom playlists. The TV keeps a local copy for offline use and sends queued edits when it reconnects.
 
+Open the clock action on a movie’s detail page for **Viewing history**. For a series, hold **OK** on an episode and choose **Viewing history**. Each measured viewing shows its dates, time actually playing and total distinct footage watched. Use **Older** and **Newer** to browse earlier viewings. Imported records and manual watched marks show the date and source available.
+
 A household profile also restores recent searches, dismissed Next Up titles, watched marks and resume positions. Signing into Nuvio keeps watched status and resume positions in sync with the phone. The TV can keep measuring while Discovery is offline. When it reconnects, it sends the viewing and session IDs, device ID, media identity, UTC timestamps, elapsed playing time and watched intervals. Confirmed torrent and file IDs identify the selected source. Player settings and account credentials stay in their existing stores.
 
 ## Run the optional services

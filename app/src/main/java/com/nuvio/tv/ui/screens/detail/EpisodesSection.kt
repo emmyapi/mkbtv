@@ -391,6 +391,7 @@ fun EpisodesRow(
     onEpisodeManualPlayClick: (Video) -> Unit = onEpisodeClick,
     onEpisodeStartFromBeginningClick: (Video) -> Unit = onEpisodeClick,
     onToggleEpisodeWatched: (Video) -> Unit,
+    onViewingHistory: ((Video) -> Unit)? = null,
     showManualPlayOption: Boolean = false,
     onMarkSeasonWatched: (Int) -> Unit = {},
     onMarkSeasonUnwatched: (Int) -> Unit = {},
@@ -594,6 +595,12 @@ fun EpisodesRow(
                 }
             } ?: false,
             onDismiss = { optionsEpisode = null },
+            onViewingHistory = onViewingHistory?.takeIf { selectedEpisode.season != null && selectedEpisode.episode != null }?.let { show ->
+                {
+                    optionsEpisode = null
+                    show(selectedEpisode)
+                }
+            },
             onNavigateEpisode = { step ->
                 adjacentEpisode(dedupedEpisodes, selectedEpisode, step)?.let { optionsEpisode = it }
             },

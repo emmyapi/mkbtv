@@ -67,7 +67,8 @@ class HouseholdPlaybackTest {
         queue.checkpoint(1, media, samples.last())
         queue.acknowledge(1, firstPacket)
         assertEquals(2, queue.pending(1).first().single().body["playback"].asJsonObject["sequence"].asInt)
-        clock.sample(media, "b", 500, 200_000, true, 1f, 5_000, 6_000)
+        clock.complete(1_600)
+        clock.sample(media, "b", 0, 200_000, true, 1f, 5_000, 6_000)
         clock.complete(6_100)
         clock.finish(6_200)
         for (sample in samples.drop(2)) queue.checkpoint(1, media, sample)
@@ -97,6 +98,25 @@ class HouseholdPlaybackTest {
         assertNull(queue.sources(2, episode.copy(season = 2)).seasonPack)
         queue.source(2, episode, fallback.copy(label = "https://example.invalid/signed", at = 3000L))
         assertEquals(fallback, queue.sources(2, episode).played)
+    }
+
+    @Test fun historyKeepsCloudMarksUnmeasuredAndShowsElapsedAndDistinctTimesForRewatches() {
+        val json = com.google.gson.JsonParser.parseString(
+            """
+            {"history":[
+                {"origin":"measured","startedAt":1764547200000,"updatedAt":1764554400000,
+                 "activeMs":6840000,"uniqueMs":5400000,"completed":true},
+                {"origin":"manual","startedAt":1733011200000,"updatedAt":1733011200000,
+                 "activeMs":null,"uniqueMs":null,"completed":true}
+             ],"nextHistoryCursor":"opaque"}
+            """.trimIndent()
+        ).asJsonObject
+        val page = HouseholdHistoryPage.read(json)
+        assertEquals("opaque", page.nextCursor)
+        assertEquals("1:54:00", formatViewingDuration(page.history.first().activeMs!!))
+        assertEquals("1:30:00", formatViewingDuration(page.history.first().uniqueMs!!))
+        assertNull(page.history.last().activeMs)
+        assertEquals("manual", page.history.last().origin)
     }
 
     @Test fun cloudReplayCannotRecoverAnOlderChangeOrDropNullTombstones() = runTest {

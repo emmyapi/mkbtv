@@ -368,8 +368,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio підключається до TorBox для авторизації акаунту, доступу до хмарної бібліотеки, перевірки кешу та хмарного відтворення. Nuvio не афілійований з TorBox та не схвалений ним.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio використовує MDBList для рейтингів та даних зовнішніх провайдерів оцінок. Nuvio не афілійований з MDBList та не схвалений ним.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio використовує API IntroDB для наданих спільнотою таймкодів вступів, рекапів, титрів та прев\'ю. Nuvio не афілійований з IntroDB та не схвалений ним.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv використовує API TheIntroDB для наданих спільнотою таймкодів вступів, рекапів, титрів та прев\'ю. mkbtv не афілійований з TheIntroDB та не схвалений ним.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio використовує некомерційні набори даних IMDb, включаючи title.ratings.tsv.gz, для рейтингів та кількості голосів. Інформація надана IMDb (https://www.imdb.com). Використовується з дозволу для особистого та некомерційного використання.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -550,7 +550,7 @@
     <string name="playback_show_clock_sub">Показувати поточний час та час закінчення, коли видно елементи керування.</string>
     <string name="playback_osd_clock">Годинник у плеєрі</string>
     <string name="playback_skip_intro">Пропуск заставки</string>
-    <string name="playback_skip_intro_sub">Використовувати introdb.app для виявлення заставок та рекапів.</string>
+    <string name="playback_skip_intro_sub">Використовувати TheIntroDB для виявлення заставок та рекапів.</string>
     <string name="playback_parental_guide">Попередження про контент</string>
     <string name="playback_parental_guide_sub">Показувати накладення з рекомендаціями для батьків на початку відтворення.</string>
     <string name="playback_auto_skip_segments">Автоматичний пропуск</string>

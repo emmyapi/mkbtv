@@ -348,7 +348,7 @@
     <string name="playback_show_clock_sub">Prikaži trenutno vrijeme i vrijeme završetka dok su kontrole vidljive.</string>
     <string name="playback_osd_clock">Sat na Ekranu</string>
     <string name="playback_skip_intro">Preskoči Uvod</string>
-    <string name="playback_skip_intro_sub">Koristi introdb.app za prepoznavanje uvoda i sažetaka.</string>
+    <string name="playback_skip_intro_sub">Koristi TheIntroDB za prepoznavanje uvoda i sažetaka.</string>
     <string name="playback_auto_frame_rate">Automatski Frame Rate</string>
     <string name="playback_player_internal">Interni</string>
     <string name="playback_player_external">Eksterni</string>

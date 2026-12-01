@@ -178,7 +178,6 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
             )
         }
         clearChapterSkipState()
-        recomputeMergedSkipIntervals()
         cancelPauseOverlay()
         startProgressUpdates()
         startWatchProgressSaving()

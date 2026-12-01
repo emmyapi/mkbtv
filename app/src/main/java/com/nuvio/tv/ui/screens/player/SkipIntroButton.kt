@@ -89,8 +89,7 @@ fun SkipIntroButton(
     var isFocused by remember { mutableStateOf(false) }
     val progress = remember { Animatable(1f) }
 
-    // Reset auto-hide and progress when interval category changes (opening/ending/recap),
-    // but not when the same category switches provider (e.g. op[aniskip] -> intro[chapters]).
+    // A new segment category gets its own countdown.
     val intervalCategory = interval?.type?.let { segmentCategory(it) }
     LaunchedEffect(intervalCategory) {
         autoHidden = false

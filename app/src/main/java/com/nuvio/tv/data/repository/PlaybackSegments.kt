@@ -43,11 +43,10 @@ enum class SegmentKind(val wire: String, val maximumMs: Long) {
 }
 
 internal data class EditionSegments(
-    val intervals: List<SkipInterval> = emptyList(),
-    val absent: Set<String> = emptySet()
+    val intervals: List<SkipInterval> = emptyList()
 ) {
-    fun withFallback(fallback: List<SkipInterval>): List<SkipInterval> =
-        mergeSegmentSources(intervals, fallback.filterNot { (segmentCategory(it.type) ?: it.type) in absent })
+    fun forPlayback(duration: Long, chapterStarts: List<Long>): List<SkipInterval> =
+        intervals.filter { it.provider == "theintrodb" }.map { it.checkEdition(duration, chapterStarts) }
 }
 
 internal fun TheIntroDbMedia.segmentsFor(target: SegmentMedia, duration: Long): EditionSegments {
@@ -55,15 +54,7 @@ internal fun TheIntroDbMedia.segmentsFor(target: SegmentMedia, duration: Long): 
         tvdb <= 0 || (target.tvdb != null && target.tvdb != tvdb)) return EditionSegments()
     // The server can return a popular, unrelated cut when no group is within five minutes.
     if (groupDuration == null || groupDuration <= 0 || abs(groupDuration - duration) > 300_000) return EditionSegments()
-    val absent = mutableSetOf<String>()
     fun intervals(items: List<TheIntroDbInterval>, type: String, openStart: Boolean): List<SkipInterval> {
-        // An omitted category has no observations. Explicit zero boundaries describe an
-        // absent category for this release. A positive or malformed row cannot confirm absence.
-        if (abs(groupDuration - duration) <= 1_000 && items.isNotEmpty() && items.all {
-                (it.start ?: 0L) == 0L && (it.end ?: 0L) == 0L && (it.submissions ?: 0) > 0
-            }) {
-            absent.add(segmentCategory(type) ?: type)
-        }
         return items.mapNotNull { item ->
             val start = item.start ?: if (openStart) 0L else return@mapNotNull null
             val end = item.end ?: if (!openStart) duration else return@mapNotNull null
@@ -75,7 +66,7 @@ internal fun TheIntroDbMedia.segmentsFor(target: SegmentMedia, duration: Long): 
     val marks = intervals(intro, "intro", true) + intervals(recap, "recap", true) +
         intervals(credits, if (type == "movie") "movie-credits" else "outro", false) +
         intervals(preview, "preview", false)
-    return EditionSegments(marks, absent)
+    return EditionSegments(marks)
 }
 
 // Equal running times can still describe different cuts. Require independent boundaries from

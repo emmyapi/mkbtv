@@ -66,13 +66,22 @@ class DetailEpisodeShuffleTest {
     }
 
     @Test
-    fun `resume uses a precise saved video id even when catalogue metadata differs`() {
+    fun `resume uses the same episode as the episode card when the saved provider id differs`() {
         val saved = progress(3).copy(videoId = "addon-specific-video")
         val next = project(resume = listOf(saved)).nextToWatch
         val video = resolveHeroPlaybackVideo(meta, next, videos)
-        assertEquals(saved.videoId, video?.id)
+        assertEquals(videos[2], video)
         assertEquals(saved.season, video?.season)
         assertEquals(saved.episode, video?.episode)
+    }
+
+    @Test
+    fun `a precise saved episode survives a missing catalog entry but a series id cannot launch it`() {
+        every { meta.videos } returns emptyList()
+        val saved = progress(3).copy(videoId = "addon-specific-video")
+        val resume = native.copy(isResume = true, watchProgress = saved, nextSeason = 1, nextEpisode = 3)
+        assertEquals(saved.videoId, resolveHeroPlaybackVideo(meta, resume, emptyList())?.id)
+        assertNull(resolveHeroPlaybackVideo(meta, resume.copy(watchProgress = saved.copy(videoId = meta.id)), emptyList()))
     }
 
     @Test

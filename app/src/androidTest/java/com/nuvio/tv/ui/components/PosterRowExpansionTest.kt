@@ -491,6 +491,37 @@ class PosterRowExpansionTest {
     @Test
     fun modernBlendsPreparedArtworkWithCardWidthAndFadesInLateArtwork() = checkArtworkHandoff(modern = true)
 
+    @Test
+    fun modernKeepsTheNextPosterVisibleWhenItsWideArtworkArrivesDuringFocus() {
+        val row = catalog(List(3) { PosterShape.POSTER })
+        val items = row.items.mapIndexed { index, item ->
+            item.copy(poster = "https://home.invalid/portrait-$index", background = null, landscapePoster = null)
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        PosterArtworkFixture(context).use { fixture ->
+            setUpModern(row.copy(items = items))
+            awaitCatalogFocus()
+            compose.mainClock.advanceTimeBy(500)
+            press(Key.DirectionRight)
+            compose.mainClock.advanceTimeByFrame()
+            assertFocusedArtwork(Color.Blue, "The second title is already visible")
+            compose.runOnIdle {
+                displayedCatalog.value = row.copy(items = items.toMutableList().apply {
+                    this[1] = this[1].copy(poster = "https://home.invalid/pending-portrait",
+                        background = "https://home.invalid/cold-success")
+                })
+            }
+            repeat(12) {
+                compose.mainClock.advanceTimeByFrame()
+                assertFocusedArtwork(Color.Blue, "Visible poster survives both outstanding image requests")
+            }
+            assertTrue(fixture.sizes.containsKey("cold-success"))
+            compose.runOnIdle { fixture.releaseColdBackdrop.complete(Unit) }
+            compose.mainClock.advanceTimeBy(500)
+            assertFocusedArtwork(Color.Green, "The new wide image is displayed")
+        }
+    }
+
     private fun checkArtworkHandoff(modern: Boolean) {
         val initial = catalog(List(6) { PosterShape.POSTER })
         val catalog = initial.copy(items = initial.items.mapIndexed { index, item ->

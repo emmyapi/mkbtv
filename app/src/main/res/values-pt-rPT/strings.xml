@@ -350,8 +350,8 @@
     <string name="licenses_attributions_torbox_body">O Nuvio liga-se ao TorBox para autenticação de conta, acesso à biblioteca na nuvem, verificações de cache e funcionalidades de reprodução na nuvem. O Nuvio não é afiliado nem endossado pelo TorBox.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">O Nuvio utiliza o MDBList para classificações e dados de pontuações externas. O Nuvio não é afiliado nem endossado pelo MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">O Nuvio utiliza a API do IntroDB para marcas de tempo de introduções, resumos, créditos e pré-visualizações fornecidas pela comunidade, utilizadas pelos controlos de salto. O Nuvio não é afiliado nem endossado pelo IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">O mkbtv utiliza a API do TheIntroDB para marcas de tempo de introduções, resumos, créditos e pré-visualizações fornecidas pela comunidade, utilizadas pelos controlos de salto. O mkbtv não é afiliado nem endossado pelo TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">Conjuntos de dados não comerciais do IMDb</string>
     <string name="licenses_attributions_imdb_body">O Nuvio utiliza os conjuntos de dados não comerciais do IMDb, incluindo title.ratings.tsv.gz, para classificações e contagens de votos do IMDb. Informação cedida pelo IMDb (https://www.imdb.com). Utilizado com permissão. Os dados do IMDb destinam-se a uso pessoal e não comercial nos termos do IMDb.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -532,7 +532,7 @@
     <string name="playback_show_clock_sub">Mostrar a hora atual e a hora de término enquanto os controlos estiverem visíveis.</string>
     <string name="playback_osd_clock">Relógio no ecrã (OSD)</string>
     <string name="playback_skip_intro">Saltar introdução</string>
-    <string name="playback_skip_intro_sub">Utilizar o introdb.app para detetar introduções e resumos.</string>
+    <string name="playback_skip_intro_sub">Utilizar o TheIntroDB para detetar introduções e resumos.</string>
     <string name="playback_parental_guide">Avisos de conteúdo</string>
     <string name="playback_parental_guide_sub">Mostrar sobreposição de orientação parental quando a reprodução iniciar.</string>
     <string name="playback_auto_skip_segments">Salto automático</string>

@@ -46,7 +46,6 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
         )
     }
     clearChapterSkipState()
-    recomputeMergedSkipIntervals()
 
     val switchingToMpv = targetEngine == InternalPlayerEngine.MVP_PLAYER
     pendingMpvHardRestartOnNextAttach = switchingToMpv
@@ -114,7 +113,6 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
         )
     }
     clearChapterSkipState()
-    recomputeMergedSkipIntervals()
 
     val switchingToMpv = targetEngine == InternalPlayerEngine.MVP_PLAYER
     pendingMpvHardRestartOnNextAttach = switchingToMpv

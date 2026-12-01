@@ -245,7 +245,7 @@
     <string name="playback_show_clock_sub">Rodyti esamą ir pabaigos laiką, kol valdikliai matomi.</string>
     <string name="playback_osd_clock">OSD ekraninis laikrodis</string>
     <string name="playback_skip_intro">Praleisti Intro</string>
-    <string name="playback_skip_intro_sub">Naudoti „introdb.app“ įžangų ir santraukų aptikimui.</string>
+    <string name="playback_skip_intro_sub">Naudoti „TheIntroDB“ įžangų ir santraukų aptikimui.</string>
     <string name="playback_auto_frame_rate">Automatinis kadrų dažnis</string>
     <string name="playback_player_internal">Vidinis</string>
     <string name="playback_player_external">Išorinis</string>

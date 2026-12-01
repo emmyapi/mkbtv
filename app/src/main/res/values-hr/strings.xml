@@ -440,8 +440,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio se povezuje s TorBoxom radi autentifikacije računa, pristupa biblioteci u oblaku, provjere predmemorije i reprodukcije iz oblaka. Nuvio nije povezan s TorBoxom niti ga TorBox podržava.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio koristi MDBList za ocjene, povijest gledanja i praćenje reprodukcije. Nuvio nije povezan s MDBListom niti ga MDBList podržava.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio koristi IntroDB API za vremenske oznake uvoda, sažetaka, odjavne špice i pretpregleda koje pruža zajednica, a koriste ih kontrole preskakanja. Nuvio nije povezan s IntroDB-om niti ga IntroDB podržava.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv koristi TheIntroDB API za vremenske oznake uvoda, sažetaka, odjavne špice i pretpregleda koje pruža zajednica, a koriste ih kontrole preskakanja. mkbtv nije povezan s TheIntroDB-om niti ga TheIntroDB podržava.</string>
     <string name="licenses_attributions_imdb_title">IMDb nekomercijalni skupovi podataka</string>
     <string name="licenses_attributions_imdb_body">Nuvio koristi IMDb nekomercijalne skupove podataka, uključujući title.ratings.tsv.gz, za IMDb ocjene i broj glasova. Informacije ljubaznošću IMDb-a (https://www.imdb.com). Korišteno uz dopuštenje. IMDb podaci namijenjeni su osobnoj i nekomercijalnoj upotrebi prema IMDb uvjetima.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -736,7 +736,7 @@
     <string name="playback_show_clock_sub">Prikaži trenutno vrijeme i vrijeme završetka dok su kontrole vidljive.</string>
     <string name="playback_osd_clock">OSD sat</string>
     <string name="playback_skip_intro">Preskoči uvod</string>
-    <string name="playback_skip_intro_sub">Koristi introdb.app za otkrivanje uvoda i sažetaka.</string>
+    <string name="playback_skip_intro_sub">Koristi TheIntroDB za otkrivanje uvoda i sažetaka.</string>
     <string name="playback_parental_guide">Upozorenja o sadržaju</string>
     <string name="playback_parental_guide_sub">Prikaži roditeljski vodič kada počne reprodukcija.</string>
     <string name="playback_auto_skip_segments">Automatsko preskakanje</string>

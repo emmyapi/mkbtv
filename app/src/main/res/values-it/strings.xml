@@ -408,8 +408,8 @@
 <string name="licenses_attributions_torbox_body">Nuvio si connette a TorBox per l\'autenticazione dell\'account, l\'accesso alla libreria cloud, i controlli della cache e le funzioni di riproduzione cloud. Nuvio non è affiliato né approvato da TorBox.</string>
 <string name="licenses_attributions_mdblist_title">MDBList</string>
 <string name="licenses_attributions_mdblist_body">Nuvio utilizza MDBList per le valutazioni e i dati di fornitori esterni. Nuvio non è affiliato né approvato da MDBList.</string>
-<string name="licenses_attributions_introdb_title">IntroDB</string>
-<string name="licenses_attributions_introdb_body">Nuvio utilizza l\'API di IntroDB per i timestamp di intro, riassunti, crediti e anteprime forniti dalla community, utilizzati per i controlli di salto. Nuvio non è affiliato né approvato da IntroDB.</string>
+<string name="licenses_attributions_introdb_title">TheIntroDB</string>
+<string name="licenses_attributions_introdb_body">mkbtv utilizza l\'API di TheIntroDB per i timestamp di intro, riassunti, crediti e anteprime forniti dalla community, utilizzati per i controlli di salto. mkbtv non è affiliato né approvato da TheIntroDB.</string>
 <string name="licenses_attributions_imdb_title">Dataset IMDb non commerciali</string>
 <string name="licenses_attributions_imdb_body">Nuvio utilizza i dataset non commerciali di IMDb per valutazioni e conteggio voti. Informazioni per gentile concessione di IMDb (https://www.imdb.com). Utilizzato con autorizzazione. I dati IMDb sono per uso personale e non commerciale secondo i termini di IMDb.</string>
 <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -681,7 +681,7 @@
 <string name="playback_show_clock_sub">Mostra l\'ora attuale e l\'ora di fine quando i controlli sono visibili.</string>
 <string name="playback_osd_clock">Orologio sovraimpressione</string>
 <string name="playback_skip_intro">Salta intro</string>
-<string name="playback_skip_intro_sub">Usa introdb.app per rilevare intro e riassunti.</string>
+<string name="playback_skip_intro_sub">Usa TheIntroDB per rilevare intro e riassunti.</string>
 <string name="playback_parental_guide">Avvisi sui contenuti</string>
 <string name="playback_parental_guide_sub">Mostra una notifica sulle linee guida dei contenuti all\'inizio della riproduzione.</string>
 <string name="playback_auto_skip_segments">Salto automatico</string>

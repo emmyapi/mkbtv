@@ -77,7 +77,7 @@ private const val SimklUrl = "https://simkl.com"
 private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
 private const val MdbListUrl = "https://mdblist.com"
-private const val IntroDbUrl = "https://introdb.app/"
+private const val TheIntroDbUrl = "https://theintrodb.org/"
 private const val ImdbDatasetsUrl = "https://developer.imdb.com/non-commercial-datasets/"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
@@ -421,8 +421,7 @@ private fun dataAttributionItems() = listOf(
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_introdb_title),
         body = stringResource(R.string.licenses_attributions_introdb_body),
-        url = IntroDbUrl,
-        logo = LicenseLogo.Drawable(R.drawable.introdb_favicon)
+        url = TheIntroDbUrl
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_imdb_title),

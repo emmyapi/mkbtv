@@ -458,8 +458,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio se conecta a TorBox para autenticación de cuenta, acceso a la biblioteca en la nube, comprobaciones de caché y funciones de reproducción en la nube. Nuvio no está afiliado ni respaldado por TorBox.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio usa MDBList para calificaciones, historial de visualización y seguimiento de reproducción. Nuvio no está afiliado ni respaldado por MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio usa la API de IntroDB para marcas de tiempo de introducción, resumen, créditos y avance proporcionadas por la comunidad, utilizadas por los controles de salto. Nuvio no está afiliado ni respaldado por IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv usa la API de TheIntroDB para marcas de tiempo de introducción, resumen, créditos y avance proporcionadas por la comunidad, utilizadas por los controles de salto. mkbtv no está afiliado ni respaldado por TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio usa IMDb Non-Commercial Datasets, incluido title.ratings.tsv.gz, para calificaciones y recuentos de votos de IMDb. Información cortesía de IMDb (https://www.imdb.com). Usado con permiso. Los datos de IMDb son para uso personal y no comercial según los términos de IMDb.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -756,7 +756,7 @@
     <string name="playback_show_clock_sub">Muestra la hora actual y la hora de finalización mientras los controles están visibles.</string>
     <string name="playback_osd_clock">Reloj en pantalla</string>
     <string name="playback_skip_intro">Saltar introducción</string>
-    <string name="playback_skip_intro_sub">Utiliza introdb.app para detectar introducciones y recapitulaciones.</string>
+    <string name="playback_skip_intro_sub">Utiliza TheIntroDB para detectar introducciones y recapitulaciones.</string>
     <string name="playback_parental_guide">Avisos de contenido</string>
     <string name="playback_parental_guide_sub">Muestra la superposición de orientación parental al iniciar la reproducción.</string>
     <string name="playback_auto_skip_segments">Salto automático</string>

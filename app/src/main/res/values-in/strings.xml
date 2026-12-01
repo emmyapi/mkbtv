@@ -372,8 +372,8 @@
     <string name="licenses_attributions_trakt_body">Nuvio terhubung ke Trakt untuk autentikasi akun, riwayat tonton, sinkronisasi progres, data pustaka, rating, daftar, dan komentar. Nuvio tidak berafiliasi dengan atau didukung oleh Trakt.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio menggunakan MDBList untuk rating dan data penyedia skor eksternal. Nuvio tidak berafiliasi dengan atau didukung oleh MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio menggunakan API IntroDB untuk cap waktu intro, rekap, kredit, dan pratinjau dari komunitas yang digunakan oleh kontrol lewati. Nuvio tidak berafiliasi dengan atau didukung oleh IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv menggunakan API TheIntroDB untuk cap waktu intro, rekap, kredit, dan pratinjau dari komunitas yang digunakan oleh kontrol lewati. mkbtv tidak berafiliasi dengan atau didukung oleh TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">Dataset Non-Komersial IMDb</string>
     <string name="licenses_attributions_imdb_body">Nuvio menggunakan Dataset Non-Komersial IMDb, termasuk title.ratings.tsv.gz, untuk rating dan jumlah suara IMDb. Informasi atas izin IMDb (https://www.imdb.com). Digunakan dengan izin. Data IMDb untuk penggunaan pribadi dan non-komersial sesuai ketentuan IMDb.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -555,7 +555,7 @@
     <string name="playback_show_clock_sub">Tampilkan waktu saat ini dan waktu akhir saat kontrol terlihat.</string>
     <string name="playback_osd_clock">Jam OSD</string>
     <string name="playback_skip_intro">Lewati Intro</string>
-    <string name="playback_skip_intro_sub">Gunakan introdb.app untuk mendeteksi intro dan rekap.</string>
+    <string name="playback_skip_intro_sub">Gunakan TheIntroDB untuk mendeteksi intro dan rekap.</string>
     <string name="playback_parental_guide">Peringatan Konten</string>
     <string name="playback_parental_guide_sub">Tampilkan bimbingan orang tua ketika pemutaran dimulai.</string>
     <string name="playback_auto_skip_segments">Lewati Otomatis</string>

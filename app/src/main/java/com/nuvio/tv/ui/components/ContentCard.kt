@@ -273,10 +273,10 @@ fun ContentCard(
         }
         // Keep each URL's decode size fixed even as its measured width changes on every frame.
         val maxRequestCardWidth = if (effectiveExpandEnabled) maxOf(baseCardWidth, expandedCardWidth) else baseCardWidth
-        val requestCardWidth = if (wideSources.isNotEmpty()) baseCardWidth else maxRequestCardWidth
+        val requestCardWidth = if (expandingPortrait) baseCardWidth else maxRequestCardWidth
         val requestWidthPx = with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1)
         val requestHeightPx = with(density) { baseCardHeight.roundToPx() }.coerceAtLeast(1)
-        val imageModel = rememberPosterImageRequest(imageUrl, requestWidthPx, requestHeightPx, item.rawPosterUrl)
+        val imageModel = rememberPosterImageRequest(imageUrl, requestWidthPx, requestHeightPx, item.rawPosterUrl, crossfade = !expandingPortrait)
         val logoRequestHeightPx = remember(density) {
             with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
         }
@@ -471,14 +471,15 @@ fun ContentCard(
                                     backgroundColor = NuvioTheme.colors.BackgroundCard
                                 )
                         )
-                    } else if (wideSources.isNotEmpty()) {
+                    } else if (expandingPortrait) {
                         key(item.apiType, item.id) {
                             ExpandingPosterArtwork(
                                 poster = imageModel,
+                                portraitTransform = artworkTransform,
                                 wide = wide?.painter,
                                 expanded = isBackdropExpanded,
                                 wideAlpha = wideAlpha,
-                                posterWidth = baseCardWidth,
+                                posterWidth = baseCardWidth.takeIf { wideSources.isNotEmpty() },
                                 description = item.name
                             )
                         }

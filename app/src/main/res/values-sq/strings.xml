@@ -373,8 +373,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio lidhet me TorBox për autentifikimin e llogarisë, qasjen në bibliotekën cloud, kontrollet e cache-it dhe veçoritë e riprodhimit nga cloud. Nuvio nuk është i lidhur me dhe as i mbështetur nga TorBox.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio përdor MDBList për vlerësime dhe të dhëna nga ofrues të jashtëm të pikëve. Nuvio nuk është i lidhur me dhe as i mbështetur nga MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio përdor API-në IntroDB për kohëshënuesit e hyrjes, përmbledhjes, krediteve dhe pamjes paraprake të ofruara nga komuniteti, të cilët përdoren nga kontrollet e kapërcimit. Nuvio nuk është i lidhur me dhe as i mbështetur nga IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv përdor API-në TheIntroDB për kohëshënuesit e hyrjes, përmbledhjes, krediteve dhe pamjes paraprake të ofruara nga komuniteti, të cilët përdoren nga kontrollet e kapërcimit. mkbtv nuk është i lidhur me dhe as i mbështetur nga TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio përdor IMDb Non-Commercial Datasets, përfshirë title.ratings.tsv.gz, për vlerësimet IMDb dhe numrin e votave. Informacioni ofrohet me mirësjellje nga IMDb (https://www.imdb.com). Përdoret me leje. Të dhënat e IMDb janë për përdorim personal dhe jokomercial sipas kushteve të IMDb.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -615,7 +615,7 @@
     <string name="playback_show_clock_sub">Shfaq orën aktuale dhe orën e përfundimit kur kontrollet janë të dukshme.</string>
     <string name="playback_osd_clock">Ora OSD</string>
     <string name="playback_skip_intro">Kapërce hyrjen</string>
-    <string name="playback_skip_intro_sub">Përdor introdb.app për të zbuluar hyrjet dhe përmbledhjet.</string>
+    <string name="playback_skip_intro_sub">Përdor TheIntroDB për të zbuluar hyrjet dhe përmbledhjet.</string>
     <string name="playback_parental_guide">Paralajmërimet e përmbajtjes</string>
     <string name="playback_parental_guide_sub">Shfaq mbivendosjen e udhëzimit prindëror kur fillon riprodhimi.</string>
     <string name="playback_auto_skip_segments">Kapërcim automatik</string>

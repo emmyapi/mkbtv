@@ -454,8 +454,8 @@
     <string name="licenses_attributions_torbox_body">A Nuvio a TorBox-hoz kapcsolódik fiókhitelesítéshez, felhőkönyvtár-eléréshez, gyorsítótár-ellenőrzésekhez és felhős lejátszási funkciókhoz. A Nuvio nem áll kapcsolatban a TorBox-szal, és a TorBox nem támogatja.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">A Nuvio az MDBList-et használja az értékelésekhez, a megtekintési előzményekhez és a lejátszás követéséhez. A Nuvio nem áll kapcsolatban az MDBList-tel, és az nem hagyta jóvá.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">A Nuvio az IntroDB API-t használja a közösség által biztosított intro, összefoglaló, stáblista és előzetes időbélyegekhez, amelyeket az átugrási vezérlők használnak. A Nuvio nem áll kapcsolatban az IntroDB-vel, és az nem hagyta jóvá.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">A mkbtv az TheIntroDB API-t használja a közösség által biztosított intro, összefoglaló, stáblista és előzetes időbélyegekhez, amelyeket az átugrási vezérlők használnak. A mkbtv nem áll kapcsolatban az TheIntroDB-vel, és az nem hagyta jóvá.</string>
     <string name="licenses_attributions_imdb_title">IMDb nem kereskedelmi adatkészletek</string>
     <string name="licenses_attributions_imdb_body">A Nuvio az IMDb nem kereskedelmi adatkészleteit, beleértve a title.ratings.tsv.gz fájlt, az IMDb értékelésekhez és szavazatszámokhoz használja. Az információk az IMDb (https://www.imdb.com) jóvoltából származnak. Engedéllyel felhasználva. Az IMDb adatai személyes és nem kereskedelmi célokra használhatók az IMDb feltételei alapján.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -751,7 +751,7 @@
     <string name="playback_show_clock_sub">Aktuális idő és befejezési idő megjelenítése a vezérlőkkel együtt.</string>
     <string name="playback_osd_clock">OSD óra</string>
     <string name="playback_skip_intro">Intro átugrása</string>
-    <string name="playback_skip_intro_sub">Az introdb.app használata az intrók és összefoglalók felismeréséhez.</string>
+    <string name="playback_skip_intro_sub">Az TheIntroDB használata az intrók és összefoglalók felismeréséhez.</string>
     <string name="playback_parental_guide">Tartalmi figyelmeztetések</string>
     <string name="playback_parental_guide_sub">Szülői felügyeleti réteg megjelenítése a lejátszás kezdetekor.</string>
     <string name="playback_auto_skip_segments">Automatikus átugrás</string>

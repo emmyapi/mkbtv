@@ -64,19 +64,21 @@ class PlaybackSegmentsTest {
         assertEquals(duration, terminalCreditsTriggerMs(marks, duration))
     }
 
-    @Test fun explicitNoIntroProtectsOnlyTheMatchingEditionAndCategory() {
-        val noIntro = media.copy(intro = listOf(TheIntroDbInterval(null, 0, 0.94, 3)))
-        val lower = listOf(SkipInterval(0.0, 40.0, "op", "aniskip"), SkipInterval(42.0, 71.0, "recap", "introdb"))
-        val matched = noIntro.segmentsFor(movie, duration).withFallback(lower)
-        assertFalse(matched.any { it.type == "op" })
-        assertTrue(matched.any { it.type == "recap" })
-        assertTrue(noIntro.copy(intro = emptyList()).segmentsFor(movie, duration).withFallback(lower).contains(lower[0]))
-        assertTrue(noIntro.segmentsFor(movie, duration + 2_500).withFallback(lower).contains(lower[0]))
+    @Test fun anOpeningChapterAndALegacyRecapCannotIntroduceAnEarlySkip() {
+        val earlyChapter = SkipInterval(0.0, 40.0, "intro", "chapters")
+        val earlyRecap = SkipInterval(0.0, 42.0, "recap", "introdb")
+        val intro = media.copy(intro = listOf(TheIntroDbInterval(180_000, 210_000, 0.99, 5)))
+            .segmentsFor(movie, duration).intervals.first()
+        val chapters = listOf(0L, 40_000L, 180_000L, 210_000L)
+        val marks = EditionSegments(listOf(earlyChapter, earlyRecap, intro)).forPlayback(duration, chapters)
+        assertNull(findActiveSkipInterval(marks, 1_000))
+        assertTrue(findActiveSkipInterval(marks, 185_000)!!.automatic)
+        assertTrue(EditionSegments().forPlayback(duration, chapters).isEmpty())
     }
 
     @Test fun mappedAnimeEpisodeKeepsTvdbCoordinateSpaceForReadsAndWrites() = runBlocking {
         val resolver = mockk<SimklIdResolver>()
-        val repo = SkipIntroRepository(mockk(), mockk(), mockk(), resolver, mockk(), mockk(), mockk())
+        val repo = SkipIntroRepository(resolver, mockk(), mockk())
         val ids = SimklIdResolver.ResolvedIds(12L, "anime", imdb = "tt0111161", tvdbId = 42)
         coEvery { resolver.resolveEpisodeTvdb("kitsu", "17", 5) } returns (2 to 9)
         coEvery { resolver.resolveIds("kitsu", "17") } returns ids
@@ -108,7 +110,7 @@ class PlaybackSegmentsTest {
             val moshi = Moshi.Builder().build()
             val api = Retrofit.Builder().baseUrl(server.url("/v4/")).client(client)
                 .addConverterFactory(MoshiConverterFactory.create(moshi)).build().create(TheIntroDbApi::class.java)
-            val repo = SkipIntroRepository(mockk(), mockk(), mockk(), mockk(), mockk(), api, mockk())
+            val repo = SkipIntroRepository(mockk(), api, mockk())
             server.enqueue(MockResponse().setBody("""{"tvdb_id":42,"type":"tv","season":0,"episode":1,"group_duration_ms":1200000,"intro":[{"start_ms":null,"end_ms":35001,"confidence":0.95,"submission_count":4}]}"""))
             assertEquals(35.001, repo.primarySegments(episode, duration).intervals.single().endTime, 0.0)
             val read = server.takeRequest(1, TimeUnit.SECONDS)!!
@@ -144,7 +146,7 @@ class PlaybackSegmentsTest {
             val origin = server.url("/").toString()
             val token = "A".repeat(43)
             val api = discovery(origin, origin + token, "dk.mkb.nuvio.discovery.p2")
-            val repo = SkipIntroRepository(mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), api)
+            val repo = SkipIntroRepository(mockk(), mockk(), api)
             server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[{"id":"test-receipt"}]}"""))
             assertEquals(SegmentStatus.SENT, repo.submit(2, measurement))
             val write = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))

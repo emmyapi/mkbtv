@@ -297,7 +297,7 @@
     <string name="playback_show_clock_sub">Vis gjeldende tid og sluttid mens kontroller er synlige.</string>
     <string name="playback_osd_clock">OSDklokke</string>
     <string name="playback_skip_intro">Hopp over intro</string>
-    <string name="playback_skip_intro_sub">Bruk introdb.app for å finne introer og oppsummeringer.</string>
+    <string name="playback_skip_intro_sub">Bruk TheIntroDB for å finne introer og oppsummeringer.</string>
     <string name="playback_auto_frame_rate">Automatisk bildefrekvens</string>
     <string name="playback_player_internal">Intern</string>
     <string name="playback_player_external">Ekstern</string>

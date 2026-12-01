@@ -364,8 +364,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio forbinder til TorBox til kontoautentificering, adgang til cloudbibliotek, cache-tjek og cloud-afspilningsfunktioner. Nuvio er ikke tilknyttet eller godkendt af TorBox.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio bruger MDBList til vurderinger og data fra eksterne scoreudbydere. Nuvio er ikke tilknyttet eller godkendt af MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio bruger IntroDB API til fællesskabsleverede intro-, recap-, credits- og preview-tidsstempler brugt af spring-over-kontrolelementer. Nuvio er ikke tilknyttet eller godkendt af IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv bruger TheIntroDB API til fællesskabsleverede intro-, recap-, credits- og preview-tidsstempler brugt af spring-over-kontrolelementer. mkbtv er ikke tilknyttet eller godkendt af TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Opdag bruger IMDb Non-Commercial Datasets til titler, alternative titler, udgivelsesår, genrer, medvirkende, vurderinger og stemmetal. Information venligst stillet til rådighed af IMDb (https://www.imdb.com). Brugt med tilladelse. IMDb-data er til personlig og ikke-kommerciel brug under IMDb\'s vilkår.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -559,7 +559,7 @@
     <string name="playback_show_clock_sub">Vis aktuel tid og sluttid mens kontrolelementer er synlige.</string>
     <string name="playback_osd_clock">OSD-ur</string>
     <string name="playback_skip_intro">Spring intro over</string>
-    <string name="playback_skip_intro_sub">Brug introdb.app til at registrere intros og recaps.</string>
+    <string name="playback_skip_intro_sub">Vis skipmarkører fra TheIntroDB.</string>
     <string name="playback_parental_guide">Indholdsadvarsler</string>
     <string name="playback_parental_guide_sub">Vis forældrevejledningsoverlay når afspilning starter.</string>
     <string name="playback_auto_skip_segments">Automatisk spring-over</string>

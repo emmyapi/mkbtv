@@ -438,7 +438,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     // session in sync with the state sampled by this existing progress tick.
                     refreshMpvMediaSession()
                     updateMpvTracksOnTick()
-                    recomputeChapterSkipIntervalsIfNeeded()
+                    refreshFileSegments()
                     updateActiveSkipInterval(pos)
                     if (!_playbackTimeline.value.isLive) {
                         evaluatePostPlayOverlayVisibility(
@@ -508,7 +508,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         )
                     }
                 }
-                recomputeChapterSkipIntervalsIfNeeded()
+                refreshFileSegments()
                 updateActiveSkipInterval(pos)
                 if (!_playbackTimeline.value.isLive) {
                     evaluatePostPlayOverlayVisibility(

@@ -498,7 +498,6 @@ internal fun ModernHomeRowsList(
                     onBackdropInteraction = onBackdropInteraction,
                     onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
                     sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
-                    isVerticalRowsScrollingState = isVerticalRowsScrollingState,
                     itemFocusRequesters = stableItemFocusRequestersByRow.getOrPut(row.key) {
                         StableRef(mutableMapOf())
                     }

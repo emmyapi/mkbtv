@@ -171,7 +171,6 @@ internal fun HomeViewModel.clearCatalogData() {
         pendingLazyCatalogs.clear()
         placeholderDescriptors.clear()
     }
-    lazyLoadRequestedKeys.clear()
 }
 
 internal fun HomeViewModel.snapshotCatalogKeys(): Set<String> = synchronized(catalogStateLock) {

@@ -254,7 +254,7 @@
     <string name="playback_show_clock_sub">कंट्रोल दिखने पर वर्तमान समय और समाप्ति समय दिखाएँ।</string>
     <string name="playback_osd_clock">OSD घड़ी</string>
     <string name="playback_skip_intro">इंट्रो स्किप करें</string>
-    <string name="playback_skip_intro_sub">इंट्रो और रिकैप पहचानने के लिए introdb.app का उपयोग करें।</string>
+    <string name="playback_skip_intro_sub">इंट्रो और रिकैप पहचानने के लिए TheIntroDB का उपयोग करें।</string>
     <string name="playback_auto_frame_rate">ऑटो फ्रेम रेट</string>
     <string name="playback_player_internal">इंटरनल</string>
     <string name="playback_player_external">एक्सटर्नल</string>

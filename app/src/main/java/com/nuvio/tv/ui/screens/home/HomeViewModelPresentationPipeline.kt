@@ -254,11 +254,6 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     )
                 }
                 if (shouldRefreshCatalogPresentation) {
-                    // When switching to GRID layout, load all pending lazy catalogs
-                    // since grid doesn't support placeholder shimmer rows.
-                    if (prefs.layout == HomeLayout.GRID) {
-                        loadAllPendingLazyCatalogs()
-                    }
                     // When hero catalog keys change, load any hero catalogs
                     // not yet in catalogsMap (e.g., after startup race or
                     // when user changes hero selection in settings).
@@ -347,12 +342,6 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     && old.showImdbRatings == new.showImdbRatings
                     && old.localeTag == new.localeTag
                     && old.catalogRows.size == new.catalogRows.size
-            }
-            .debounce {
-                // Use a longer debounce while catalogs are still loading to
-                // avoid repeated expensive presentation builds during the
-                // initial burst of catalog arrivals.
-                if (catalogsLoadInProgress) 300L else 80L
             }
             .collectLatest { input ->
                 val shouldWarmStart = _modernHomePresentation.value.rows.list.isEmpty()

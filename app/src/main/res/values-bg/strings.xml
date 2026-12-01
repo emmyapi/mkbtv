@@ -454,8 +454,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio се свързва с TorBox за удостоверяване на акаунт, достъп до облачна библиотека, проверки на кеша и функции за възпроизвеждане в облака. Nuvio не е свързан с TorBox или не е одобрен от него.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio използва MDBList за оценки, история на гледане и проследяване на възпроизвеждане. Nuvio не е свързан с MDBList или не е одобрен от него.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio използва IntroDB API за предоставяни от общността интро, резюме, надписи и времеви отпечатъци за предварителен преглед, използвани от контролите за пропускане. Nuvio не е свързан с или одобрен от IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv използва TheIntroDB API за предоставяни от общността интро, резюме, надписи и времеви отпечатъци за предварителен преглед, използвани от контролите за пропускане. mkbtv не е свързан с или одобрен от TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb некомерсиални набори от данни</string>
     <string name="licenses_attributions_imdb_body">Nuvio използва некомерсиални набори от данни на IMDb, включително title.ratings.tsv.gz, за оценки и брой гласове в IMDb. Информацията е предоставена от IMDb (https://www.imdb.com). Използва се с разрешение. Данните от IMDb са за лична и некомерсиална употреба съгласно условията на IMDb.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -751,7 +751,7 @@
     <string name="playback_show_clock_sub">Показване на текущия час и крайния час, докато контролите са видими.</string>
     <string name="playback_osd_clock">OSD часовник</string>
     <string name="playback_skip_intro">Пропускане на интрото</string>
-    <string name="playback_skip_intro_sub">Използвайте introdb.app за откриване на интрота и резюмета.</string>
+    <string name="playback_skip_intro_sub">Използвайте TheIntroDB за откриване на интрота и резюмета.</string>
     <string name="playback_parental_guide">Предупреждения за съдържание</string>
     <string name="playback_parental_guide_sub">Показване на наслагване за родителски насоки при стартиране на възпроизвеждането.</string>
     <string name="playback_auto_skip_segments">Автоматично прескачане</string>

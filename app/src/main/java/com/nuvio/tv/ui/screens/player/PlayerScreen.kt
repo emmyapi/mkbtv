@@ -67,6 +67,8 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -3024,14 +3026,6 @@ private fun PlayerControlsOverlay(
                         onFocused = onResetHideTimer
                     )
 
-                    if (uiState.canMarkSegment && !isLivePlayback && !viewModel.controller.isPartyControlLocked) {
-                        Button(onClick = { viewModel.controller.markSegment() },
-                            modifier = Modifier.focusRequester(segmentFocusRequester)
-                                .onFocusChanged { if (it.isFocused) onResetHideTimer() }) {
-                            Text(stringResource(if (uiState.segmentDraft == null) R.string.segment_mark else R.string.segment_mark_end))
-                        }
-                    }
-
                     if (showNextEpisodeButton) {
                         ControlButton(
                             icon = Icons.Default.SkipNext,
@@ -3067,11 +3061,13 @@ private fun PlayerControlsOverlay(
                         )
                     }
 
-                    if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
+                    if (uiState.canMarkSegment && !isLivePlayback && !viewModel.controller.isPartyControlLocked) {
+                        val markingEnd = uiState.segmentDraft != null
                         ControlButton(
-                            icon = Icons.AutoMirrored.Filled.Toc,
-                            contentDescription = stringResource(R.string.player_chapters),
-                            onClick = onShowChaptersPanel,
+                            icon = if (markingEnd) Icons.Filled.Flag else Icons.Outlined.Flag,
+                            contentDescription = stringResource(if (markingEnd) R.string.segment_mark_end else R.string.segment_mark),
+                            onClick = { viewModel.controller.markSegment() },
+                            focusRequester = segmentFocusRequester,
                             upFocusRequester = progressUpTarget,
                             onDownKey = onHideControls,
                             onFocused = onResetHideTimer
@@ -3087,6 +3083,17 @@ private fun PlayerControlsOverlay(
                         onDownKey = onHideControls,
                         onFocused = onResetHideTimer
                     )
+
+                    if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
+                        ControlButton(
+                            icon = Icons.AutoMirrored.Filled.Toc,
+                            contentDescription = stringResource(R.string.player_chapters),
+                            onClick = onShowChaptersPanel,
+                            upFocusRequester = progressUpTarget,
+                            onDownKey = onHideControls,
+                            onFocused = onResetHideTimer
+                        )
+                    }
 
                     if (hasEpisodeContext) {
                         ControlButton(

@@ -1054,7 +1054,6 @@ internal fun PlayerRuntimeController.switchToSourceStream(
         )
     }
     clearChapterSkipState()
-    recomputeMergedSkipIntervals()
     showStreamSourceIndicator(stream)
     resetPostPlayOverlayState(clearEpisode = false)
 
@@ -1182,7 +1181,6 @@ private fun PlayerRuntimeController.switchToTorrentSourceStream(
         )
     }
     clearChapterSkipState()
-    recomputeMergedSkipIntervals()
     applyStreamMetadata(stream)
     currentFilename = stream.behaviorHints?.filename
     showStreamSourceIndicator(stream)
@@ -1805,8 +1803,6 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     updateEpisodeDescription()
 
     playbackStartedForParentalGuide = false
-    skipIntervals = emptyList()
-    apiSkipIntervals = emptyList()
     clearChapterSkipState()
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
@@ -1927,8 +1923,6 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     refreshSubtitlesForCurrentEpisode()
 
     playbackStartedForParentalGuide = false
-    skipIntervals = emptyList()
-    apiSkipIntervals = emptyList()
     clearChapterSkipState()
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()

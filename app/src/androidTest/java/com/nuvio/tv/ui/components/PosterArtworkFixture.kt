@@ -35,12 +35,12 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     sizes.getOrPut(name) { ConcurrentHashMap.newKeySet() }.add(chain.size)
                     if (name == "slow") failLastBackdrop.await()
-                    if (name == "cold-success") releaseColdBackdrop.await()
+                    if (name == "cold-success" || name == "pending-portrait") releaseColdBackdrop.await()
                     val color = when (name) {
                         "portrait-0" -> Color.RED
                         "backdrop-0" -> Color.GREEN
                         "enriched-0" -> Color.YELLOW
-                        "portrait-1" -> Color.BLUE
+                        "portrait-1", "pending-portrait" -> Color.BLUE
                         "backdrop-1" -> Color.YELLOW
                         "wide-1" -> Color.MAGENTA
                         "portrait-2" -> Color.CYAN

@@ -425,8 +425,8 @@
     <string name="licenses_attributions_torbox_body">Nuvio maakt verbinding met TorBox voor accountverificatie, toegang tot de cloudbibliotheek, cachecontroles en cloudafspeelfuncties. Nuvio is niet verbonden aan of onderschreven door TorBox.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio gebruikt MDBList voor beoordelingen en gegevens van externe scoreleveranciers. Nuvio is niet verbonden aan of onderschreven door MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio gebruikt de IntroDB-API voor door de community aangeleverde tijdstempels van intro\'s, samenvattingen, aftitelingen en previews die worden gebruikt door de overslaanknoppen. Nuvio is niet verbonden aan of onderschreven door IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv gebruikt de TheIntroDB-API voor door de community aangeleverde tijdstempels van intro\'s, samenvattingen, aftitelingen en previews die worden gebruikt door de overslaanknoppen. mkbtv is niet verbonden aan of onderschreven door TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">Niet-commerciële IMDb-datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio gebruikt niet-commerciële IMDb-datasets, waaronder title.ratings.tsv.gz, voor IMDb-beoordelingen en het aantal stemmen. Informatie met dank aan IMDb (https://www.imdb.com). Gebruikt met toestemming. IMDb-gegevens zijn bestemd voor persoonlijk en niet-commercieel gebruik onder de IMDb-voorwaarden.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -697,7 +697,7 @@
     <string name="playback_show_clock_sub">Toon huidige tijd en eindtijd zolang de bediening zichtbaar is.</string>
     <string name="playback_osd_clock">OSD-klok</string>
     <string name="playback_skip_intro">Intro overslaan</string>
-    <string name="playback_skip_intro_sub">Gebruik introdb.app om intro\'s en samenvattingen te detecteren.</string>
+    <string name="playback_skip_intro_sub">Gebruik TheIntroDB om intro\'s en samenvattingen te detecteren.</string>
     <string name="playback_parental_guide">Inhoudswaarschuwingen</string>
     <string name="playback_parental_guide_sub">Toon een overlay met ouderlijk advies wanneer het afspelen start.</string>
     <string name="playback_auto_skip_segments">Automatisch overslaan</string>

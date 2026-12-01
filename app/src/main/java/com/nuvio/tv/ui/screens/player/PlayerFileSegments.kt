@@ -3,7 +3,6 @@ package com.nuvio.tv.ui.screens.player
 import com.nuvio.tv.data.repository.SegmentKind
 import com.nuvio.tv.data.repository.SegmentMedia
 import com.nuvio.tv.data.repository.SegmentStatus
-import com.nuvio.tv.data.repository.checkEdition
 import com.nuvio.tv.data.repository.EditionSegments
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -31,7 +30,7 @@ internal fun PlayerRuntimeController.invalidateFileSegments() {
     segmentFile = null
     segmentTarget = null
     segmentResumeAfterDialog = false
-    apiSkipIntervals = emptyList()
+    theIntroDbSegments = EditionSegments()
     skipIntervals = emptyList()
     autoSkippedIntervalKeys.clear()
     _uiState.update { it.copy(canMarkSegment = false, segmentDraft = null,
@@ -75,14 +74,10 @@ internal fun PlayerRuntimeController.refreshFileSegments() {
             if (!current()) return@launch
             acceptTarget(target)
             if (!skipIntroEnabled) return@launch
-            val primary = target?.let { skipIntroRepository.primarySegments(it, file.duration) } ?: EditionSegments()
+            val marks = target?.let { skipIntroRepository.primarySegments(it, file.duration) } ?: return@launch
             if (!current()) return@launch
-            apiSkipIntervals = primary.intervals
-            recomputeMergedSkipIntervals()
-            val fallback = withTimeoutOrNull(15_000L) { skipIntroRepository.supplementary(target, effective, ep) }.orEmpty()
-            if (!current()) return@launch
-            apiSkipIntervals = primary.withFallback(fallback)
-            recomputeMergedSkipIntervals()
+            theIntroDbSegments = marks
+            updateEditionSkipIntervals()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -91,17 +86,11 @@ internal fun PlayerRuntimeController.refreshFileSegments() {
     }
 }
 
-internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
-    if (!skipIntroEnabled) return
-    val duration = segmentFile?.duration ?: currentPlaybackDurationMs()
-    if (duration <= 0) return
-    val boundaries = skipDetectionChapters.map { it.startMs }
-    val api = apiSkipIntervals.mapNotNull {
-        val interval = if (it.endTime == Double.MAX_VALUE) it.copy(endTime = duration / 1000.0) else it
-        interval.takeIf { v -> v.startTime >= 0 && v.endTime > v.startTime && v.endTime * 1000 <= duration + 0.5 }
-            ?.checkEdition(duration, boundaries)
+internal fun PlayerRuntimeController.updateEditionSkipIntervals() {
+    val file = segmentFile ?: return
+    if (skipIntroEnabled) {
+        skipIntervals = theIntroDbSegments.forPlayback(file.duration, skipDetectionChapters.map { it.startMs })
     }
-    skipIntervals = mergeSkipIntervals(api, chapterSkipIntervals, isMovie = contentType.equals("movie", true))
 }
 
 internal fun PlayerRuntimeController.markSegment() {

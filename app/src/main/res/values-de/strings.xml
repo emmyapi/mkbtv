@@ -372,8 +372,8 @@
     <string name="licenses_attributions_trakt_body">Nuvio connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Nuvio is not affiliated with or endorsed by Trakt.</string>
     <string name="licenses_attributions_mdblist_title">MDBList</string>
     <string name="licenses_attributions_mdblist_body">Nuvio uses MDBList for ratings and external score provider data. Nuvio is not affiliated with or endorsed by MDBList.</string>
-    <string name="licenses_attributions_introdb_title">IntroDB</string>
-    <string name="licenses_attributions_introdb_body">Nuvio uses the IntroDB API for community-provided intro, recap, credits, and preview timestamps used by skip controls. Nuvio is not affiliated with or endorsed by IntroDB.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">mkbtv uses the TheIntroDB API for community-provided intro, recap, credits, and preview timestamps used by skip controls. mkbtv is not affiliated with or endorsed by TheIntroDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio uses IMDb Non-Commercial Datasets, including title.ratings.tsv.gz, for IMDb ratings and vote counts. Information courtesy of IMDb (https://www.imdb.com). Used with permission. IMDb data is for personal and non-commercial use under IMDb terms.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -554,7 +554,7 @@
     <string name="playback_show_clock_sub">Aktuelle Uhrzeit und Endzeit mit Steuerelementen anzeigen.</string>
     <string name="playback_osd_clock">HUD-Uhr</string>
     <string name="playback_skip_intro">Intro überspringen</string>
-    <string name="playback_skip_intro_sub">introdb.app verwenden, um Intros und Zusammenfassungen zu erkennen.</string>
+    <string name="playback_skip_intro_sub">TheIntroDB verwenden, um Intros und Zusammenfassungen zu erkennen.</string>
     <string name="playback_parental_guide">Inhaltswarnungen</string>
     <string name="playback_parental_guide_sub">Zeige elterliche Beratung bei Stream-Start</string>
     <string name="playback_auto_skip_segments">Automatisches Überspringen</string>

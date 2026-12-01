@@ -420,8 +420,8 @@
   <string name="licenses_attributions_simkl_body">Το Nuvio συνδέεται με το Simkl για ταυτοποίηση λογαριασμού, λίστες παρακολούθησης, ιστορικό προβολής, πρόοδο αναπαραγωγής και scrobbling. Τα δεδομένα παρακολούθησης ταινιών, σειρών και anime παρέχονται από το Simkl. Το Nuvio δεν συνδέεται ούτε υποστηρίζεται επίσημα από το Simkl.</string>
   <string name="licenses_attributions_mdblist_title">MDBList</string>
   <string name="licenses_attributions_mdblist_body">Το Nuvio χρησιμοποιεί το MDBList για βαθμολογίες και δεδομένα εξωτερικών παρόχων βαθμολογίας. Το Nuvio δεν συνδέεται ούτε υποστηρίζεται από το MDBList.</string>
-  <string name="licenses_attributions_introdb_title">IntroDB</string>
-  <string name="licenses_attributions_introdb_body">Το Nuvio χρησιμοποιεί το API του IntroDB για χρονικές σημάνσεις εισαγωγής, περίληψης, τίτλων και προεπισκόπησης από την κοινότητα, που χρησιμοποιούνται από τα στοιχεία παράλειψης. Το Nuvio δεν συνδέεται ούτε υποστηρίζεται από το IntroDB.</string>
+  <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+  <string name="licenses_attributions_introdb_body">Το mkbtv χρησιμοποιεί το API του TheIntroDB για χρονικές σημάνσεις εισαγωγής, περίληψης, τίτλων και προεπισκόπησης από την κοινότητα, που χρησιμοποιούνται από τα στοιχεία παράλειψης. Το mkbtv δεν συνδέεται ούτε υποστηρίζεται από το TheIntroDB.</string>
   <string name="licenses_attributions_imdb_title">IMDb – Σύνολα δεδομένων μη εμπορικής χρήσης</string>
   <string name="licenses_attributions_imdb_body">Το Nuvio χρησιμοποιεί τα μη εμπορικά σύνολα δεδομένων IMDb, συμπεριλαμβανομένου του title.ratings.tsv.gz, για βαθμολογίες και αριθμό ψήφων IMDb. Πληροφορίες με την ευγένεια του IMDb (https://www.imdb.com). Χρησιμοποιούνται με άδεια. Τα δεδομένα IMDb προορίζονται για προσωπική και μη εμπορική χρήση σύμφωνα με τους όρους του IMDb.</string>
   <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
@@ -652,7 +652,7 @@
   <string name="playback_show_clock_sub">Εμφάνιση τρέχουσας ώρας και ώρας λήξης ενώ είναι ορατά τα χειριστήρια.</string>
   <string name="playback_osd_clock">Ρολόι OSD</string>
   <string name="playback_skip_intro">Παράλειψη εισαγωγής</string>
-  <string name="playback_skip_intro_sub">Χρήση του introdb.app για ανίχνευση εισαγωγής και ανασκόπησης.</string>
+  <string name="playback_skip_intro_sub">Χρήση του TheIntroDB για ανίχνευση εισαγωγής και ανασκόπησης.</string>
   <string name="playback_parental_guide">Προειδοποιήσεις περιεχομένου</string>
   <string name="playback_parental_guide_sub">Εμφάνιση επικάλυψης γονικού ελέγχου κατά την έναρξη αναπαραγωγής.</string>
   <string name="playback_auto_skip_segments">Αυτόματη παράλειψη</string>

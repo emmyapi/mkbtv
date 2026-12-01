@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -66,20 +68,27 @@ internal fun rememberPosterImageRequest(
     val context = LocalContext.current
     val version = rememberImageRevalidationKey(url)
     return remember(context, url, widthPx, heightPx, fallbackUrl, version, crossfade) {
-        val cacheKey = "${url}_${widthPx}x${heightPx}_v"
-        ImageRequest.Builder(context)
-            .data(url)
-            .size(widthPx, heightPx)
-            .crossfade(crossfade)
-            .memoryCacheKey("${cacheKey}$version")
-            .apply {
-                if (version > 0) placeholderMemoryCacheKey("${cacheKey}${version - 1}")
-                if (!fallbackUrl.isNullOrBlank() && fallbackUrl != url) {
-                    memoryCacheKeyExtras(mapOf(CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl))
-                }
-            }
-            .build()
+        posterImageRequest(context, url, widthPx, heightPx, fallbackUrl, version, crossfade)
     }
+}
+
+internal fun posterImageRequest(
+    context: android.content.Context, url: String, widthPx: Int, heightPx: Int, fallbackUrl: String?,
+    version: Int = 0, crossfade: Boolean = false
+): ImageRequest {
+    val cacheKey = "${url}_${widthPx}x${heightPx}_v"
+    return ImageRequest.Builder(context)
+        .data(url)
+        .size(widthPx, heightPx)
+        .crossfade(crossfade)
+        .memoryCacheKey("$cacheKey$version")
+        .apply {
+            if (version > 0) placeholderMemoryCacheKey("$cacheKey${version - 1}")
+            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != url) {
+                memoryCacheKeyExtras(mapOf(CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl))
+            }
+        }
+        .build()
 }
 
 @Composable
@@ -89,18 +98,23 @@ internal fun rememberExpandedPosterPainter(
     heightPx: Int
 ): ExpandedPosterPainter {
     // Adding or replacing a fallback must leave an already prepared primary untouched.
+    val displayed = remember { mutableStateOf<ExpandedPosterPainter?>(null) }
     for (source in sources) {
         val state = key(source.url) {
             val request = rememberPosterImageRequest(source.url, widthPx, heightPx, fallbackUrl = null, crossfade = false)
             val candidate = rememberAsyncImagePainter(model = request, contentScale = ContentScale.Crop)
             candidate.state.collectAsState().value
         }
+        if (state is AsyncImagePainter.State.Success) {
+            val result = ExpandedPosterPainter(state.painter, source.hasTitle, isLoading = false)
+            SideEffect { displayed.value = result }
+            return result
+        }
         if (state !is AsyncImagePainter.State.Error) {
-            val painter = (state as? AsyncImagePainter.State.Success)?.painter
-            return ExpandedPosterPainter(painter, source.hasTitle, isLoading = painter == null)
+            return displayed.value ?: ExpandedPosterPainter(null, source.hasTitle, isLoading = true)
         }
     }
-    return ExpandedPosterPainter(painter = null, hasTitle = false, isLoading = false)
+    return displayed.value ?: ExpandedPosterPainter(painter = null, hasTitle = false, isLoading = false)
 }
 
 @Composable
@@ -112,7 +126,7 @@ internal fun rememberPosterArtworkAlpha(
 ): () -> Float {
     if (slot == null || fullExtraWidthPx <= 0) return { 1f }
     if (wide?.isLoading == true) return { 0f }
-    val lateReveal = remember(slot, wide) {
+    val lateReveal = remember(slot, wide != null, wide?.painter != null) {
         // A late result reveals either the bitmap or the title over the portrait fallback.
         // Prepared results follow the card's width from its first growing frame.
         val isAlreadyWide = Snapshot.withoutReadObservation { slot.extraWidthPx > 0 }
@@ -140,10 +154,11 @@ internal fun Modifier.posterOverlayAlpha(opacity: () -> Float): Modifier = graph
 @Composable
 internal fun ExpandingPosterArtwork(
     poster: ImageRequest?,
+    portraitTransform: (AsyncImagePainter.State) -> AsyncImagePainter.State,
     wide: Painter?,
     expanded: Boolean,
     wideAlpha: () -> Float,
-    posterWidth: Dp,
+    posterWidth: Dp?,
     description: String,
     modifier: Modifier = Modifier
 ) {
@@ -152,11 +167,12 @@ internal fun ExpandingPosterArtwork(
         contentAlignment = Alignment.Center
     ) {
         // Keep the title's portrait ready for collapse, at its normal aspect ratio on a cold miss.
-        val portraitModifier = Modifier.width(posterWidth).fillMaxHeight().drawWithContent {
+        val portraitModifier = (if (posterWidth == null) Modifier.fillMaxSize() else Modifier.width(posterWidth).fillMaxHeight()).drawWithContent {
             if (!expanded || wide == null || wideAlpha() < 1f) drawContent()
         }
         if (poster != null) {
-            AsyncImage(model = poster, contentDescription = description, modifier = portraitModifier, contentScale = ContentScale.Crop)
+            AsyncImage(model = poster, contentDescription = description, modifier = portraitModifier,
+                transform = portraitTransform, contentScale = ContentScale.Crop)
         } else {
             MonochromePosterPlaceholder(modifier = portraitModifier, contentDescription = description)
         }

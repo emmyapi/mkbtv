@@ -42,6 +42,7 @@ import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,11 +239,10 @@ class HomeViewModel @Inject constructor(
     internal var followAddonsOrderEnabled: Boolean = false
     internal var customCatalogTitles: Map<String, String> = emptyMap()
     internal var currentHeroCatalogKeys: List<String> = emptyList()
-    internal var catalogUpdateJob: Job? = null
+    private val catalogUpdates = Channel<Unit>(Channel.CONFLATED)
     internal var seasonalExpiryJob: Job? = null
     internal val emptyCatalogPageRequests = mutableMapOf<String, Int>()
     internal var seasonalFocusReleased = false
-    internal var hasRenderedFirstCatalog = false
     internal val catalogLoadSemaphore = Semaphore(MAX_CATALOG_LOAD_CONCURRENCY)
     internal var pendingCatalogLoads = 0
     internal val activeCatalogLoadJobs = mutableSetOf<Job>()
@@ -331,7 +331,6 @@ class HomeViewModel @Inject constructor(
 
     // Lazy catalog loading
     internal val eagerCatalogLoadCount: Int = 4
-    internal val lazyLoadRequestedKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
     internal val pendingLazyCatalogs = linkedMapOf<String, Pair<Addon, CatalogDescriptor>>()
     /** All placeholder descriptors for homeRow construction. */
     internal data class PlaceholderDescriptor(
@@ -351,6 +350,15 @@ class HomeViewModel @Inject constructor(
         get() = trailerPreviewAudioUrlsState
 
     init {
+        viewModelScope.launch {
+            for (update in catalogUpdates) {
+                // Coalesce a burst of results without postponing delivery for a slow catalog.
+                delay(16)
+                catalogUpdates.tryReceive()
+                updateCatalogRows()
+            }
+        }
+
         // Accumulates individual watched status changes and flushes them as a single
         // update after 150ms of inactivity, preventing N separate recompositions.
         viewModelScope.launch {
@@ -892,66 +900,28 @@ class HomeViewModel @Inject constructor(
         loadMoreCatalogItemsPipeline(catalogId, addonId, type)
 
     internal fun scheduleUpdateCatalogRows() {
-        catalogUpdateJob?.cancel()
-        catalogUpdateJob = viewModelScope.launch {
-            val debounceMs = when {
-                // First render: use a moderate debounce so near-simultaneous
-                // catalog arrivals are batched into a single heavy update pass.
-                !hasRenderedFirstCatalog && hasAnyCatalogRows() -> {
-                    hasRenderedFirstCatalog = true
-                    150L
-                }
-                // During bulk loading, batch aggressively — placeholders are
-                // already visible so the user won't notice the delay.
-                pendingCatalogLoads > 8 -> 300L
-                pendingCatalogLoads > 3 -> 250L
-                pendingCatalogLoads > 0 -> 200L
-                else -> 80L
-            }
-            delay(debounceMs)
-            updateCatalogRows()
-        }
+        catalogUpdates.trySend(Unit)
     }
 
     /**
      * Called from the UI when a placeholder catalog row becomes visible.
      */
     fun requestLazyCatalogLoad(catalogKey: String) {
-        if (catalogKey in lazyLoadRequestedKeys) {
-            return
-        }
-        val pair = synchronized(catalogStateLock) {
-            pendingLazyCatalogs.remove(catalogKey)
-        }
-        if (pair == null) {
-            return
-        }
-        if (!lazyLoadRequestedKeys.add(catalogKey)) {
-            return
-        }
-        val (addon, catalog) = pair
-        val generation = catalogLoadGeneration
-        pendingCatalogLoads = (pendingCatalogLoads + 1)
-        loadCatalogPipeline(addon, catalog, generation)
+        val (addon, catalog) = synchronized(catalogStateLock) { pendingLazyCatalogs.remove(catalogKey) } ?: return
+        loadCatalogPipeline(addon, catalog, catalogLoadGeneration)
     }
 
-    /**
-     * Load all pending lazy catalogs at once. Used when switching to GRID layout
-     * which needs all catalogs available upfront.
-     */
-    internal fun loadAllPendingLazyCatalogs() {
-        val pending = synchronized(catalogStateLock) {
-            val copy = pendingLazyCatalogs.toMap()
-            pendingLazyCatalogs.clear()
-            copy
-        }
-        if (pending.isEmpty()) return
-        val generation = catalogLoadGeneration
-        pending.forEach { (key, pair) ->
-            if (lazyLoadRequestedKeys.add(key)) {
-                val (addon, catalog) = pair
-                pendingCatalogLoads = (pendingCatalogLoads + 1)
-                loadCatalogPipeline(addon, catalog, generation)
+    /** Keep the initial pages loading independently of focus. Visible rows may jump the pending queue. */
+    internal fun startPendingCatalogLoads(generation: Long) {
+        repeat(MAX_CATALOG_LOAD_CONCURRENCY) {
+            viewModelScope.launch {
+                while (generation == catalogLoadGeneration) {
+                    val (addon, catalog) = synchronized(catalogStateLock) {
+                        val iterator = pendingLazyCatalogs.values.iterator()
+                        if (iterator.hasNext()) iterator.next().also { iterator.remove() } else null
+                    } ?: break
+                    loadCatalogPipeline(addon, catalog, generation).join()
+                }
             }
         }
     }

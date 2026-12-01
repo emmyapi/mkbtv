@@ -8,18 +8,28 @@ import com.nuvio.tv.data.remote.dto.MetaResponseDto
 import com.nuvio.tv.data.repository.MetaRepositoryImpl
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonResource
+import com.nuvio.tv.domain.model.CatalogDescriptor
+import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbSettings
 import com.nuvio.tv.domain.repository.AddonRepository
+import com.nuvio.tv.domain.repository.CatalogRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -27,12 +37,10 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
-import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The retry depends on a contract between two classes: MetaRepositoryImpl reports a transport
@@ -89,6 +97,34 @@ class HomeEnrichmentRepositoryBoundaryTest {
             true,
             itemId in viewModel.prefetchedExternalMetaIds
         )
+    }
+
+    @Test
+    fun `unfocused shelves publish their first page while another catalog is still loading`() = runBlocking {
+        val slow = CompletableDeferred<Unit>()
+        val descriptors = (0..8).map { CatalogDescriptor(type = ContentType.SERIES, id = "row$it", name = "Shelf $it") }
+        val addon = metaAddon().copy(catalogs = descriptors)
+        val repository = mockk<CatalogRepository>()
+        every { repository.getCatalog(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val id = arg<String>(3)
+            flow {
+                if (id == "row1") slow.await()
+                emit(com.nuvio.tv.core.network.NetworkResult.Success(CatalogRow(addon.id, addon.name, addon.baseUrl,
+                    id, id, ContentType.SERIES, items = listOf(item(id)))))
+            }
+        }
+        val vm = newViewModel(realRepository(mockk()), repository)
+        vm._uiState.value = vm._uiState.value.copy(layoutPreferencesReady = true, homeLayout = HomeLayout.MODERN)
+        try {
+            vm.loadAllCatalogsPipeline(listOf(addon))
+            assertNull(vm._uiState.value.error)
+            val visible = withTimeout(5_000) {
+                vm._uiState.first { state -> state.catalogRows.any { it.catalogId == "row8" && it.items.firstOrNull()?.id == "row8" } }
+            }
+            assertEquals(false, visible.catalogRows.any { it.catalogId == "row1" })
+        } finally {
+            slow.complete(Unit)
+        }
     }
 
     private suspend fun focusAndSettle(viewModel: HomeViewModel, item: MetaPreview) {
@@ -162,7 +198,10 @@ class HomeEnrichmentRepositoryBoundaryTest {
         sourceAddonBaseUrl = catalogSourceUrl
     )
 
-    private fun newViewModel(metaRepository: MetaRepositoryImpl): HomeViewModel {
+    private fun newViewModel(
+        metaRepository: MetaRepositoryImpl,
+        catalogRepository: CatalogRepository = mockk(relaxed = true)
+    ): HomeViewModel {
         val profileManager = mockk<com.nuvio.tv.core.profile.ProfileManager>(relaxed = true) {
             every { activeProfileReady } returns MutableStateFlow(false)
             every { activeProfileId } returns MutableStateFlow(1)
@@ -181,7 +220,7 @@ class HomeEnrichmentRepositoryBoundaryTest {
             appContext = mockk(relaxed = true),
             addonRepository = mockk(relaxed = true),
             startupSyncService = mockk(relaxed = true),
-            catalogRepository = mockk(relaxed = true),
+            catalogRepository = catalogRepository,
             watchProgressRepository = watchProgressRepository,
             libraryRepository = mockk(relaxed = true),
             metaRepository = metaRepository,

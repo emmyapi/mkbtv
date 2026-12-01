@@ -356,8 +356,8 @@
     <string name="licenses_attributions_trakt_body">நுவியோ கணக்கு உள்நுழைவு, பார்த்த வரலாறு, முன்னேற்ற ஒத்திசைவு, நூலகத் தரவு, மதிப்பீடுகள், பட்டியல்கள் மற்றும் கருத்துகளுக்காக ட்ராக்டுடன் இணைகிறது. நுவியோ ட்ராக்டுடன் தொடர்புடையதல்ல.</string>
     <string name="licenses_attributions_mdblist_title">எம்டிபிலிஸ்ட்</string>
     <string name="licenses_attributions_mdblist_body">நுவியோ மதிப்பீடுகள் மற்றும் வெளிப்புற மதிப்பெண் தரவுகளுக்காக MDBList-ஐ பயன்படுத்துகிறது. நுவியோ MDBList உடன் தொடர்புடையதல்ல.</string>
-    <string name="licenses_attributions_introdb_title">இன்ட்ரோடிபி</string>
-    <string name="licenses_attributions_introdb_body">நுவியோ தொடக்க பகுதி, சுருக்கம், கிரெடிட்ஸ் மற்றும் முன்காட்சி நேரங்களுக்காக IntroDB API-ஐ பயன்படுத்துகிறது.</string>
+    <string name="licenses_attributions_introdb_title">TheIntroDB</string>
+    <string name="licenses_attributions_introdb_body">நுவியோ தொடக்க பகுதி, சுருக்கம், கிரெடிட்ஸ் மற்றும் முன்காட்சி நேரங்களுக்காக TheIntroDB API-ஐ பயன்படுத்துகிறது.</string>
     <string name="licenses_attributions_imdb_title">IMDb வணிகமற்ற தரவுத்தொகுப்புகள்</string>
     <string name="licenses_attributions_imdb_body">நுவியோ IMDb மதிப்பீடுகள் மற்றும் வாக்கு எண்ணிக்கைகளுக்காக IMDb தரவுத்தொகுப்புகளை பயன்படுத்துகிறது.</string>
     <string name="licenses_attributions_exoplayer_title">ஆண்ட்ராய்ட்எக்ஸ் மீடியா3 எக்ஸோபிளேயர் 1.8.0</string>
@@ -538,7 +538,7 @@
     <string name="playback_show_clock_sub">கட்டுப்பாடுகள் தெரியும் போது தற்போதைய நேரம் மற்றும் முடிவு நேரத்தை காட்டு.</string>
     <string name="playback_osd_clock">OSD கடிகாரம்</string>
     <string name="playback_skip_intro">அறிமுகத்தை தாவு</string>
-    <string name="playback_skip_intro_sub">introdb.app மூலம் அறிமுகம் மற்றும் மீள்பார்வையை கண்டறி.</string>
+    <string name="playback_skip_intro_sub">TheIntroDB மூலம் அறிமுகம் மற்றும் மீள்பார்வையை கண்டறி.</string>
     <string name="playback_parental_guide">உள்ளடக்க எச்சரிக்கைகள்</string>
     <string name="playback_parental_guide_sub">இயக்கம் தொடங்கும் போது பெற்றோர் வழிகாட்டி மேலடுக்கை காட்டு.</string>
     <string name="playback_auto_skip_segments">தானியங்கி தாவல்</string>

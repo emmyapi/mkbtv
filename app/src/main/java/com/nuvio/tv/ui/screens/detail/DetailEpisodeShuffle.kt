@@ -60,19 +60,29 @@ internal fun resolveHeroPlaybackVideo(
     episodesForSeason: List<Video>
 ): Video? {
     if (meta.type != ContentType.SERIES && meta.videos.isEmpty()) return null
-    nextToWatch?.nextVideoId?.let { id -> meta.videos.firstOrNull { it.id == id }?.let { return it } }
+    val episodes = meta.videos
+    val targetSeason = nextToWatch?.nextSeason ?: nextToWatch?.watchProgress?.season
+    val targetEpisode = nextToWatch?.nextEpisode ?: nextToWatch?.watchProgress?.episode
+    val hasCoordinates = targetSeason != null && targetEpisode != null
+    val currentEpisode = episodes.firstOrNull {
+        it.id == nextToWatch?.nextVideoId && it.available != false &&
+            (!hasCoordinates || (it.season == targetSeason && it.episode == targetEpisode))
+    }
+    if (currentEpisode != null) return currentEpisode
+    if (hasCoordinates) {
+        episodes.firstOrNull { it.season == targetSeason && it.episode == targetEpisode && it.available != false }
+            ?.let { return it }
+    }
     nextToWatch?.takeIf { it.isResume }?.watchProgress?.let { progress ->
-        return Video(
-            id = progress.videoId, title = progress.episodeTitle.orEmpty(), released = null,
-            thumbnail = null, season = progress.season, episode = progress.episode, overview = null
-        )
+        if (progress.videoId.isNotBlank() && progress.videoId != meta.id && progress.videoId != meta.imdbId) {
+            return Video(
+                id = progress.videoId, title = progress.episodeTitle.orEmpty(), released = null,
+                thumbnail = null, season = progress.season, episode = progress.episode, overview = null
+            )
+        }
     }
-    if (nextToWatch?.nextSeason != null && nextToWatch.nextEpisode != null) {
-        meta.videos.firstOrNull {
-            it.season == nextToWatch.nextSeason && it.episode == nextToWatch.nextEpisode
-        }?.let { return it }
-    }
-    return meta.videos.firstOrNull {
+    if (hasCoordinates) return null
+    return episodes.firstOrNull {
         it.id == meta.behaviorHints?.defaultVideoId && it.available != false
-    } ?: episodesForSeason.firstOrNull()
+    } ?: episodesForSeason.firstOrNull { it.available != false }
 }

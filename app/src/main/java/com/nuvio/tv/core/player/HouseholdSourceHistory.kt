@@ -3,6 +3,7 @@ package com.nuvio.tv.core.player
 import com.nuvio.tv.core.sync.HouseholdMedia
 import com.nuvio.tv.core.sync.HouseholdSource
 import com.nuvio.tv.core.sync.HouseholdSources
+import com.nuvio.tv.core.sync.profileText
 import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
 import com.nuvio.tv.domain.model.HouseholdSourceMark
 import com.nuvio.tv.domain.model.Stream
@@ -23,20 +24,20 @@ internal fun Stream.householdSource(explicit: Boolean = false): HouseholdSource?
     val torrent = hints.nuvioTorrentId?.takeIf(opaqueId::matches) ?: return null
     val file = hints.nuvioFileId?.takeIf(opaqueId::matches) ?: return null
     val offer = hints.nuvioSourceId?.takeIf(opaqueId::matches) ?: return null
-    return HouseholdSource(torrent, file, offer, safeReleaseLabel(hints.filename), hints.nuvioSeasonPack == true, explicit)
+    return HouseholdSource(torrent, file, offer, safeReleaseLabel(hints.filename), hints.nuvioSeasonPack == true, explicit, migrate = true.takeIf { householdMark.migrateLegacy })
 }
 
 private fun safeReleaseLabel(filename: String?): String =
     filename.orEmpty().substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('\\')
-        .filterNot(Char::isISOControl).trim().take(180).ifEmpty { HOUSEHOLD_ADDON }
+        .profileText(160).trim().takeUnless { it.isEmpty() || it.startsWith("magnet:", true) } ?: HOUSEHOLD_ADDON
 
 internal fun HouseholdSource.routeKey(): String =
-    listOf(torrentId, fileId, offerId, if (seasonPack) "1" else "0", if (explicit) "1" else "0").joinToString(".")
+    listOf(torrentId, fileId, offerId, if (seasonPack) "1" else "0", if (migrate == true) "2" else if (explicit) "1" else "0").joinToString(".")
 
 internal fun sourceFromRoute(key: String?, filename: String?): HouseholdSource? {
     val fields = key?.split('.') ?: return null
-    if (fields.size != 5 || !fields.take(3).all(opaqueId::matches) || !fields.drop(3).all { it == "0" || it == "1" }) return null
-    return HouseholdSource(fields[0], fields[1], fields[2], safeReleaseLabel(filename), fields[3] == "1", fields[4] == "1")
+    if (fields.size != 5 || !fields.take(3).all(opaqueId::matches) || fields[3] !in listOf("0","1") || fields[4] !in listOf("0","1","2")) return null
+    return HouseholdSource(fields[0], fields[1], fields[2], safeReleaseLabel(filename), fields[3] == "1", fields[4] != "0", migrate = true.takeIf { fields[4] == "2" })
 }
 
 /** Keep the displayed bitrate order. Pick just one of the offers for each remembered file. */
@@ -55,6 +56,7 @@ internal fun List<Stream>.withHouseholdHistory(history: HouseholdSources): List<
         val pack = history.seasonPack != null && history.seasonPack.torrentId == hints?.nuvioTorrentId
         stream.copy(householdMark = HouseholdSourceMark(
             chosen = index == chosen, played = index == played, pack = pack,
+            hasChosen = history.chosen != null,
             packOffer = pack && hints?.nuvioSourceId == history.seasonPack?.offerId,
             unavailable = history.played?.label?.takeIf { played == null && index == 0 }
         ))

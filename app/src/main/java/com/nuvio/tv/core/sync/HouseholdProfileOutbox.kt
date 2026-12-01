@@ -96,8 +96,8 @@ class HouseholdProfileOutbox internal constructor(
         val result = store(profile).edit { prefs ->
             val cached = readSources(prefs, media)
             fun latest(a: HouseholdSource?, b: HouseholdSource?) = listOfNotNull(a,b).maxByOrNull { it.at }
-            val sources = HouseholdSources(latest(remote.chosen, cached.chosen), latest(remote.played, cached.played),
-                latest(remote.seasonPack, cached.seasonPack))
+            val sources = HouseholdSources(if (remote.chosen != null && cached.chosen?.migrate == true) remote.chosen else latest(remote.chosen, cached.chosen), latest(remote.played, cached.played),
+                if (remote.seasonPack != null && cached.seasonPack?.migrate == true) remote.seasonPack else latest(remote.seasonPack, cached.seasonPack))
             prefs[sourceKey(media)] = profileGson.toJson(sources.copy(seasonPack = null))
             sources.seasonPack?.let { prefs[packKey(media)] = profileGson.toJson(it) }
         }
@@ -114,10 +114,11 @@ class HouseholdProfileOutbox internal constructor(
                 if (sessionId != null) wire.addProperty("sessionId", sessionId)
                 prefs[key] = profileBody(profile, "media" to media, "source" to wire).toString()
                 val known = readSources(prefs, media)
-                val chosen = if (source.explicit && source.at >= (known.chosen?.at ?: 0L)) source else known.chosen
+                val canChoose = source.explicit && (source.migrate != true || known.chosen == null)
+                val chosen = if (canChoose && source.at >= (known.chosen?.at ?: 0L)) source else known.chosen
                 val played = if (source.at >= (known.played?.at ?: 0L)) source else known.played
                 prefs[sourceKey(media)] = profileGson.toJson(HouseholdSources(chosen, played))
-                if (source.explicit && source.seasonPack && media.season != null && source.at >= (known.seasonPack?.at ?: 0L))
+                if (canChoose && (source.migrate != true || known.seasonPack == null) && source.seasonPack && media.season != null && source.at >= (known.seasonPack?.at ?: 0L))
                     prefs[packKey(media)] = profileGson.toJson(source)
             }
         }

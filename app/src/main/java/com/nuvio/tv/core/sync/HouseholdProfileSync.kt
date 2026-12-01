@@ -39,6 +39,8 @@ class HouseholdProfileSync @Inject constructor(
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writes = Mutex()
+    private val sourceRevisions = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.atomic.AtomicLong>()
+    internal fun sourceRevision(profile: Int): Long = sourceRevisions[profile]?.get() ?: 0L
 
     /** The callback outlives player teardown. Acquire the lock in callback order before suspending for disk. */
     private fun enqueue(block: suspend () -> Unit) {
@@ -48,11 +50,15 @@ class HouseholdProfileSync @Inject constructor(
     internal fun checkpoint(profile: Int, media: HouseholdMedia, sample: MeasuredPlayback) =
         enqueue { outbox.checkpoint(profile, media, sample) }
 
-    fun confirmSource(profile: Int, media: HouseholdMedia, source: HouseholdSource, sessionId: String? = null) =
+    fun confirmSource(profile: Int, media: HouseholdMedia, source: HouseholdSource, sessionId: String? = null) {
+        if (!outbox.enabled || !source.isValid()) return
         enqueue { outbox.source(profile, media, source, sessionId) }
+        sourceRevisions.computeIfAbsent(profile) { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet()
+    }
 
     suspend fun sources(profile: Int, media: HouseholdMedia): HouseholdSources {
         if (!outbox.enabled) return HouseholdSources()
+        writes.withLock { /* A just-confirmed source must be visible to subsequent searches. */ }
         return try {
             withTimeoutOrNull(1_500) {
                 val response = api.profileState(profile, profileBody(profile, "media" to media))

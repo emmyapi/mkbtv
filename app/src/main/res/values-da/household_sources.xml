@@ -6,4 +6,5 @@
     <string name="household_same_pack">Samme sæsonpakke</string>
     <string name="household_unknown_rate">Ukendt bitrate</string>
     <string name="household_last_missing">Sidste kilde er utilgængelig · %1$s</string>
+    <string name="household_measured_rate">%1$.1f Mbit/s</string>
 </resources>

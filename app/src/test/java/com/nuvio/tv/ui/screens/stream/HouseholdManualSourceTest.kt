@@ -54,6 +54,21 @@ class HouseholdManualSourceTest {
         assertEquals("tmdb:123", householdMedia("movie", "tmdb:123")?.id)
     }
 
+    @Test fun longReleaseAndLegacyRouteRespectTheProfileContractAndDoNotDisplaceANewerChoice() {
+        val old = offer(firstId, "https://example.test/a")
+        val verified = old.copy(behaviorHints = old.behaviorHints?.copy(
+            nuvioTorrentId = "a".repeat(64), nuvioFileId = "b".repeat(64), filename = "x".repeat(243),
+        ))
+        val remembered = requireNotNull(verified.householdSource(true))
+        assertEquals(160, remembered.label.length)
+        val migration = remembered.copy(migrate = true)
+        assertEquals(migration, sourceFromRoute(migration.routeKey(), remembered.label)?.copy(at = remembered.at))
+        val elsewhere = remembered.copy(torrentId = "d".repeat(64), fileId = "e".repeat(64))
+        val absent = listOf(verified).withHouseholdHistory(HouseholdSources(chosen = elsewhere)).single()
+        assertEquals(true, absent.householdMark.hasChosen)
+        assertEquals(false, absent.householdMark.chosen)
+    }
+
     @Test fun renewedUrlResolvesTheExactManualChoiceAmongSimilarlyNamedFiles() {
         val first = offer(firstId, "https://example.test/first")
         val old = offer(chosenId, "https://example.test/expired")

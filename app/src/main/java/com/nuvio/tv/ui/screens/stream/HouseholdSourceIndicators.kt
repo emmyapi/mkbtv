@@ -31,7 +31,9 @@ internal fun HouseholdSourceIndicators(
         },
         if (chosen && !lastPlayed) stringResource(R.string.household_chosen) else null,
         if (stream.householdMark.pack && !chosen && !lastPlayed) stringResource(R.string.household_same_pack) else null,
-        if (hints.nuvioBitrateBps == null) stringResource(R.string.household_unknown_rate) else null
+        hints.nuvioBitrateBps?.let { rate ->
+            stringResource(R.string.household_measured_rate, rate / 1_000_000.0)
+        } ?: stringResource(R.string.household_unknown_rate)
     )
     if (labels.isNotEmpty()) Text(labels.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = NuvioTheme.colors.Primary)
     stream.householdMark.unavailable?.let {

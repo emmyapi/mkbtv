@@ -85,6 +85,7 @@ private const val STREAM_FILTER_PAGE_SIZE = 100
 class StreamScreenViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val streamRepository: StreamRepository,
+    private val householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync,
     private val addonRepository: AddonRepository,
     private val pluginManager: PluginManager,
     private val metaRepository: MetaRepository,
@@ -117,6 +118,7 @@ class StreamScreenViewModel @Inject constructor(
     private var streamLoadJob: Job? = null
     private var streamLoadScope: kotlinx.coroutines.CoroutineScope? = null
     private var streamLoadCompleted = false
+    private var sourceRevisionAtLoad = 0L
     private var sourceChipErrorDismissJob: Job? = null
     private var pendingCacheSaveJob: Job? = null
     private var streamBadgePresentationJob: Job? = null
@@ -371,7 +373,9 @@ class StreamScreenViewModel @Inject constructor(
                 }
                 // Reattach to the repository-owned session if playback stopped
                 // this screen's collector before every source finished.
-                if (!streamLoadCompleted && streamLoadJob == null) {
+                if (householdProfileSync.sourceRevision(playbackProfileId) != sourceRevisionAtLoad) {
+                    loadStreams(forceRefresh = true)
+                } else if (!streamLoadCompleted && streamLoadJob == null) {
                     loadStreams()
                 }
             }
@@ -395,6 +399,7 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     private fun loadStreams(forceRefresh: Boolean = false) {
+        sourceRevisionAtLoad = householdProfileSync.sourceRevision(playbackProfileId)
         streamRepository.setLocalPluginSearchPaused(false)
         streamLoadScope?.cancel()
         streamLoadScope = null
@@ -1339,9 +1344,9 @@ class StreamScreenViewModel @Inject constructor(
         }
         val result = resolveStreamForPlayback(verified) ?: return null
         // Adopt a pre-upgrade manual choice only after a fresh, successful match.
-        val imported = verified.householdMark.priority == 4 && verified.householdManualSourceId() ==
+        val imported = !verified.householdMark.hasChosen && verified.householdManualSourceId() ==
             streamLinkCacheDataStore.getManualChoice(playbackProfileId, streamCacheKey)
-        return if (imported) result.copy(householdSource = result.householdSource?.copy(explicit = true)) else result
+        return if (imported) result.copy(householdSource = result.householdSource?.copy(explicit = true, migrate = true)) else result
     }
 
     suspend fun resolveStreamForPlayback(stream: Stream, saveLastLink: Boolean = true): StreamPlaybackInfo? {
@@ -1645,7 +1650,7 @@ class StreamScreenViewModel @Inject constructor(
         StreamSidecarSubtitles.set(playbackUrlFor(playbackInfo), stream.subtitles)
 
         val url = playbackInfo.url
-        if (saveLastLink && !url.isNullOrBlank() && !playbackInfo.isExternal) {
+        if (saveLastLink && stream.addonName != HOUSEHOLD_ADDON && !url.isNullOrBlank() && !playbackInfo.isExternal) {
             pendingCacheSaveJob = viewModelScope.launch {
                 streamLinkCacheDataStore.save(
                     contentKey = streamCacheKey,

@@ -22,6 +22,8 @@ from urllib.parse import quote, urlencode
 
 import requests
 
+from origins import refresh_origins
+
 
 DATA = Path(os.environ.get('MKBTV_STATE_DIR', Path.home() / '.local/share/mkbtv')) / 'catalog'
 NUVIO = 'https://catalog.nuvio.tv'
@@ -530,7 +532,7 @@ def watchmode_key(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--only', choices=('watchmode', 'samples', 'providers', 'charts', TOP_250, *CHARTS))
+    parser.add_argument('--only', choices=('watchmode', 'samples', 'providers', 'charts', 'origins', TOP_250, *CHARTS))
     args = parser.parse_args()
     root = DATA
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -546,6 +548,8 @@ def main():
             # chart selection remains available for an on-demand refresh.
             keys = [args.only] if args.only in CHARTS else due_charts(db, int(time.time()))
             jobs.append(('charts', lambda: charts(db, keys)))
+        if args.only in (None, 'origins'):
+            jobs.append(('origins', lambda: refresh_origins(db)))
         for name, action in jobs:
             with (root/f'.feeds-{name}.lock').open('a') as lock:
                 try:

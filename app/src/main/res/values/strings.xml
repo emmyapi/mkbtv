@@ -3547,4 +3547,7 @@
     <string name="segment_uncertain">Receipt unknown. TheIntroDB may have received this segment. Check your contributions before sending again.</string>
     <string name="segment_suggestion">Suggested · %1$s</string>
     <string name="segment_skip_preview">Skip preview</string>
+    <string name="segment_sent_key_unsaved">TheIntroDB received your submission. The key could not be saved on this TV.</string>
+    <string name="segment_locked">TheIntroDB has locked submissions for this account.</string>
+    <string name="segment_rejected">TheIntroDB rejected the submission. Check the episode and segment times.</string>
 </resources>

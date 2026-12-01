@@ -42,7 +42,7 @@ import java.util.Locale
 internal fun SegmentEditorDialog(
     draft: SegmentDraft,
     onChange: (SegmentKind, Long, Long) -> Unit,
-    onSend: (String) -> Unit,
+    onSend: (String, Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     val end = draft.endMs ?: return
@@ -50,7 +50,7 @@ internal fun SegmentEditorDialog(
     var editingKey by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val close = remember { FocusRequester() }
-    val editable = !draft.sending && draft.status != SegmentStatus.SENT
+    val editable = !draft.sending && !draft.received
     Dialog(onDismissRequest = onClose, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
         Column(Modifier.width(500.dp).background(Color(0xff202126), RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -82,6 +82,9 @@ internal fun SegmentEditorDialog(
             }
             val notice = when (draft.status) {
                 SegmentStatus.SENT -> R.string.segment_sent
+                SegmentStatus.SENT_KEY_UNSAVED -> R.string.segment_sent_key_unsaved
+                SegmentStatus.LOCKED -> R.string.segment_locked
+                SegmentStatus.REJECTED -> R.string.segment_rejected
                 SegmentStatus.KEY_REQUIRED -> R.string.segment_key_required
                 SegmentStatus.KEY_REJECTED -> R.string.segment_key_rejected
                 SegmentStatus.INVALID -> R.string.segment_invalid
@@ -94,10 +97,10 @@ internal fun SegmentEditorDialog(
             if (notice != null) Text(stringResource(notice))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onClose, modifier = Modifier.focusRequester(close)) {
-                    Text(stringResource(if (draft.status == SegmentStatus.SENT) R.string.segment_close else R.string.segment_cancel))
+                    Text(stringResource(if (draft.received) R.string.segment_close else R.string.segment_cancel))
                 }
-                if (draft.status != SegmentStatus.SENT) {
-                    Button(onClick = { onSend(key) }, enabled = !draft.sending) {
+                if (!draft.received) {
+                    Button(onClick = { onSend(key, draft.status == SegmentStatus.UNCERTAIN) }, enabled = !draft.sending) {
                         Text(stringResource(when {
                             draft.sending -> R.string.segment_sending
                             draft.status == SegmentStatus.UNCERTAIN -> R.string.segment_retry
@@ -109,7 +112,8 @@ internal fun SegmentEditorDialog(
         }
         LaunchedEffect(Unit) { first.requestFocus() }
         LaunchedEffect(draft.status) {
-            if (draft.status == SegmentStatus.SENT) { key = ""; close.requestFocus() }
+            if (draft.received) key = ""
+            if (draft.received || draft.status == SegmentStatus.UNCERTAIN) close.requestFocus()
         }
     }
 }

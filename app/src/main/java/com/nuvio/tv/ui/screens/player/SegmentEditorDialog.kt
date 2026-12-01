@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -36,6 +36,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.SegmentKind
+import com.nuvio.tv.ui.theme.NuvioTheme
 import java.util.Locale
 
 @Composable
@@ -52,10 +53,10 @@ internal fun SegmentEditorDialog(
     val close = remember { FocusRequester() }
     val editable = !draft.sending && !draft.received
     Dialog(onDismissRequest = onClose, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
-        Column(Modifier.width(500.dp).background(Color(0xff202126), RoundedCornerShape(16.dp))
+        Column(Modifier.width(500.dp).background(NuvioTheme.colors.Modal, RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.segment_mark))
+            Text(stringResource(R.string.segment_mark), color = NuvioTheme.colors.TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (kind in SegmentKind.entries) {
                     val label = when (kind) {
@@ -72,11 +73,18 @@ internal fun SegmentEditorDialog(
             SegmentTimeRow(R.string.segment_start, draft.startMs, editable) { onChange(draft.kind, it, end) }
             SegmentTimeRow(R.string.segment_end, end, editable) { onChange(draft.kind, draft.startMs, it) }
             if (editable && (editingKey || draft.status == SegmentStatus.KEY_REQUIRED || draft.status == SegmentStatus.KEY_REJECTED)) {
-                Text(stringResource(R.string.segment_key_hint))
+                Text(stringResource(R.string.segment_key_hint), color = NuvioTheme.colors.TextSecondary)
                 OutlinedTextField(value = key, onValueChange = { key = it.take(512) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    label = { Text(stringResource(R.string.segment_key)) })
+                    label = { Text(stringResource(R.string.segment_key), color = NuvioTheme.colors.TextSecondary) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = NuvioTheme.colors.TextPrimary,
+                        unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+                        focusedBorderColor = NuvioTheme.colors.FocusRing,
+                        unfocusedBorderColor = NuvioTheme.colors.Border,
+                        cursorColor = NuvioTheme.colors.FocusRing
+                    ))
             } else if (editable) {
                 Button(onClick = { editingKey = true }) { Text(stringResource(R.string.segment_key)) }
             }
@@ -94,7 +102,7 @@ internal fun SegmentEditorDialog(
                 SegmentStatus.KEY_STORAGE -> R.string.segment_key_storage
                 null -> null
             }
-            if (notice != null) Text(stringResource(notice))
+            if (notice != null) Text(stringResource(notice), color = NuvioTheme.colors.TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onClose, modifier = Modifier.focusRequester(close)) {
                     Text(stringResource(if (draft.received) R.string.segment_close else R.string.segment_cancel))
@@ -122,7 +130,7 @@ internal fun SegmentEditorDialog(
 private fun SegmentTimeRow(label: Int, time: Long, enabled: Boolean, change: (Long) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label) + "  " + String.format(Locale.ROOT, "%d:%02d:%02d.%03d",
-            time / 3_600_000, time / 60_000 % 60, time / 1_000 % 60, time % 1_000), Modifier.weight(1f))
+            time / 3_600_000, time / 60_000 % 60, time / 1_000 % 60, time % 1_000), Modifier.weight(1f), color = NuvioTheme.colors.TextPrimary)
         Button(onClick = { change(time - 100) }, enabled = enabled) { Text("−0.1 s") }
         Button(onClick = { change(time + 100) }, enabled = enabled) { Text("+0.1 s") }
     }

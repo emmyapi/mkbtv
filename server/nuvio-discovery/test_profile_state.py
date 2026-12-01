@@ -272,6 +272,16 @@ class ProfileTest(unittest.TestCase):
             400, response(self.root, 1, {'profile': 1, 'media': E1, 'source': dict(chosen, url='test')})[0]
         )
 
+    def test_late_legacy_source_promotion_only_fills_unclaimed_preferences(self):
+        manual = source(15)
+        self.post(media=E1, source=manual)
+        older = dict(source(30), torrentId='legacy', fileId='previous')
+        replay = self.post(media=E1, source=dict(older, migrate=True))
+        self.assertEqual((older,manual,manual),(replay['played'],replay['chosen'],replay['seasonPack']))
+        fresh = self.post(media=E2, source=dict(older, migrate=True))
+        self.assertEqual((older,manual),(fresh['chosen'],fresh['seasonPack']))
+        self.assertEqual(older,self.post(profile=2,media=E2,source=dict(older,migrate=True))['seasonPack'])
+
     def test_measured_viewings_intervals_duplicate_and_rollback(self):
         start = now_ms(2025)
         first = playback(start)

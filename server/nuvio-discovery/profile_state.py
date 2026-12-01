@@ -149,7 +149,7 @@ def put_source(db, profile, media, item, source, session=None):
     require(
         isinstance(source, dict)
         and set(source)
-        <= {'torrentId', 'fileId', 'offerId', 'label', 'seasonPack', 'explicit', 'at', 'sessionId'}
+        <= {'torrentId', 'fileId', 'offerId', 'label', 'seasonPack', 'explicit', 'at', 'sessionId', 'migrate'}
     )
     identifier(source['torrentId'], 256)
     identifier(source['fileId'], 256)
@@ -162,7 +162,9 @@ def put_source(db, profile, media, item, source, session=None):
     if source.get('sessionId') is not None:
         require(session is None or session == source['sessionId'])
         session = source['sessionId']
-    source = {k: v for k, v in source.items() if k != 'sessionId'}
+    migrate = source.get('migrate', False)
+    require(type(migrate) is bool and (not migrate or source['explicit']))
+    source = {k: v for k, v in source.items() if k not in ('sessionId', 'migrate')}
     if session is not None:
         require(isinstance(session, str) and UUID.fullmatch(session))
         bound = db.execute(
@@ -182,10 +184,17 @@ def put_source(db, profile, media, item, source, session=None):
             (profile, session, at, media, encoded(source)),
         )
     roles = [(media, 'played')]
-    if source['explicit']:
+    def already_chosen(key, role):
+        return migrate and db.execute(
+            'SELECT 1 FROM source_choice WHERE profile=? AND media=? AND role=?', (profile, key, role)
+        ).fetchone()
+
+    if source['explicit'] and not already_chosen(media, 'chosen'):
         roles.append((media, 'chosen'))
         if source['seasonPack'] and item.get('season') is not None:
-            roles.append((media_key(db, item['type'], item['id'], item['season'], -1), 'seasonPack'))
+            season = media_key(db, item['type'], item['id'], item['season'], -1)
+            if not already_chosen(season, 'seasonPack'):
+                roles.append((season, 'seasonPack'))
     db.executemany(
         """INSERT INTO source_choice VALUES (?,?,?,?,?) ON CONFLICT(profile,media,role)
                       DO UPDATE SET at=excluded.at,source=excluded.source WHERE excluded.at>source_choice.at""",

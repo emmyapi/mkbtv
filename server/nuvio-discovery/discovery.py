@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import fcntl
+from functools import lru_cache
 import hashlib
 import hmac
 from html.parser import HTMLParser
@@ -29,6 +30,8 @@ from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 from for_you_rank import catalog_premiere_date, catalog_start_year, premiere_window
+from original_language import original_languages
+from origin_countries import origin_countries
 from poster_art import PosterArt, TITLE_ID
 
 # Companion modules use the same provider and error types when this file is the CLI.
@@ -134,7 +137,12 @@ def fetch(root, url, ttl=86400):
 
 def canonical_genres(meta):
     result = set()
-    for value in meta.get('genres', []):
+    genres = meta.get('genres')
+    if not isinstance(genres, list):
+        return result
+    for value in genres:
+        if not isinstance(value, str):
+            continue
         result.update({'Sci-Fi': ['Science Fiction'], 'Sci-Fi & Fantasy': ['Science Fiction', 'Fantasy'],
                        'Action & Adventure': ['Action', 'Adventure'],
                        'War & Politics': ['War']}.get(value, [value]))
@@ -154,7 +162,7 @@ def title_keys(meta):
     return keys
 
 
-def safe_meta(meta):
+def safe_meta(meta, *, cinemeta=False):
     if not isinstance(meta, dict) or meta.get('type') not in TYPE or not ID.fullmatch(str(meta.get('id', ''))):
         return None
     if not isinstance(meta.get('name'), str) or not meta['name'].strip():
@@ -163,6 +171,12 @@ def safe_meta(meta):
     keys = ('id', 'type', 'name', 'poster', 'posterShape', 'background', 'logo', 'description',
             'releaseInfo', 'genres', 'imdbRating', 'released', 'runtime')
     preview = {key: meta[key] for key in keys if key in meta}
+    origins = origin_countries(meta, cinemeta=cinemeta)
+    if origins:
+        preview['mkbtvOriginCountries'] = origins
+    languages = original_languages(meta)
+    if languages:
+        preview['mkbtvOriginalLanguages'] = languages
     window = premiere_window(meta.get('mkbtvPremiereWindow'))
     if window:
         preview['mkbtvPremiereWindow'] = [day.isoformat() for day in window]
@@ -199,7 +213,8 @@ def metadata(root, kind, content_id, *, load=None):
     except DiscoveryError as error:
         if host == CINEMETA and str(error) in ('UPSTREAM_HTTP_404', 'UPSTREAM_HTTP_412'):
             try:
-                data = load(root, metadata_url(CATALOG, kind, content_id), 7 * 86400)
+                host = CATALOG
+                data = load(root, metadata_url(host, kind, content_id), 7 * 86400)
             except DiscoveryError as fallback_error:
                 if str(fallback_error) == 'UPSTREAM_HTTP_404':
                     return None
@@ -208,8 +223,8 @@ def metadata(root, kind, content_id, *, load=None):
             return None
         else:
             raise
-    raw = data.get('meta')
-    result = safe_meta(raw)
+    raw = data.get('meta') if isinstance(data, dict) else None
+    result = safe_meta(raw, cinemeta=host == CINEMETA)
     if not result or result['type'] != kind:
         return None
     if content_id.startswith('tt') and any(key.startswith('tt') and key != content_id
@@ -541,11 +556,19 @@ def build_profile(root, document, excluded_ids=(), previous_rows=()):
                     seen.update(title_keys(card))
                     seen.add(key)
             if recommended:
-                index = len(rows) - 1
-                rows.append({'id': 'because-watched' + (f'-{index}' if index > 1 else ''),
-                             'name': 'Because You Watched ' + seed['name'], 'metas': recommended,
-                             'seed': list(identity(seed)), 'basis': basis})
                 break
+        else:
+            # A source can know the work without having any direct related titles.
+            # Seed genres still allow the shared catalog to supply this shelf.
+            from recommendation_pages import page
+            basis = 'Local catalog genre matches'
+            context = {'recommendations': {'blocked': [k + '/' + uid for k, uid in watched]}}
+            recommended = page(root, context, {'id': 'because-watched', 'metas': []}, 0, seed=seed)['metas']
+        if recommended:
+            index = len(rows) - 1
+            rows.append({'id': 'because-watched' + (f'-{index}' if index > 1 else ''),
+                         'name': 'Because You Watched ' + seed['name'], 'metas': recommended,
+                         'seed': list(identity(seed)), 'basis': basis})
     if not trending or not rows[0]['metas']:
         raise DiscoveryError('GENERATED_CATALOG_EMPTY')
     pool = trending_genre_pool(root, genre_pool, watched, trending)
@@ -596,11 +619,71 @@ def live_history(document, previous, session):
     return additions, snapshot
 
 
+def home_feedback(previous, session, document):
+    """Record feedback immediately. Only a new player completion authorizes a playback refresh."""
+    activity = dict(previous.get("home_activity", {}))
+    completed = dict(activity.get('completed', {}))
+    event = session.get('completedPlayback')
+    played = bool(event and event['sequence'] > completed.get(event['device'], 0))
+    if played:
+        completed[event['device']] = event['sequence']
+    marks = dict(activity.get('marks', {}))
+    for field, value in (('seasonalWatched', True), ('seasonalUnwatched', False)):
+        for change in session.get(field, []):
+            key = change['type'] + '/' + change['id']
+            mark = [change['at'], value]
+            if key not in marks or (mark[0], not value) > (marks[key][0], not marks[key][1]):
+                marks[key] = mark
+    if played and event.get('id'):
+        # The player checkpoint can arrive before the separate watch-history write.
+        # An offline completion and a later explicit undo can also arrive together.
+        at, watched = marks.get(event['type'] + '/' + event['id'], (0, True))
+        if watched or at < event['at']:
+            document['watched'].append({'content_type': event['type'], 'content_id': event['id'],
+                                        'watched_at': event['at']})
+    started = sorted(set(session.get('seasonalInProgress', activity.get('started', []))))
+    activity.update(completed=completed, marks=marks, started=started)
+    return activity, played
+
+
 def update_profile(root, document, previous, session, excluded):
     from for_you import LINEUP_VERSION, publish
     exported_count = len(document['watched'])
     from profile_history import session_observations
     live, snapshot = session_observations(root, document['profile_id'], document, previous, session)
+    # A history snapshot contains manual marks, synchronization and player completions alike.
+    # Upgraded TVs send a separate durable sequence only for confirmed playback.
+    activity = previous.get('home_activity')
+    enhanced = activity is not None or (session or {}).get('homeEvents') == 1
+    taste = previous.get('for_you', {})
+    session_id = session['session'] if session else previous.get('session')
+    visits = taste.get('visits', [previous['session']] if previous.get('session') else [])
+    new_visit = bool(session and session_id not in visits)
+    rotate = None
+    pending = previous.get('recommendations_pending')
+    if enhanced:
+        activity, played = home_feedback(previous, session or {}, document)
+        visit_number = (session or {}).get('homeVisit')
+        if visit_number:
+            # One high-water mark per installation also rejects delayed requests after the
+            # short compatibility ledger of legacy random visit IDs has rolled over.
+            known_visits = dict(activity.get('visits', {}))
+            device = visit_number['device']
+            new_visit = visit_number['sequence'] > known_visits.get(device, 0)
+            if new_visit:
+                known_visits[device] = visit_number['sequence']
+            activity['visits'] = known_visits
+        rotate = played or new_visit or 'home_activity' not in previous
+        if rotate:
+            activity['generation'] = previous.get('revision', 0) + 1
+        if not rotate and previous.get('rows'):
+            if not pending and taste.get('version') == LINEUP_VERSION:
+                updates = dict(home_activity=activity, live_watched=live, client_snapshot=snapshot,
+                               exported_count=exported_count, source_capture=document['capture_finished_at'])
+                return previous if all(previous.get(k) == v for k, v in updates.items()) else dict(previous, **updates)
+            # Retry a failed generation with the history it actually published.
+            from for_you import history_document
+            document = dict(document, **history_document(previous))
     watches = watched_unique(document)
     signature = hashlib.sha256(json.dumps([sorted(watches.items()), sorted(excluded)]).encode()).hexdigest()
     history_changed = signature != previous.get('history_signature')
@@ -608,19 +691,24 @@ def update_profile(root, document, previous, session, excluded):
     seasonal_progress = sorted({entry['content_id'] for entry in document.get('progress', [])
                                 if entry.get('content_type') in ('tv', 'series')
                                 and isinstance(entry.get('position'), (int, float)) and entry['position'] > 0})
-    session_id = session['session'] if session else previous.get('session')
-    pending = previous.get('recommendations_pending')
-    taste = previous.get('for_you', {})
     unwatched = dict(previous.get('for_you_unwatched', {}))
-    for mark in (session or {}).get('seasonalUnwatched', []):
-        if mark['type'] == 'movie':
-            key = 'movie/' + mark['id']
-            unwatched[key] = max(unwatched.get(key, 0), mark['at'])
+    if enhanced:
+        published_marks = activity['marks'] if rotate else previous.get('home_published_marks', {})
+        for key, (at, watched) in published_marks.items():
+            if not watched and key.startswith('movie/'):
+                unwatched[key] = max(unwatched.get(key, 0), at)
+        if rotate:
+            seasonal_progress = sorted(set(seasonal_progress).union(activity['started']))
+    else:
+        for mark in (session or {}).get('seasonalUnwatched', []):
+            if mark['type'] == 'movie':
+                key = 'movie/' + mark['id']
+                unwatched[key] = max(unwatched.get(key, 0), mark['at'])
     genre_visit = previous.get('genre_visit', previous.get('session'))
-    new_session = bool(session and session_id != genre_visit and session_id not in taste.get('visits', []))
+    new_session = new_visit if enhanced else bool(session and session_id != genre_visit and session_id not in visits)
     if new_session:
         genre_visit = session_id
-    if session and not history_changed and not pending and previous.get('genre_source') == 'nuvio_trending':
+    if not enhanced and session and not history_changed and not pending and previous.get('genre_source') == 'nuvio_trending':
         if (taste.get('version') == LINEUP_VERSION and session_id == previous.get('session')
                 and session_id in taste.get('visits', []) and not taste.get('pending')
                 and snapshot == previous.get('client_snapshot') and live == previous.get('live_watched')
@@ -645,14 +733,26 @@ def update_profile(root, document, previous, session, excluded):
         previous_genres = [r['name'] for r in previous.get('rows', []) if r['id'].startswith('genre-')]
         pool = data['genre_pool']
         rotation = f'{genre_visit or ""}/{signature}'
-        if new_session or history_changed or len(previous_genres) != min(3, len(pool)) or not set(previous_genres) <= pool.keys():
+        if enhanced:
+            rotation = str(activity['generation'])
+            popular = next((r for r in data['rows'] if r['id'] == 'popular-now'), None)
+            if popular:
+                cards = popular['metas']
+                rng = random.Random(f"{document['profile_id']}/{rotation}/popular")
+                for start in range(0, len(cards), 6):
+                    band = cards[start:start + 6]
+                    rng.shuffle(band)
+                    cards[start:start + 6] = band
+        if rotate or new_session or history_changed or len(previous_genres) != min(3, len(pool)) or not set(previous_genres) <= pool.keys():
             choose_genre_rows(data, previous, rotation)
         else:
             set_genre_rows(data, previous_genres, rotation)
         data.pop('recommendations_pending', None)
     data['for_you_unwatched'] = unwatched
-    publish(root, document, previous, data, session, excluded, signature, seasonal_progress)
-    changed = data['rows'] != previous.get('rows') or history_changed
+    if enhanced:
+        data.update(home_activity=activity, home_published_marks=published_marks)
+    publish(root, document, previous, data, session, excluded, signature, seasonal_progress, home_rotation=rotate)
+    changed = rotate or data['rows'] != previous.get('rows') or history_changed
     data.update(live_watched=live, client_snapshot=snapshot, history_signature=signature, session=session_id,
                 genre_source='nuvio_trending', genre_visit=genre_visit, seasonal_history=seasonal_history,
                 seasonal_progress=seasonal_progress,
@@ -682,7 +782,7 @@ def refresh(root, history, requested_profile=None, session=None):
             document = recommendation_document(root, profile)
             old = previous.get(str(profile), {})
             data = update_profile(root, document, old, session, config.get('excluded_seed_ids', {}).get(str(profile), []))
-            if data is old:
+            if data is old and requested_profile is not None:
                 return manifest(data)
             built[str(profile)] = data
             config['tokens'].setdefault(str(profile), secrets.token_urlsafe(32))
@@ -712,11 +812,24 @@ def catalog_page(cards, skip, size):
 
 def manifest(data):
     return {'id': 'dk.mkb.nuvio.discovery.p' + str(data['profile_id']), 'version': '1.1.0', 'configVersion': data.get('revision', 0),
-            'name': 'Personalized Recommendations',
+            'rowRevision': data.get('revision', 0), 'name': 'Personalized Recommendations',
             'description': 'Recommendations for the titles and genres you watch. Related titles from TMDB and Simkl. Catalogs from Nuvio/TMDB and metadata from Cinemeta.',
             'resources': ['catalog'], 'types': ['movie', 'series', 'mixed'],
             'catalogs': [catalog_descriptor(row) for row in data['rows']],
             'behaviorHints': {'adult': False, 'p2p': False, 'configurable': False}}
+
+
+@lru_cache(maxsize=1)
+def _published_profiles(path, inode, modified, size):
+    return json.loads(path.read_bytes()).get('profiles', {})
+
+
+def published_profile(root, profile):
+    # Publication uses atomic replacement. Repeated page requests share one
+    # read-only decoded image while subsequent releases have a new identity.
+    path = root / 'data' / 'catalogs.json'
+    stat = path.stat()
+    return _published_profiles(path, stat.st_ino, stat.st_mtime_ns, stat.st_size).get(str(profile))
 
 
 def response_for(root, config, path, session=None):
@@ -749,14 +862,21 @@ def response_for(root, config, path, session=None):
                      'seasonalOccurrence': info.get('seasonalOccurrence'),
                      'seasonalValidUntil': info['seasonalValidUntil'], 'cacheMaxAge': 0,
                      'staleRevalidate': 0, 'staleError': 0}
-    data = json.loads((root / 'data' / 'catalogs.json').read_text()).get('profiles', {}).get(profile)
+    data = published_profile(root, profile)
     if data is None:
         return 404, {'error': 'not_found'}
     row = next((row for row in data['rows'] if row['id'] == route[1]), None)
     if row:
         # Older clients request the original complete prepared row at its bare URL.
         if route[2] is None:
-            page = catalog_page(row['metas'], 0, len(row['metas']))
+            cards = row['metas']
+            if row['id'].startswith('because-watched'):
+                from recommendation_pages import ordered
+                cards = ordered(root, cards, data.get('recommendations', {}), data.get('revision', 0))
+            page = catalog_page(cards, 0, len(cards))
+        elif row['id'] == 'for-you' or row['id'].startswith(('genre-', 'because-watched')):
+            from recommendation_pages import page as recommendation_page
+            page = recommendation_page(root, data, row, skip)
         else:
             cards, seen = [], set()
             for meta in row['metas']:
@@ -787,6 +907,22 @@ def valid_session(value):
             isinstance(row, dict) and isinstance(row.get('type'), str) and row['type'] in TYPE and
             isinstance(row.get('id'), str) and len(row['id']) <= 20 and ID.fullmatch(row['id']) and
             type(row.get('at')) is int and 0 < row['at'] <= now + 86400_000 for row in items)
+    if 'homeEvents' in value and (type(value['homeEvents']) is not int or value['homeEvents'] != 1):
+        return False
+    def valid_counter(item):
+        return (value.get('homeEvents') == 1 and isinstance(item, dict)
+                and isinstance(item.get('device'), str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', item['device'])
+                and type(item.get('sequence')) is int and 0 < item['sequence'] < 2**63)
+    if value.get('homeVisit') is not None and not valid_counter(value['homeVisit']):
+        return False
+    playback = value.get('completedPlayback')
+    if playback is not None:
+        if (not valid_counter(playback)
+                or playback.get('type') not in ('movie', 'series') or type(playback.get('at')) is not int
+                or not 0 < playback['at'] <= now + 86400_000
+                or (playback.get('id') is not None and
+                    (not isinstance(playback['id'], str) or len(playback['id']) > 20 or not ID.fullmatch(playback['id'])))):
+            return False
     progress = value.get('seasonalInProgress', [])
     return (events_ok(rows, 100) and events_ok(value.get('seasonalWatched', []), 512)
             and events_ok(value.get('seasonalUnwatched', []), 512)
@@ -910,7 +1046,7 @@ def handler_for(root, history, public_origin=None, releases=None):
                 current = json.loads((root / 'config.json').read_text())
                 status, value = response_for(root, current, self.path)
                 route = CATALOG_ROUTE.fullmatch('/' + urlsplit(self.path).path.strip('/').partition('/')[2])
-                if status == 200 and route and route[1] == 'for-you':
+                if status == 200 and route:
                     self.add_posters(value)
             except (DiscoveryError, OSError, sqlite3.Error, ValueError, KeyError):
                 status, value = 503, {'error': 'catalog_unavailable'}
@@ -924,7 +1060,7 @@ def handler_for(root, history, public_origin=None, releases=None):
             except (OSError, ValueError, KeyError):
                 return self.reply(503, {'error': 'catalog_unavailable'})
             limits = {'discover.json': 4 * 1024**2, 'session.json': 128 * 1024, 'movie-releases.json': 8 * 1024,
-                      'segment-submit.json': 2048,
+                      'more-like-this.json': 256 * 1024, 'segment-submit.json': 2048,
                       'profile-state.json': 1024**2, 'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
             if len(parts) != 2 or parts[1] not in limits or profile is None:
                 return self.reply(404, {'error': 'not_found'})
@@ -937,6 +1073,14 @@ def handler_for(root, history, public_origin=None, releases=None):
                 session = json.loads(self.rfile.read(size))
             except (ValueError, UnicodeError, RecursionError):
                 return self.reply(400, invalid)
+            if resource == 'more-like-this.json':
+                from recommendation_pages import detail_response
+                try:
+                    status, body = detail_response(root, profile, session)
+                    self.add_posters(body)
+                except (DiscoveryError, OSError, sqlite3.Error, ValueError, KeyError):
+                    return self.reply(503, {'error': 'catalog_unavailable'})
+                return self.reply(status, body)
             if resource == 'segment-submit.json':
                 from segment_submit import submit_marker
                 return self.reply(*submit_marker(root, session))
@@ -974,10 +1118,10 @@ def handler_for(root, history, public_origin=None, releases=None):
             # The fallback artwork route has no profile token.
             host, port = self.server.server_address[:2]
             base = (public_origin or f'http://{host}:{port}') + '/poster/'
-            for meta in body.get('metas', []):
+            for position, meta in enumerate(body.get('metas', [])):
                 imdb = meta.get('imdb_id') or meta.get('id', '')
                 if not meta.get('poster') and TITLE_ID.fullmatch(imdb):
-                    meta['poster'] = base + imdb + '.jpg'
+                    body['metas'][position] = dict(meta, poster=base + imdb + '.jpg')
 
         def reply(self, status, value, retry_after=None):
             body = json.dumps(value, ensure_ascii=False).encode()

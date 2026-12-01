@@ -169,15 +169,25 @@ def selection(root, config, profile, base, state, session, now, skip):
     occ = current_occurrence(now, calendar)
     boundary = occ['next_boundary'] if occ else next_calendar_boundary(now, calendar)
     view = {'seasonalValidUntil': millis(boundary), 'seasonalMovieIds': [], 'seasonalSeriesIds': []}
-    known = watched_state(base, state, session)
-    if 'seasonalInProgress' in session:
-        state['in_progress'] = sorted(set(session['seasonalInProgress']))
-    progress = set(state.get('in_progress', ())) | set(base.get('seasonal_progress', ()))
-    visit = session.get('session', state.get('visit'))
+    enhanced = 'home_activity' in base
+    if enhanced:
+        # The base publication captures the same history for every page and every TV.
+        # Subsequent corrections stay private to the pending inputs until the next generation.
+        published_marks = {**state.get('marks', {}), **base.get('home_published_marks', {})}
+        known = watched_state(dict(base, live_watched=[]), {'marks': published_marks}, {})
+        progress = set(base.get('seasonal_progress', ()))
+        visit = str(base['home_activity'].get('generation', base.get('revision', 0)))
+    else:
+        known = watched_state(base, state, session)
+        if 'seasonalInProgress' in session:
+            state['in_progress'] = sorted(set(session['seasonalInProgress']))
+        progress = set(state.get('in_progress', ())) | set(base.get('seasonal_progress', ()))
+        visit = session.get('session', state.get('visit'))
     cards, overflow, shown = [], [], []
     row = None
     alternatives = {}
     pool = None
+    selected_order = []
     if occ:
         theme = THEMES[occ['theme']]
         view['seasonalOccurrence'] = occ['id']
@@ -212,6 +222,21 @@ def selection(root, config, profile, base, state, session, now, skip):
             cards, overflow, alternatives = choose(
                 occ, theme, pool, known, progress, excluded, old_ids, now.astimezone(occ['start'].tzinfo).date(),
                 history, set(base.get('genre_pool', ())), reference_aliases, previous_ids)
+            selected_order = [m['id'] for m in cards]
+            if enhanced:
+                # Keep the editorial/dynamic opening mix and rank eligibility, then shuffle the
+                # opening and continuation independently once per profile and published generation.
+                salt = f"{profile}/{occ['id']}/{visit}/"
+                def shuffle_key(meta):
+                    return hashlib.sha256((salt + meta['type'] + '/' + meta['id']).encode()).digest()
+                cards.sort(key=shuffle_key)
+                overflow.sort(key=shuffle_key)
+                # With a short shelf the same first title can otherwise recur by chance.
+                if state.get('visit') != visit or state.get('occurrence') != occ['id']:
+                    state['avoid_first'] = state.get('first')
+                if len(cards) > 1 and cards[0]['id'] == state.get('avoid_first'):
+                    cards[0], cards[1] = cards[1], cards[0]
+                state['first'] = cards[0]['id'] if cards else None
             ranked = cards + overflow
             visible_ids = [uid for meta in ranked if meta['type'] == 'movie' for uid in sorted(aliases(meta))]
             view['seasonalMovieIds'] = list(dict.fromkeys(visible_ids + movie_ids))[:512]
@@ -227,7 +252,7 @@ def selection(root, config, profile, base, state, session, now, skip):
                 closed[occ['id']] = millis(occ['end'])
                 view['seasonalMovieIds'] = []
     # Keep one revision for the full lineup across all page requests, including changes beyond page one.
-    state.update(occurrence=occ['id'] if occ else None, visit=visit, order=[m['id'] for m in cards],
+    state.update(occurrence=occ['id'] if occ else None, visit=visit, order=selected_order,
                  published_title=row['name'] if row else None,
                  lineup_hash=hashlib.sha256(encode([cards, overflow]).encode()).hexdigest(),
                  next_alternatives=alternatives)

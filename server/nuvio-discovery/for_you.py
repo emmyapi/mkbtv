@@ -7,10 +7,10 @@ import time
 
 import discovery as d
 import for_you_pool
-from for_you_rank import release_age_group, select_lineup
+from for_you_rank import release_age_group, select_lineup, unseen_continuation
 
 
-LINEUP_VERSION = 2  # Whole-history ranking with a soft release-age balance.
+LINEUP_VERSION = 3  # Publish whole-history country affinities and the prepared continuation.
 
 
 def cards_for(profile):
@@ -54,7 +54,7 @@ def canonical_stamps(stamps, aliases):
     return canonical
 
 
-def publish(root, document, previous, profile, session, excluded, signature, progress):
+def publish(root, document, previous, profile, session, excluded, signature, progress, *, home_rotation=None):
     saved = previous.get('for_you', {})
     old_cards = cards_for(previous)
     migration = saved.get('version') != LINEUP_VERSION
@@ -64,8 +64,9 @@ def publish(root, document, previous, profile, session, excluded, signature, pro
     changed = (signature != previous.get('history_signature') or progress != previous.get('seasonal_progress')
                or profile.get('for_you_unwatched', {}) != previous.get('for_you_unwatched', {}))
     state = saved
+    recommendations = previous.get('recommendations', {})
     coverage = previous.get('summary', {}).get('for_you', {})
-    if not migration and not new_visit and not changed and not (visit and saved.get('pending')):
+    if not home_rotation and not migration and not new_visit and not changed and not (visit and saved.get('pending')):
         cards = old_cards
     else:
         pool = pool_for(root, document, profile, excluded, old_cards)
@@ -74,12 +75,21 @@ def publish(root, document, previous, profile, session, excluded, signature, pro
         observed = canonical_stamps(saved.get('observed', previous.get('seasonal_history', {})), aliases)
         current = canonical_stamps(pool['watched'], aliases)
         pending = any(at > observed.get(key, 0) for key, at in current.items())
-        rotate = bool(visit and (new_visit or pending))
+        rotate = bool(visit and (new_visit or pending)) if home_rotation is None else home_rotation
         # Apply the new policy once to a published shelf, including on scheduled refresh.
         # An upgrade without a new viewing event preserves the profile's exposure ledger.
         old_exposure = saved.get('exposure', {})
         cards, exposure = select_lineup(pool, old_cards, old_exposure, now_ms=int(time.time() * 1000),
                                         rotate=rotate or (migration and bool(old_cards)))
+        blocked = set(pool['watched']) | set(pool['progress'])
+        for uid in excluded:
+            for kind in d.TYPE:
+                ident = kind + '/' + uid
+                blocked.update((ident, aliases.get(ident, ident)))
+        recommendations = {'origins': pool.get('origin_weights', {}), 'affinities': pool.get('origin_affinities', {}),
+                           'languages': pool.get('language_weights', {}), 'trait_version': pool.get('trait_version', 0),
+                           'genres': pool.get('genre_votes', {}), 'blocked': sorted(blocked),
+                           'more': unseen_continuation(pool, cards, int(time.time() * 1000))}
         if not rotate:
             exposure = old_exposure
         if visit or not saved:
@@ -89,6 +99,7 @@ def publish(root, document, previous, profile, session, excluded, signature, pro
             pending = False
         state = {'version': LINEUP_VERSION, 'exposure': exposure, 'observed': observed, 'pending': pending,
                  'visits': (visits + [visit])[-256:] if new_visit else visits}
+    profile['recommendations'] = recommendations
     profile['for_you'] = state
     profile['summary'] = dict(profile.get('summary', {}), for_you=coverage)
     profile['rows'] = [dict(row, metas=cards) if row['id'] == 'for-you' else row for row in profile['rows']]

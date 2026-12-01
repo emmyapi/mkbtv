@@ -2,7 +2,6 @@
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
-from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,8 @@ from urllib.parse import urlsplit
 
 import discovery as d
 from for_you_rank import catalog_premiere_date, catalog_start_year, interest_shares, premiere_window, recent_since
+from original_language import catalog_origins, original_languages
+from origin_countries import countries, country_codes, origin_affinity, origin_preferences
 from seasonal_provider import DAY, MoviePage, ProviderError, PublicProvider
 
 SEEDS_PER_BATCH = 4
@@ -44,43 +45,6 @@ def cycle(items, cursor, name, limit):
     size = min(limit, len(items))
     cursor[name] = (offset + size) % len(items)
     return [items[(offset + i) % len(items)] for i in range(size)]
-
-
-@lru_cache(maxsize=1)
-def country_codes():
-    # The Cinemeta country field uses both display names and abbreviations.
-    names = {'US': 'United States', 'GB': 'United Kingdom', 'KR': 'South Korea',
-             'KP': 'North Korea', 'DK': 'Denmark', 'SE': 'Sweden', 'NO': 'Norway',
-             'FI': 'Finland', 'DE': 'Germany', 'FR': 'France', 'JP': 'Japan', 'CN': 'China',
-             'IN': 'India', 'CA': 'Canada', 'ES': 'Spain', 'AU': 'Australia', 'IT': 'Italy',
-             'BR': 'Brazil', 'MX': 'Mexico', 'HK': 'Hong Kong', 'TW': 'Taiwan', 'IR': 'Iran'}
-    aliases = {'usa': 'US', 'u.s.a.': 'US', 'uk': 'GB', 'republic of korea': 'KR'}
-    try:
-        records = json.loads(Path('/usr/share/iso-codes/json/iso_3166-1.json').read_text())['3166-1']
-    except (OSError, ValueError, KeyError):
-        records = []
-    for record in records:
-        code = record['alpha_2']
-        names.setdefault(code, record.get('common_name', record['name']))
-        for field in ('name', 'official_name', 'common_name', 'alpha_3'):
-            if record.get(field):
-                aliases[record[field].casefold()] = code
-    for code, name in names.items():
-        aliases[code.lower()] = aliases[name.casefold()] = code
-    return aliases, names
-
-
-def countries(values):
-    if not isinstance(values, (list, tuple, set)):
-        return []
-    aliases, names = country_codes()
-    clean = set()
-    for value in values:
-        if isinstance(value, str) and 0 < len(value.strip()) <= 70:
-            code = aliases.get(value.strip().casefold())
-            if code:
-                clean.add(names[code])
-    return sorted(clean)
 
 
 class CatalogPage(MoviePage):
@@ -121,22 +85,8 @@ class Provider:
         self.world = PublicProvider(root)
 
     def card(self, kind, uid):
-        origins = []
-        def load(root, url, ttl):
-            data = self.load(root, url, ttl)
-            if not isinstance(data, dict) or not isinstance(data.get('meta', {}), dict):
-                raise ProviderError('invalid public metadata')
-            raw = data.get('meta') or {}
-            # metadata() checks the requested identity before we use these facts.
-            production = raw.get('production_countries') or []
-            if isinstance(production, list):
-                origins.extend(row.get('iso_3166_1') or row.get('name') for row in production if isinstance(row, dict))
-            if url.startswith(d.CINEMETA + '/') and raw.get('type') == kind and raw.get('id') == uid:
-                value = raw.get('country')
-                if isinstance(value, str):
-                    origins.extend(value.split(','))
-            return data
-        meta = d.metadata(self.root, kind, uid, load=load)
+        meta = d.metadata(self.root, kind, uid, load=self.load)
+        origins = meta.get('mkbtvOriginCountries', []) if meta else []
         if meta and not origins and uid.startswith('tmdb:'):
             imdb = meta.get('imdb_id') or meta['id']
             if imdb.startswith('tt'):
@@ -203,6 +153,7 @@ class Cache:
             self.db.execute('PRAGMA journal_mode=WAL')
             self.db.execute('CREATE TABLE IF NOT EXISTS lookup (basis TEXT, lookup TEXT, value TEXT, '
                             'due INTEGER, PRIMARY KEY(basis,lookup)) WITHOUT ROWID')
+            self.init_traits()
         else:
             self.db = None
             if path.is_file():
@@ -210,6 +161,59 @@ class Cache:
                     self.db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=0.25)
                 except sqlite3.Error:
                     pass
+
+    def init_traits(self):
+        # Keep small public facts by version so a background lookup cannot change
+        # a page that is already on screen. Bulk-import the old card cache once.
+        with self.db:
+            self.db.execute('CREATE TABLE IF NOT EXISTS trait_version(singleton INTEGER PRIMARY KEY, version INTEGER NOT NULL)')
+            self.db.execute('CREATE TABLE IF NOT EXISTS title_traits('
+                            'lookup TEXT, version INTEGER, origins TEXT, language TEXT, '
+                            'PRIMARY KEY(lookup,version)) WITHOUT ROWID')
+            if self.db.execute('INSERT OR IGNORE INTO trait_version VALUES (1,1)').rowcount:
+                self.db.execute("""INSERT INTO title_traits
+                    SELECT lookup,1,coalesce(json_extract(value,'$[1]'),'[]'),
+                           coalesce((SELECT group_concat(j.value,',') FROM json_each(
+                               lookup.value,'$[0].mkbtvOriginalLanguages') j WHERE j.type='text'),
+                               json_extract(value,'$[0].mkbtvOriginalLanguage'),'')
+                    FROM lookup WHERE basis='card' AND json_valid(value)
+                    AND (json_array_length(value,'$[1]')>0 OR json_array_length(value,'$[0].mkbtvOriginalLanguages')>0
+                         OR json_extract(value,'$[0].mkbtvOriginalLanguage') IS NOT NULL)
+                """)
+
+    def trait_version(self):
+        if self.db is not None:
+            try:
+                row = self.db.execute('SELECT version FROM trait_version').fetchone()
+                if row:
+                    return row[0]
+            except sqlite3.Error:
+                if not self.read_only:
+                    raise
+        return 0
+
+    def traits(self, ids, version):
+        if not ids or not version or self.db is None:
+            return {}
+        rows = self.db.execute("""SELECT t.lookup,t.origins,t.language FROM title_traits t
+            WHERE t.lookup IN (SELECT value FROM json_each(?))
+              AND t.version=(SELECT max(f.version) FROM title_traits f WHERE f.lookup=t.lookup AND f.version<=?)
+            """, (json.dumps(list(ids)), version))
+        return {ident: (json.loads(origins), lang) for ident, origins, lang in rows}
+
+    def record_traits(self, identifiers, value):
+        card, origins = value
+        version = self.trait_version()
+        before = self.traits(identifiers, version)
+        changed = []
+        for ident in identifiers:
+            old_origins, old_language = before.get(ident, ([], ''))
+            latest = (origins or old_origins, ','.join(original_languages(card)) or old_language)
+            if latest != (old_origins, old_language):
+                changed.append((ident, version + 1, json.dumps(latest[0]), latest[1]))
+        if changed:
+            self.db.execute('UPDATE trait_version SET version=?', (version + 1,))
+            self.db.executemany('INSERT INTO title_traits VALUES(?,?,?,?)', changed)
 
     def close(self):
         if self.db is not None:
@@ -256,21 +260,26 @@ class Cache:
             old_card, old_origins = json.loads(row[1])
             if not value:
                 value = [old_card, old_origins]
-            elif not value[1]:
-                value[1] = old_origins
+            else:
+                if not value[1]:
+                    value[1] = old_origins
+                if not original_languages(value[0]) and original_languages(old_card):
+                    value[0]['mkbtvOriginalLanguages'] = original_languages(old_card)
         if basis == 'card' and value:
             identifiers.update(key(kind, uid) for kind, uid in d.title_keys(value[0]))
         payload = json.dumps(value) if value else None
         with self.db:
+            self.db.executemany('INSERT OR REPLACE INTO lookup VALUES (?,?,?,?)',
+                                ((basis, uid, payload, due) for uid in sorted(identifiers) if uid))
             if basis == 'card' and value:
+                self.record_traits(identifiers, value)
                 native = next((s for s in identifiers if '/tmdb:' in s), None)
                 imdb = next((s for s in identifiers if '/tt' in s), None)
                 if native and imdb:
                     self.db.execute("INSERT INTO lookup VALUES ('alias',?,?,0) ON CONFLICT(basis,lookup) "
                                     "DO UPDATE SET value=CASE WHEN value=excluded.value THEN value ELSE 'null' END",
                                     (native, json.dumps(imdb)))
-            self.db.executemany('INSERT OR REPLACE INTO lookup VALUES (?,?,?,?)',
-                                ((basis, uid, payload, due) for uid in sorted(identifiers) if uid))
+
 
 
 def merge_previews(previous, preferred):
@@ -298,6 +307,7 @@ class Titles:
         self.links = {}
         self.cards = {}
         self.countries = defaultdict(set)
+        self.languages = defaultdict(set)
 
     def resolve(self, ident):
         return self.links.get(ident, ident) or ident
@@ -330,7 +340,8 @@ class Titles:
             card.update(id=imdb, moviedb_id=native[5:])
         old = self.cards.get(canonical, {})
         self.cards[canonical] = merge_previews(old, card)
-        self.countries[canonical].update(countries(origins))
+        self.countries[canonical].update(countries(origins) + card.get('mkbtvOriginCountries', []))
+        self.languages[canonical].update(original_languages(card))
 
     def card(self, ident):
         canonical = self.resolve(ident)
@@ -351,6 +362,7 @@ class Titles:
                 card = dict(self.cards.pop(native), id=imdb.split('/')[1], imdb_id=imdb.split('/')[1])
                 self.cards[imdb] = merge_previews(card, self.cards.get(imdb, {}))
                 self.countries[imdb].update(self.countries.pop(native, ()))
+                self.languages[imdb].update(self.languages.pop(native, ()))
             if imdb in self.cards:
                 self.cards[imdb].setdefault('moviedb_id', native.split(':')[1])
 
@@ -408,6 +420,15 @@ def local_titles(root, titles, ids):
         except sqlite3.Error:
             pass
     titles.collapse()
+    resolved = {titles.resolve(ident) for ident in ids}
+    imdb_ids = {ident.split('/')[1] for ident in resolved if '/tt' in ident}
+    bulk = catalog_origins(directory, imdb_ids)
+    for ident in resolved:
+        uid = ident.partition('/')[2]
+        if uid in bulk:
+            origins, languages = bulk[uid]
+            titles.countries[ident].update(origins)
+            titles.languages[ident].update(languages)
 
 
 def card_record(provider, ident):
@@ -598,6 +619,8 @@ def assemble(titles, watches, excluded_ids, hits, fallback, progress, cursor, un
                     evidence[source] = dict(reason, seed=seed)
     reserve = {titles.resolve(key(m['type'], m['id'])) for m in fallback}
     candidates = []
+    origin_weights = origin_preferences(titles.countries[seed] for seed in seeds)
+    language_weights = origin_preferences(titles.languages[seed] for seed in seeds)
     max_votes = max(votes.values(), default=1)
     for ident in sorted((all_hits.keys() | reserve | set(seeds)) - omitted):
         card = titles.card(ident)
@@ -623,6 +646,8 @@ def assemble(titles, watches, excluded_ids, hits, fallback, progress, cursor, un
         if direct:
             rank = min(r['rank'] for r in reasons if r['seed'] in direct)
             strength += 0.9 + 0.7 / rank + 0.45 * min(4, len(direct) - 1)
+        strength += 0.30 * origin_affinity(titles.countries[ident], origin_weights)
+        strength += 0.12 * origin_affinity(titles.languages[ident], language_weights)
         if not reasons:
             basis = 'Watched title' if ident in watched else 'Catalog genre match' if genres else 'Catalog fallback'
             reasons = [{'seed': ident if ident in watched else None, 'basis': basis, 'rank': 1}]
@@ -630,7 +655,10 @@ def assemble(titles, watches, excluded_ids, hits, fallback, progress, cursor, un
     aliases = {**{k: k for k in (set(titles.cards) | set(watches) | set(progress))},
                **{k: v for k, v in titles.links.items() if v}}
     active = {titles.resolve(k) for k in progress}
+    affinities = {ident: affinity for ident, origins in titles.countries.items()
+                  if (affinity := origin_affinity(origins, origin_weights)) > 0}
     return {'candidates': candidates, 'interests': interests, 'genre_votes': dict(votes),
+            'origin_weights': origin_weights, 'origin_affinities': affinities, 'language_weights': language_weights,
             'watched': {k: watched[v] for k, v in aliases.items() if v in watched} | dict(watched),
             'progress': sorted(active | {k for k, v in aliases.items() if v in active}),
             'aliases': aliases, 'ambiguous_aliases': sorted(k for k, v in titles.links.items() if not v),
@@ -692,4 +720,6 @@ def prepare_pool(root, document, excluded_ids=(), *, cursor=None, background=Fal
             enrich_candidates(cache, provider, hits, cursor)
             load_cards(cache, titles, hits)
         local_titles(root, titles, set(hits))
-        return assemble(titles, watches, excluded_ids, hits, fallback, progress, cursor, unwatched)
+        pool = assemble(titles, watches, excluded_ids, hits, fallback, progress, cursor, unwatched)
+        pool['trait_version'] = cache.trait_version()
+        return pool

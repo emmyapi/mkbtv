@@ -205,6 +205,13 @@ def _index_pool(pool, previous_cards, now_ms):
     return {card.key: card for card in display.values()}, previous, resolve
 
 
+def unseen_continuation(pool, lineup, now_ms):
+    available, front, _ = _index_pool(pool, lineup, now_ms)
+    used = set(front)
+    return [card.meta for card in sorted(available.values(), key=lambda c: (-c.strength, c.tie))
+            if card.key not in used and not card.watched_at]
+
+
 def _deficits(weights, counts):
     slots = 1 + sum(counts[key] for key in weights)
     return {key: weight * slots - counts[key] for key, weight in weights.items()}

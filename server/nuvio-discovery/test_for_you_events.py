@@ -158,6 +158,65 @@ class ForYouEventTests(unittest.TestCase):
         self.assertEqual(self.row(), rotated)
         self.assertEqual(self.row(profile=2), other_profile)
 
+    def test_manual_snapshot_and_exports_wait_for_measured_completion_or_reopen(self):
+        def send(visit='tv', watched=(), event=None, visit_sequence=1):
+            return self.request('session.json', dict(session=visit, homeEvents=1, watched=list(watched),
+                                homeVisit={'device': 'family-tv', 'sequence': visit_sequence},
+                                completedPlayback=event))
+
+        first = send()
+        old = self.row()
+        popular = self.row('popular-now')
+        initial_seed = self.row('because-watched')
+        mark = {'type': 'movie', 'id': self.first_poster('movie'), 'at': self.now - 2000}
+        for payload in ([mark], [], [mark]):
+            result = send(watched=payload)
+            self.assertEqual((result['rowRevision'], result['configVersion']),
+                             (first['rowRevision'], first['configVersion']))
+            self.assertEqual(self.row(), old)
+            self.assertEqual(self.row('because-watched'), initial_seed)
+        self.exports[1].append(exported_watch('movie', mark['id'], mark['at']))
+        self.write_export()
+        self.nightly()
+        self.assertEqual(self.row(), old)
+        self.assertEqual(self.row('popular-now'), popular)
+
+        event = dict(device='family-tv', sequence=4, type='series', id='tt55', at=self.now - 1000)
+        played = send(watched=[mark], event=event)
+        rotated = self.row()
+        self.assert_full_rotation(old, rotated)
+        self.assertEqual(played['rowRevision'], first['rowRevision'] + 1)
+        self.assertNotEqual(self.row('popular-now'), popular)
+        self.assertEqual(self.row('because-watched'), ['tt955'])
+        self.assertNotIn(mark['id'], rotated)
+        self.assertEqual(send(event=event)['rowRevision'], played['rowRevision'])
+        self.assertEqual(send(event=dict(event, sequence=3))['rowRevision'], played['rowRevision'])
+        self.stop_server()
+        self.start_server()
+        self.assertEqual(send(event=event)['rowRevision'], played['rowRevision'])
+        reopened = send('next-visit', event=event, visit_sequence=2)
+        self.assertEqual(reopened['rowRevision'], played['rowRevision'] + 1)
+        self.assert_full_rotation(rotated, self.row())
+        # The durable device sequence is sufficient even with a UUID outside the legacy ledger.
+        self.assertEqual(send('stale-uuid', event=event)['rowRevision'], reopened['rowRevision'])
+
+    def test_pending_generation_retries_with_its_own_history(self):
+        def send(**fields):
+            return self.request('session.json', dict(session='tv', homeEvents=1, **fields))
+
+        send(watched=[])
+        event = dict(device='tv', sequence=1, type='series', id='tt55', at=self.now - 2000)
+        manual = dict(type='movie', id='tt77', at=self.now - 1000)
+        with patch.object(discovery, 'build_profile', side_effect=discovery.DiscoveryError('UPSTREAM_UNAVAILABLE')):
+            pending = send(watched=[], completedPlayback=event)
+            self.assertIn('householdRetryAfterMs', pending)
+            cached = self.row()
+        recovered = send(watched=[manual], completedPlayback=event)
+        self.assertNotIn('householdRetryAfterMs', recovered)
+        self.assertEqual(self.row(), cached)
+        self.assertEqual(self.row('because-watched'), ['tt955'])
+        self.assertEqual(send(watched=[manual], completedPlayback=event)['rowRevision'], recovered['rowRevision'])
+
     def test_two_completed_episodes_and_duplicate_delivery_from_two_devices(self):
         self.post('one')
         self.post('two')

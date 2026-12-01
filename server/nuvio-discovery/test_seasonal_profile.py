@@ -75,6 +75,26 @@ class SeasonalSelectionTests(unittest.TestCase):
         self.assertIn('tt9999999', reduced)
         self.assertNotIn('tt9999998', reduced)
 
+    def test_profile_generation_shuffles_once_and_freezes_manual_feedback_across_pages(self):
+        self.base.update(home_activity={}, home_published_marks={})
+        self.save()
+        _, first, _, version = self.view()
+        opening = self.ids(first)
+        tail = lambda: self.ids(seasonal.profile_view(self.root, self.config, '1', now=instant(12, 24), skip=16)[1])
+        continuation = tail()
+        mark = {'type': 'movie', 'id': self.original[0], 'at': seasonal.millis(instant(12, 23))}
+        _, stable, _, same = self.view(session='old-retry', seasonalWatched=[mark])
+        self.assertEqual((self.ids(stable), same, tail()), (opening, version, continuation))
+        self.base.update(revision=self.base['revision'] + 1, home_published_marks={'movie/' + mark['id']: [mark['at'], True]})
+        self.save()
+        _, next_row, _, newer = self.view(session='new')
+        rotated = self.ids(next_row)
+        self.assertGreater(newer, version)
+        self.assertNotEqual(rotated[0], opening[0])
+        self.assertNotIn(mark['id'], rotated + tail())
+        self.assertEqual(self.ids(self.view(session='old-retry')[1]), rotated)
+        self.assertTrue(set(rotated).isdisjoint(tail()))
+
     def test_reference_affinity_survives_an_unavailable_poster_and_respects_exclusions(self):
         self.curated[0]['meta']['moviedb_id'] = '72'
         self.view()

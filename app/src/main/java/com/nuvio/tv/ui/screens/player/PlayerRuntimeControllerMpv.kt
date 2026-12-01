@@ -622,7 +622,7 @@ internal fun PlayerRuntimeController.seekPlaybackTo(
     seekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC,
     exact: Boolean = false
 ) {
-    playbackMeasurement.interrupt(System.currentTimeMillis())
+    playbackMeasurement.interrupt(System.currentTimeMillis(), currentPlaybackPositionMs(), android.os.SystemClock.elapsedRealtime())
     if (isUsingMpvEngine()) {
         mpvView?.let { view ->
             if (exact) view.seekToMsExact(positionMs) else view.seekToMs(positionMs)

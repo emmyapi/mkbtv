@@ -74,7 +74,8 @@ internal data class MeasuredPlayback(
     val durationMs: Long,
     val ranges: List<List<Long>>,
     val ended: Boolean,
-    val completed: Boolean
+    val completed: Boolean,
+    @Transient val previousSessionOnSwitch: String? = null
 )
 
 @androidx.annotation.Keep

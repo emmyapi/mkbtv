@@ -395,7 +395,8 @@ class PlayerRuntimeController(
         val actualPlayback = isPlaying && hasRenderedFirstFrame && requestedMedia && !isLive
         if (com.nuvio.tv.BuildConfig.MKBTV_DISCOVERY_ORIGIN.isNotBlank()) {
             val media = if (isLive) null else com.nuvio.tv.core.sync.HouseholdMedia.from(contentType, contentId, currentSeason, currentEpisode)
-            playbackMeasurement.sample(media, currentStreamUrl, actualPosition, duration, actualPlayback,
+            val readyToMeasure = actualPlayback && pendingResumeProgress == null && _uiState.value.pendingSeekPosition == null
+            playbackMeasurement.sample(media, currentStreamUrl, actualPosition, duration, readyToMeasure,
                 _uiState.value.playbackSpeed, elapsed, System.currentTimeMillis())
         }
         if (actualPlayback) confirmHouseholdSource()

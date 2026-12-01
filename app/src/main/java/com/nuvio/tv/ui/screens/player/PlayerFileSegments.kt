@@ -22,9 +22,13 @@ data class SegmentDraft(
     val kind: SegmentKind = SegmentKind.INTRO,
     val sending: Boolean = false,
     val status: SegmentStatus? = null
-)
+) {
+    val received: Boolean get() = status == SegmentStatus.SENT || status == SegmentStatus.SENT_KEY_UNSAVED
+}
 
-enum class SegmentStatus { SENT, KEY_REQUIRED, KEY_REJECTED, INVALID, CONFLICT, RATE_LIMIT, UNCERTAIN, KEY_STORAGE }
+enum class SegmentStatus {
+    SENT, SENT_KEY_UNSAVED, KEY_REQUIRED, KEY_REJECTED, LOCKED, INVALID, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN, KEY_STORAGE
+}
 
 internal fun PlayerRuntimeController.invalidateFileSegments() {
     segmentFileGeneration++
@@ -139,15 +143,16 @@ internal fun PlayerRuntimeController.closeSegmentEditor() {
 
 internal fun PlayerRuntimeController.editSegment(kind: SegmentKind, start: Long, end: Long) {
     val draft = _uiState.value.segmentDraft ?: return
-    if (draft.sending || draft.status == SegmentStatus.SENT || draft.endMs == null) return
+    if (draft.sending || draft.received || draft.endMs == null) return
     _uiState.update { it.copy(segmentDraft = draft.copy(kind = kind, startMs = start.coerceIn(0, draft.durationMs),
-        endMs = end.coerceIn(0, draft.durationMs), status = null)) }
+        endMs = end.coerceIn(0, draft.durationMs), status = draft.status?.takeIf { value -> value == SegmentStatus.UNCERTAIN } )) }
 }
 
-internal fun PlayerRuntimeController.submitSegment(enteredKey: String) {
+internal fun PlayerRuntimeController.submitSegment(enteredKey: String, confirmRetry: Boolean) {
     val draft = _uiState.value.segmentDraft ?: return
     val end = draft.endMs ?: return
-    if (draft.sending || draft.status == SegmentStatus.SENT || isPartyControlLocked || segmentFile != currentSegmentFile()) return
+    if (draft.sending || draft.received || isPartyControlLocked || segmentFile != currentSegmentFile()) return
+    if (draft.status == SegmentStatus.UNCERTAIN && !confirmRetry) return
     fun status(value: SegmentStatus) {
         _uiState.update { it.copy(segmentDraft = it.segmentDraft?.copy(sending = false, status = value)) }
     }
@@ -169,7 +174,7 @@ internal fun PlayerRuntimeController.submitSegment(enteredKey: String) {
                 // Receipt is authoritative even when saving the local key fails.
                 try { withContext(Dispatchers.IO) { skipIntroRepository.credentials.save(profileId, key) } }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* request already accepted */ }
+                catch (_: Exception) { status(SegmentStatus.SENT_KEY_UNSAVED); return@launch }
             }
             status(SegmentStatus.valueOf(result.name))
         } catch (e: CancellationException) {

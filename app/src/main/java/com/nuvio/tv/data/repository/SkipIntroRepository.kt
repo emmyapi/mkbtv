@@ -85,10 +85,11 @@ class SkipIntroRepository @Inject constructor(
             when {
                 reply.isSuccessful && receipt?.ok == true && receipt.submissions.any { it.id.isNotBlank() } ->
                     SubmissionResult.SENT
-                reply.code() in listOf(401, 403) -> SubmissionResult.KEY_REJECTED
+                reply.code() == 401 -> SubmissionResult.KEY_REJECTED
+                reply.code() == 403 -> SubmissionResult.LOCKED
                 reply.code() == 409 -> SubmissionResult.CONFLICT
                 reply.code() == 429 -> SubmissionResult.RATE_LIMIT
-                reply.code() in listOf(400, 422) -> SubmissionResult.INVALID
+                reply.code() in listOf(400, 422) -> SubmissionResult.REJECTED
                 else -> SubmissionResult.UNCERTAIN
             }
         } catch (e: CancellationException) {
@@ -287,4 +288,4 @@ internal fun segmentCategory(type: String): String? = when (type.lowercase()) {
     else -> null
 }
 
-internal enum class SubmissionResult { SENT, KEY_REJECTED, INVALID, CONFLICT, RATE_LIMIT, UNCERTAIN }
+internal enum class SubmissionResult { SENT, KEY_REJECTED, LOCKED, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN }

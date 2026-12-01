@@ -101,6 +101,13 @@ class PlaybackSegmentsTest {
             server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
             assertEquals(SubmissionResult.UNCERTAIN, repo.submit("local-test-key", body))
             assertEquals(3, server.requestCount)
+            server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[]}"""))
+            assertEquals(SubmissionResult.UNCERTAIN, repo.submit("local-test-key", body))
+            for ((code, expected) in mapOf(400 to SubmissionResult.REJECTED, 401 to SubmissionResult.KEY_REJECTED,
+                403 to SubmissionResult.LOCKED, 422 to SubmissionResult.REJECTED, 429 to SubmissionResult.RATE_LIMIT)) {
+                server.enqueue(MockResponse().setResponseCode(code))
+                assertEquals(expected, repo.submit("local-test-key", body))
+            }
             server.enqueue(MockResponse().setResponseCode(409))
             assertEquals(SubmissionResult.CONFLICT, repo.submit("local-test-key", body))
         }

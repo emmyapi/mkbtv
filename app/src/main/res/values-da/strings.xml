@@ -2744,4 +2744,7 @@
     <string name="segment_uncertain">Kvitteringen mangler. TheIntroDB kan have modtaget segmentet. Kontrollér dine bidrag før en ny afsendelse.</string>
     <string name="segment_suggestion">Forslag · %1$s</string>
     <string name="segment_skip_preview">Spring forsmag over</string>
+    <string name="segment_sent_key_unsaved">TheIntroDB har modtaget bidraget. Nøglen kunne ikke gemmes på TV’et.</string>
+    <string name="segment_locked">TheIntroDB har låst denne konto for bidrag.</string>
+    <string name="segment_rejected">TheIntroDB afviste bidraget. Kontrollér afsnittet og segmentets tider.</string>
 </resources>

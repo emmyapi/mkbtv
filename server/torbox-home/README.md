@@ -6,6 +6,8 @@ The source list starts with the highest average bitrate within the cap. The guar
 
 When a profile remembers a file, the guard identifies it across providers and checks its torrent and episode again on playback. A series stream request may carry a `pack` parameter with its title-bound opaque torrent ID. If an index omits that torrent, the guard checks the account's existing cached inventory for a single matching episode. Signed playback URLs are issued afresh.
 
+Play automatically repeats a TorBox Home source lookup once when a provider is temporarily unavailable or returns an empty list. The guard shares pending provider lookups and briefly caches positive results. The next lookup can fetch fresh results from providers that failed or returned nothing. If some sources have already been verified, the guard can return them while another provider is unavailable.
+
 ## Configure the addon
 
 On a Linux host reachable from the TV, install Python 3.10 or newer. The guard uses the Python standard library.

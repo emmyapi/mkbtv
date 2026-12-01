@@ -3,7 +3,7 @@ import time
 import unittest
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import io
 import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -35,6 +35,119 @@ class Tests(unittest.TestCase):
         self.fake=Fake()
         self.g=guard.Guard('http://aio/private','http://guard','access','signing','fake-key',self.fake, metadata_get=lambda _: {})
     def token(self):return self.g.sign({'h':HASH,'f':NAME,'s':1,'e':1,'o':'en','t':int(time.time())+60})
+
+    def configure_comet(self, reader):
+        self.g.feeds = guard.ProviderFeeds({'Comet': 'https://comet.elfhosted.com/configured'}, reader)
+        self.addCleanup(self.g.feeds.pool.shutdown)
+
+    def comet_hit(self):
+        return {'name': '[TB⚡] Comet', 'description': 'WEB',
+                'behaviorHints': {'filename': NAME, 'bingeGroup': 'comet|torbox|' + HASH}}
+
+    def test_failed_discovery_is_retryable_and_a_verified_partial_list_is_usable(self):
+        def unavailable_primary(method, url, *args, **kwargs):
+            if '/stream/' in url:
+                raise guard.Rejected(503, 'unavailable')
+            return self.fake(method, url, *args, **kwargs)
+
+        self.g.request = unavailable_primary
+        reader = Mock(side_effect=[guard.Rejected(503, 'unavailable'), {'streams': [self.comet_hit()]}])
+        self.configure_comet(reader)
+        with self.assertRaises(guard.Rejected) as first:
+            self.g.streams('series', 'tt123:1:1')
+        self.assertEqual(first.exception.status, 503)
+        row, = self.g.streams('series', 'tt123:1:1')['streams']
+        self.assertEqual(row['behaviorHints']['filename'], NAME)
+        self.assertEqual(reader.call_count, 2)
+        self.assertFalse(any('createtorrent' in url for _, url, _ in self.fake.calls))
+
+    def test_failed_feed_preserves_verified_primary_and_only_complete_empty_is_success(self):
+        reader = Mock(side_effect=[{}, {'streams': None}, {'streams': []}, {'streams': []}])
+        self.configure_comet(reader)
+        self.assertEqual(len(self.g.streams('series', 'tt123:1:1')['streams']), 1)
+        self.fake.raw.clear()
+        with self.assertRaises(guard.Rejected) as incomplete:
+            self.g.streams('series', 'tt123:1:1')
+        self.assertEqual(incomplete.exception.status, 503)
+        self.assertEqual(self.g.streams('series', 'tt123:1:1'), {'streams': []})
+        self.assertEqual(reader.call_count, 3)
+        self.g.request = Mock(return_value={'error': 'unavailable'})
+        with self.assertRaises(guard.Rejected) as malformed:
+            self.g.streams('series', 'tt123:1:1')
+        self.assertEqual(malformed.exception.status, 503)
+
+    def test_empty_provider_feed_is_refetched_and_the_positive_result_is_reused(self):
+        reader = Mock(side_effect=[{'streams': []}, {'streams': [self.comet_hit()]}])
+        self.configure_comet(reader)
+        self.fake.raw.clear()
+        self.assertEqual(self.g.streams('series', 'tt123:1:1')['streams'], [])
+        for _ in range(2):
+            row, = self.g.streams('series', 'tt123:1:1')['streams']
+            self.assertEqual(row['behaviorHints']['filename'], NAME)
+        self.assertEqual(reader.call_count, 2)
+
+    def test_later_cache_batch_failure_preserves_only_already_verified_offers(self):
+        self.fake.raw.extend(dict(self.fake.raw[0], infoHash=format(i, '040x')) for i in range(25))
+        with patch.object(self.g, 'cached_torrents', side_effect=[
+            self.fake.cache, guard.Rejected(503, 'unavailable')
+        ]) as checks:
+            rows = self.g.streams('series', 'tt123:1:1')['streams']
+        self.assertEqual(checks.call_count, 2)
+        row, = rows
+        self.assertEqual(self.g.verify(row['url'].rsplit('/', 1)[1])['h'], HASH)
+
+    def test_timed_out_feed_is_shared_and_can_finish_for_next_request(self):
+        release = threading.Event()
+        def delayed(url):
+            self.assertTrue(release.wait(2))
+            return {'streams': [self.comet_hit()]}
+        reader = Mock(side_effect=delayed)
+        self.configure_comet(reader)
+        self.fake.raw.clear()
+        try:
+            with patch.object(self.g.feeds, 'collect', lambda pending, _: guard.ProviderFeeds.collect(pending, 0)):
+                with self.assertRaises(guard.Rejected) as incomplete:
+                    self.g.streams('series', 'tt123:1:1')
+                self.assertEqual(incomplete.exception.status, 503)
+        finally:
+            release.set()
+        self.assertEqual(len(self.g.streams('series', 'tt123:1:1')['streams']), 1)
+        reader.assert_called_once()
+
+    def test_transient_catalog_error_does_not_cache_an_unmapped_provider_id(self):
+        reader = Mock(return_value={'streams': [self.comet_hit()]})
+        self.configure_comet(reader)
+        self.fake.raw.clear()
+        self.g.metadata_get = Mock(side_effect=[guard.Rejected(503, 'unavailable'),
+                                                [{'tmdbId': 12, 'imdbId': 'tt123'}]])
+        with self.assertRaises(guard.Rejected) as incomplete:
+            self.g.streams('series', 'tmdb:12:1:1')
+        self.assertEqual(incomplete.exception.status, 503)
+        self.assertEqual(len(self.g.streams('series', 'tmdb:12:1:1')['streams']), 1)
+        reader.assert_called_once_with('https://comet.elfhosted.com/configured/stream/series/tt123:1:1.json')
+
+    def test_malformed_catalog_responses_are_not_cached_as_unknown_titles(self):
+        for kind, field in [('series', 'tmdbId'), ('movie', 'TmdbId')]:
+            imdb_field = 'imdbId' if kind == 'series' else 'ImdbId'
+            for malformed in [None, {'error': 'unavailable'}, [{'error': 'unavailable'}]]:
+                with self.subTest(kind=kind, malformed=malformed):
+                    reader = Mock(side_effect=[malformed, [{field: 1668, imdb_field: 'tt0108778'}]])
+                    with self.assertRaises(guard.Rejected) as first:
+                        guard.provider_imdb(kind, 1668, reader, 0)
+                    self.assertEqual(first.exception.status, 503)
+                    self.assertEqual(guard.provider_imdb(kind, 1668, reader, 0), 'tt0108778')
+
+    def test_unavailable_saved_pack_inventory_preserves_other_verified_rows(self):
+        pack = guard.torrent_id_for('tt123', 'b' * 40)
+        self.fake.torrent = None
+        self.assertEqual(len(self.g.streams('series', 'tt123:1:1', pack)['streams']), 1)
+        self.fake.raw.clear()
+        with self.assertRaises(guard.Rejected) as incomplete:
+            self.g.streams('series', 'tt123:1:1', pack)
+        self.assertEqual(incomplete.exception.status, 503)
+        self.fake.torrent = []
+        self.assertEqual(self.g.streams('series', 'tt123:1:1', pack), {'streams': []})
+
     def test_cached_output_is_http_only_and_does_not_create(self):
         rows=self.g.streams('series','tt123:1:1')['streams']
         self.assertEqual(len(rows),1)
@@ -135,6 +248,59 @@ class Tests(unittest.TestCase):
         self.assertIn(b'name="add_only_if_cached"\r\n\r\ntrue',creates[0][2])
         self.assertIn(b'name="allow_zip"\r\n\r\nfalse',creates[0][2])
         self.assertIn('file_id=2',self.fake.calls[-1][1])
+
+    def test_cached_creation_rereads_only_the_same_missing_inventory_id(self):
+        ready = self.fake.torrent
+        inventory = iter([[], [ready]])
+        reads = []
+        def request(method, url, *args, **kwargs):
+            if 'mylist' in url:
+                self.fake.torrent = next(inventory)
+                reads.append((url, kwargs.get('timeout')))
+            return self.fake(method, url, *args, **kwargs)
+        self.g.request = request
+        with patch('guard.time.sleep') as sleep:
+            self.assertEqual(self.g.resolve(self.token()), self.fake.link)
+            sleep.assert_called_once_with(0.25)
+        self.assertEqual(reads[0][0], reads[1][0])
+        self.assertIn('id=7&bypass_cache=true', reads[1][0])
+        self.assertEqual(reads[1][1], 2)
+        self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+        self.assertEqual(sum('requestdl' in url for _, url, _ in self.fake.calls), 1)
+
+    def test_inventory_remains_missing_and_fails_after_one_reread(self):
+        self.fake.torrent = None
+        with patch('guard.time.sleep') as sleep, self.assertRaises(guard.Rejected) as incomplete:
+            self.g.resolve(self.token())
+        self.assertEqual(incomplete.exception.status, 503)
+        sleep.assert_called_once()
+        self.assertEqual(sum('mylist' in url for _, url, _ in self.fake.calls), 2)
+        self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+        self.assertFalse(any('requestdl' in url for _, url, _ in self.fake.calls))
+
+    def test_mismatch_unavailable_and_ambiguous_evidence_is_never_retried(self):
+        ready = self.fake.torrent
+        wrong_file = dict(ready['files'][0], name='Show.S01E02.mkv')
+        for inventory in [dict(ready, id=8), [dict(ready, id=8)], dict(ready, hash='b' * 40),
+                          dict(ready, download_present=False), dict(ready, download_finished=False),
+                          dict(ready, files=[wrong_file]), dict(ready, files=ready['files'] * 2)]:
+            with self.subTest(inventory=inventory), patch('guard.time.sleep') as sleep:
+                self.fake.calls.clear()
+                self.fake.torrent = inventory
+                with self.assertRaises(guard.Rejected) as rejected:
+                    self.g.resolve(self.token())
+                self.assertEqual(rejected.exception.status, 409)
+                sleep.assert_not_called()
+                self.assertEqual(sum('mylist' in url for _, url, _ in self.fake.calls), 1)
+                self.assertFalse(any('requestdl' in url for _, url, _ in self.fake.calls))
+
+    def test_torbox_explicit_uncached_response_never_retries(self):
+        self.g.request = Mock(return_value={'success': False, 'error': 'DOWNLOAD_NOT_CACHED'})
+        with patch('guard.time.sleep') as sleep, self.assertRaises(guard.Rejected) as rejected:
+            self.g.resolve(self.token())
+        self.assertEqual(rejected.exception.status, 409)
+        self.g.request.assert_called_once()
+        sleep.assert_not_called()
 
     def test_slow_download_link_does_not_block_other_files(self):
         slow = NAME.replace('E01', 'E02')

@@ -25,6 +25,7 @@ import com.nuvio.tv.data.mediaserver.ServerStreams
 import com.nuvio.tv.data.mediaserver.messageRes
 import com.nuvio.tv.data.mediaserver.serverFailure
 import com.nuvio.tv.data.remote.api.AddonApi
+import com.nuvio.tv.data.remote.dto.StreamResponseDto
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.DebridSettings
@@ -43,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -50,6 +52,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import retrofit2.Response
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -723,8 +729,10 @@ class StreamRepositoryImpl @Inject constructor(
         val addonName = addon.displayName
         val addonLogo = addon.logo
 
-        val transport = if (household) householdGuardApi else api
-        return when (val result = safeApiCall(context) { transport.getStreams(streamUrl) }) {
+        val response = safeApiCall(context) {
+            if (household) fetchHouseholdStreamList(streamUrl) else api.getStreams(streamUrl)
+        }
+        return when (val result = response) {
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
@@ -740,6 +748,29 @@ class StreamRepositoryImpl @Inject constructor(
             }
             NetworkResult.Loading -> NetworkResult.Loading
         }
+    }
+
+    private suspend fun fetchHouseholdStreamList(url: String): Response<StreamResponseDto> {
+        // Cold provider searches can return an empty list while building their index.
+        // Keep Play waiting for one fresh lookup, within the direct autoplay deadline.
+        return withTimeoutOrNull(55_000L) {
+            val first = try {
+                householdGuardApi.getStreams(url)
+            } catch (_: IOException) {
+                null
+            }
+            if (first != null) {
+                val retry = if (first.isSuccessful) {
+                    first.body()?.streams.isNullOrEmpty()
+                } else {
+                    first.code() in setOf(408, 500, 502, 503, 504)
+                }
+                if (!retry) return@withTimeoutOrNull first
+                first.errorBody()?.close()
+            }
+            delay(450L)
+            householdGuardApi.getStreams(url)
+        } ?: throw SocketTimeoutException("TorBox Home source lookup timed out")
     }
 
     /**

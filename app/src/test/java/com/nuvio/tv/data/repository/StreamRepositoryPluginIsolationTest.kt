@@ -6,6 +6,7 @@ import com.nuvio.tv.core.debrid.LocalDebridAvailabilityService
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.plugin.PluginManager
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sync.HouseholdSources
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.DebridSettingsDataStore
 import com.nuvio.tv.data.remote.api.AddonApi
@@ -15,6 +16,7 @@ import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonResource
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.DebridSettings
+import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
 import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.pluginBingeGroup
 import com.nuvio.tv.domain.model.PluginRepository
@@ -25,7 +27,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +40,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -271,8 +279,96 @@ class StreamRepositoryPluginIsolationTest {
         assertTrue(groups.single { it.addonName == "Fast Addon" }.streams.all { it.pluginSourceName == null })
     }
 
-    private fun newHarness(enabledScrapers: List<ScraperInfo>): Harness {
-        val addon = compatibleAddon()
+    @Test
+    fun `Play recovers from an empty first lookup for the exact Friends episode`() = runBlocking {
+        val addon = householdAddon()
+        val harness = newHarness(emptyList(), addon)
+        coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } returns
+            Response.success(StreamResponseDto(emptyList())) andThen Response.success(streamWithoutLanguage)
+
+        val results = withTimeout(5_000) {
+            harness.repository.getStreamsFromAllAddons("series", FRIENDS_EPISODE, 1, 1, forceRefresh = true).toList()
+        }
+
+        assertTrue(results.none { it is NetworkResult.Error })
+        val groups = (results.last() as NetworkResult.Success).data
+        assertEquals("Fixture", groups.single().streams.single().name)
+        coVerify(exactly = 2) { harness.api.getStreams(FRIENDS_EPISODE_URL) }
+    }
+
+    @Test
+    fun `Play retries a temporary provider error or a dropped connection`() = runTest {
+        val addon = householdAddon()
+        for (networkFailure in listOf(false, true)) {
+            val harness = newHarness(emptyList(), addon)
+            var attempts = 0
+            coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } coAnswers {
+                attempts++
+                when {
+                    attempts > 1 -> Response.success(streamWithoutLanguage)
+                    networkFailure -> throw IOException("Disconnected")
+                    else -> Response.error(503, "Unavailable".toResponseBody())
+                }
+            }
+
+            val result = harness.repository.getStreamsFromAddon(addon, "series", FRIENDS_EPISODE)
+            assertEquals("Fixture", (result as NetworkResult.Success).data.single().name)
+            assertEquals(2, attempts)
+        }
+    }
+
+    @Test
+    fun `Play stops on a definitive rejection and limits empty results to two reads`() = runTest {
+        val addon = householdAddon()
+        val harness = newHarness(emptyList(), addon)
+        coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } returns Response.error(403, "".toResponseBody())
+        val denied = harness.repository.getStreamsFromAddon(addon, "series", FRIENDS_EPISODE)
+        assertEquals(403, (denied as NetworkResult.Error).code)
+        coVerify(exactly = 1) { harness.api.getStreams(FRIENDS_EPISODE_URL) }
+
+        coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } returns Response.success(StreamResponseDto(emptyList()))
+        val empty = harness.repository.getStreamsFromAddon(addon, "series", FRIENDS_EPISODE)
+        assertTrue((empty as NetworkResult.Success).data.isEmpty())
+        coVerify(exactly = 3) { harness.api.getStreams(FRIENDS_EPISODE_URL) }
+    }
+
+    @Test
+    fun `cancelling the search during backoff sends no second request`() = runTest {
+        val addon = householdAddon()
+        val harness = newHarness(emptyList(), addon)
+        coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } returns Response.success(StreamResponseDto(emptyList()))
+        val search = async(start = CoroutineStart.UNDISPATCHED) {
+            harness.repository.getStreamsFromAddon(addon, "series", FRIENDS_EPISODE)
+        }
+        search.cancelAndJoin()
+        coVerify(exactly = 1) { harness.api.getStreams(FRIENDS_EPISODE_URL) }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `both requests share the same deadline`() = runTest {
+        val addon = householdAddon()
+        val harness = newHarness(emptyList(), addon)
+        coEvery { harness.api.getStreams(FRIENDS_EPISODE_URL) } coAnswers {
+            delay(40_000L)
+            Response.success(StreamResponseDto(emptyList()))
+        }
+
+        val result = harness.repository.getStreamsFromAddon(addon, "series", FRIENDS_EPISODE)
+        assertTrue(result is NetworkResult.Error)
+        assertEquals(55_000L, testScheduler.currentTime)
+        coVerify(exactly = 2) { harness.api.getStreams(FRIENDS_EPISODE_URL) }
+    }
+
+    private fun householdAddon() = compatibleAddon().copy(
+        id = "local.mkb.torboxhome",
+        name = HOUSEHOLD_ADDON,
+        displayName = HOUSEHOLD_ADDON,
+        baseUrl = GUARD_BASE,
+        resources = listOf(AddonResource("stream", listOf("series"), listOf("tt")))
+    )
+
+    private fun newHarness(enabledScrapers: List<ScraperInfo>, addon: Addon = compatibleAddon()): Harness {
         val api = mockk<AddonApi>()
         coEvery { api.getStreams(any()) } returns Response.success(
             StreamResponseDto(
@@ -325,7 +421,9 @@ class StreamRepositoryPluginIsolationTest {
                 tmdbService = tmdbService,
                 debridStreamPresentation = presentation,
                 localDebridAvailabilityService = availability,
-                householdProfileSync = mockk(relaxed = true),
+                householdProfileSync = mockk(relaxed = true) {
+                    coEvery { sources(any(), any()) } returns HouseholdSources()
+                },
                 serverStreams = mockk {
                     every { isNativeRequest(any()) } returns false
                     every { revision } returns 0
@@ -374,6 +472,10 @@ class StreamRepositoryPluginIsolationTest {
     )
 
     private companion object {
+        const val GUARD_BASE = "http://192.168.1.1:4301/fixture"
+        const val FRIENDS_EPISODE = "tt0108778:1:1"
+        const val FRIENDS_EPISODE_URL = "$GUARD_BASE/stream/series/tt0108778%3A1%3A1.json"
+        val streamWithoutLanguage = StreamResponseDto(listOf(StreamDto(name = "Fixture", url = "https://stream.example/video.m3u8")))
         const val ADDON_LOGO = "https://addon.example/logo.png"
     }
 

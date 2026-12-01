@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from discovery import stream_resolution, visual_format, conflicting_movie_year, ProviderFeeds, binge_group, mediafusion_candidates, verified_pack_group
+from discovery import stream_rows, stream_resolution, visual_format, conflicting_movie_year, ProviderFeeds, binge_group, mediafusion_candidates, verified_pack_group
 
 TB = 'https://api.torbox.app/v1/api/'
 # TorBox Help Center, article 13181686 (official delivery domains).
@@ -101,20 +101,24 @@ def catalog_record(kind, title_id, get_json, cache_period):
     """Return only an unambiguous Radarr movie or Skyhook series for this ID."""
     imdb = title_id.startswith('tt')
     identity = title_id if imdb else int(title_id.removeprefix('tmdb:'))
-    try:
-        if kind == 'movie':
-            path = 'imdb/' + title_id if imdb else str(identity)
-            records = get_json('https://api.radarr.video/v1/movie/' + path)
-            records = records if isinstance(records, list) else [records]
-            field = 'ImdbId' if imdb else 'TmdbId'
-        else:
-            term = 'imdb:' + title_id if imdb else title_id
-            records = get_json('https://skyhook.sonarr.tv/v1/tvdb/search/en/?' + urllib.parse.urlencode({'term': term}))
-            field = 'imdbId' if imdb else 'tmdbId'
-        rows = [row for row in records if isinstance(row, dict) and row.get(field) == identity]
-        return rows[0] if len(rows) == 1 else {}
-    except (Rejected, AttributeError, TypeError):
-        return {}
+    if kind == 'movie':
+        path = 'imdb/' + title_id if imdb else str(identity)
+        records = get_json('https://api.radarr.video/v1/movie/' + path)
+        if isinstance(records, dict):
+            records = [records]
+        field = 'ImdbId' if imdb else 'TmdbId'
+        identifiers = ('ImdbId', 'TmdbId')
+    else:
+        term = 'imdb:' + title_id if imdb else title_id
+        records = get_json('https://skyhook.sonarr.tv/v1/tvdb/search/en/?' + urllib.parse.urlencode({'term': term}))
+        field = 'imdbId' if imdb else 'tmdbId'
+        identifiers = ('imdbId', 'tmdbId', 'tvdbId')
+    if not isinstance(records, list) or any(
+        not isinstance(row, dict) or not any(key in row for key in identifiers) for row in records
+    ):
+        raise Rejected(503, 'Title catalog is unavailable')
+    rows = [row for row in records if row.get(field) == identity]
+    return rows[0] if len(rows) == 1 else {}
 
 
 @lru_cache(maxsize=128)
@@ -287,6 +291,8 @@ class Guard:
             headers['Content-Type'] = 'application/json'
         value = self.request(method, TB+path, headers, body, **({'timeout': timeout} if timeout is not None else {}))
         if not isinstance(value,dict) or value.get('success') is not True:
+            if isinstance(value, dict) and value.get('error') == 'DOWNLOAD_NOT_CACHED':
+                raise Rejected(409, 'The video is no longer cached')
             raise Rejected(503, 'TorBox could not verify this request')
         return value.get('data')
 
@@ -319,15 +325,28 @@ class Guard:
         while (remaining := deadline - time.monotonic()) > 0:
             page = self.tb('GET', f'torrents/mylist?files=false&limit=100&offset={offset}', timeout=remaining)
             if not isinstance(page, list):
-                break
+                raise Rejected(503, 'TorBox inventory is unavailable')
             for row in page:
                 value = row.get('hash') if isinstance(row, dict) else None
                 if isinstance(value, str) and HASH.fullmatch(value) and torrent_id_for(title, value) == pack_id:
                     return value.lower()
             if len(page) < 100:
-                break
+                return None
             offset += len(page)
-        return None
+        raise Rejected(503, 'TorBox inventory lookup timed out')
+
+    def cached_torrents(self, hashes):
+        batch = {'hashes': hashes}
+        try:
+            result = self.tb('POST', 'torrents/checkcached?format=object&list_files=true', batch)
+        except Rejected as error:
+            # Large packs can exceed the response limit with a file listing.
+            if error.status != 502:
+                raise
+            result = self.tb('POST', 'torrents/checkcached?format=object', batch)
+        if not isinstance(result, dict):
+            raise Rejected(503, 'TorBox cache state is unknown')
+        return result
 
     def streams(self, kind, item, preferred_pack=None):
         if kind not in ('movie','series') or not re.fullmatch(r'(tt\d+|tmdb:\d+)(:\d+:\d+)?',item):
@@ -341,18 +360,28 @@ class Guard:
             raise Rejected(400, 'Select a specific movie')
         path='/stream/'+kind+'/'+urllib.parse.quote(item,safe=':')+'.json'
         deadline=time.monotonic()+12
+        title_id = item if kind == 'movie' else item.rsplit(':', 2)[0]
+        identity_title = title_id
+        incomplete = False
         provider_item=item
-        if self.feeds.urls and item.startswith('tmdb:'):
-            _, title_number, *episode_numbers=item.split(':')
-            imdb=provider_imdb(kind,int(title_number),self.metadata_get,int(time.monotonic()//300))
-            provider_item=':'.join([imdb,*episode_numbers]) if imdb else None
+        if title_id.startswith('tmdb:'):
+            try:
+                imdb = provider_imdb(kind, int(title_id[5:]), self.metadata_get, int(time.monotonic() // 300))
+            except Rejected:
+                imdb = None
+                incomplete = bool(self.feeds.urls or preferred_pack)
+            if imdb:
+                identity_title = imdb
+            provider_item = imdb + item[len(title_id):] if imdb else None
         pending=self.feeds.start('/stream/'+kind+'/'+provider_item+'.json') if provider_item else {}
         try:
-            raw=self.request('GET',self.upstream+path).get('streams', [])
-        except Rejected:
-            if not pending and not preferred_pack:raise
+            raw = stream_rows(self.request('GET', self.upstream + path))
+        except (Rejected, ValueError):
+            incomplete = True
             raw=[]
         providers=self.feeds.collect(pending, deadline)
+        if provider_item and providers.keys() != self.feeds.urls.keys():
+            incomplete = True
         streams = []
         for row in raw:
             if isinstance(row, dict) and isinstance(row.get('behaviorHints'), dict):
@@ -376,31 +405,24 @@ class Guard:
             if kind=='movie' and conflicting_movie_year(filename,catalog_movie):continue
             candidates.append((stream,hash_.lower(),filename))
         hashes=list(dict.fromkeys(h for _,h,_ in candidates))
-        title_id = item if kind == 'movie' else item.rsplit(':', 2)[0]
-        period = int(time.monotonic() // 300)
-        identity_title = title_id
-        if title_id.startswith('tmdb:'):
-            identity_title = provider_imdb(kind, int(title_id[5:]), self.metadata_get, period) or title_id
         recovered = None
         if season is not None and re.fullmatch(r'[a-f0-9]{64}', preferred_pack or ''):
             if all(torrent_id_for(identity_title, h) != preferred_pack for h in hashes):
                 try:
                     recovered = self.saved_pack_hash(identity_title, preferred_pack)
                 except Rejected:
-                    recovered = None
+                    incomplete = True
                 if recovered:
                     hashes.append(recovered)
         cached={}
         for offset in range(0,len(hashes),25):
-            batch = {'hashes': hashes[offset:offset+25]}
             try:
-                result=self.tb('POST','torrents/checkcached?format=object&list_files=true',batch)
+                result = self.cached_torrents(hashes[offset:offset+25])
             except Rejected as error:
-                # Large packs can exceed the response limit with a file listing.
-                if error.status != 502:
+                if error.status != 503:
                     raise
-                result=self.tb('POST','torrents/checkcached?format=object',batch)
-            if not isinstance(result,dict):raise Rejected(503,'TorBox cache state is unknown')
+                incomplete = True
+                break
             for key, value in result.items():
                 if (isinstance(key,str) and HASH.fullmatch(key) and isinstance(value,dict)
                         and str(value.get('hash','')).lower()==key.lower() and positive_integer(value.get('size'))):
@@ -464,6 +486,8 @@ class Guard:
                 'url':self.base+'/'+self.access+'/play/'+token,
                 'behaviorHints':hints}
             ranked.append((bitrate, row))
+        if not ranked and incomplete:
+            raise Rejected(503, 'Source lookup is temporarily unavailable')
         ranked.sort(key=lambda entry: (-entry[0], quality_order(entry[1])))
         return {'streams': [row for _, row in ranked]}
 
@@ -473,10 +497,17 @@ class Guard:
             'add_only_if_cached':'true','allow_zip':'false'},multipart=True)
         torrent_id=(created.get('torrent_id') or created.get('id')) if isinstance(created,dict) else None
         if not isinstance(torrent_id,int) or isinstance(torrent_id,bool):raise Rejected(503,'TorBox did not return the cached item')
-        torrent=self.tb('GET','torrents/mylist?'+urllib.parse.urlencode({'id':torrent_id,'bypass_cache':'true'}))
+        path = 'torrents/mylist?' + urllib.parse.urlencode({'id': torrent_id, 'bypass_cache': 'true'})
+        torrent = self.tb('GET', path)
+        if torrent is None or torrent == []:
+            # A newly registered cached item can briefly be absent from the account list.
+            time.sleep(0.25)
+            torrent = self.tb('GET', path, timeout=2)
+            if torrent is None or torrent == []:
+                raise Rejected(503, 'The cached item is not yet visible')
         if isinstance(torrent,list):
-            torrent=next((x for x in torrent if x.get('id')==torrent_id),None)
-        if not isinstance(torrent,dict) or str(torrent.get('hash','')).lower()!=info_hash:
+            torrent=next((x for x in torrent if isinstance(x,dict) and x.get('id')==torrent_id),None)
+        if not isinstance(torrent,dict) or torrent.get('id')!=torrent_id or str(torrent.get('hash','')).lower()!=info_hash:
             raise Rejected(409,'Cached item identity changed')
         if torrent.get('download_finished') is not True or torrent.get('download_present') is not True:
             raise Rejected(409,'The video is no longer cached')

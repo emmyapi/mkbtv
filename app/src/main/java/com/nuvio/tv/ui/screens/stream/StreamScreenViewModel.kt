@@ -364,7 +364,13 @@ class StreamScreenViewModel @Inject constructor(
                 }
                 loadStreams(forceRefresh = true)
             }
-            StreamScreenEvent.OnRetry -> loadStreams()
+            StreamScreenEvent.OnRetry -> {
+                updateUiStateIfChanged { it.copy(isLoading = true, error = null) }
+                if (!autoPlayHandledForSession && !manualSelection) {
+                    directAutoPlayModeInitializedForSession = false
+                }
+                loadStreams(forceRefresh = true)
+            }
             StreamScreenEvent.OnBackPress -> { /* Handle in screen */ }
             StreamScreenEvent.OnResume -> {
                 hostInForeground.value = true

@@ -11,6 +11,13 @@ HEX_HASH = r'[0-9a-fA-F]{40}'
 VIDEO_SUFFIX = re.compile(r'\.(?:mkv|mp4|m4v|avi|mov|ts|m2ts|webm)$', re.I)
 
 
+def stream_rows(response):
+    rows = response.get('streams') if isinstance(response, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError('Missing stream list')
+    return rows
+
+
 class ProviderFeeds:
     """Share brief, bounded discovery results between interactive requests."""
     def __init__(self, urls, reader):
@@ -30,7 +37,11 @@ class ProviderFeeds:
         now = time.monotonic()
         pending = {}
         with self.lock:
-            self.entries = {k: v for k, v in self.entries.items() if v[0] > now or not v[1].done()}
+            for key, (expires, future) in list(self.entries.items()):
+                if not future.done():
+                    continue
+                if expires <= now or future.cancelled() or future.exception() is not None or not future.result():
+                    del self.entries[key]
             for name, base in self.urls.items():
                 key = (name, path)
                 if key not in self.entries:
@@ -48,12 +59,13 @@ class ProviderFeeds:
         # Only /stream/ metadata is requested. Drop playback URLs and upstream private
         # hints before a response can enter the in-memory cache.
         response = self.reader(url)
-        return [row for raw in response.get('streams', []) if (row := provider_row(source, raw))]
+        return [row for raw in stream_rows(response) if (row := provider_row(source, raw))]
 
     @staticmethod
     def collect(pending, deadline):
         done, _ = concurrent.futures.wait(pending.values(), timeout=max(0, deadline-time.monotonic()))
-        return {source: f.result() for source, f in pending.items() if f in done and not f.exception()}
+        return {source: f.result() for source, f in pending.items()
+                if f in done and not f.cancelled() and f.exception() is None}
 
 
 def provider_row(source, raw):

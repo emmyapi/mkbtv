@@ -19,6 +19,10 @@ import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.TraktAuthDataStore
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
+import com.google.gson.JsonObject
+import com.nuvio.tv.core.sync.HouseholdHistoryPage
+import com.nuvio.tv.core.sync.HouseholdMedia
+import com.nuvio.tv.core.sync.profileBody
 import com.nuvio.tv.data.repository.DiscoverSearchApi
 import com.nuvio.tv.data.repository.movieReleaseId
 import com.nuvio.tv.data.repository.mergeUpdate
@@ -132,6 +136,17 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    internal val historyProfile = discoverSearch.nativeLibraryProfile
+
+    internal suspend fun viewingHistory(profile: Int, media: HouseholdMedia, before: String?): HouseholdHistoryPage {
+        val query = JsonObject().apply {
+            addProperty("limit", 3)
+            if (before != null) addProperty("before", before)
+        }
+        val body = profileBody(profile, "media" to media, "readHistory" to query)
+        return HouseholdHistoryPage.read(discoverSearch.profileState(profile, body))
+    }
+
     private val itemId: String = savedStateHandle["itemId"] ?: ""
     private val isServerItem = ServerItemRef.isServerId(itemId)
     private val itemType: String = savedStateHandle["itemType"] ?: ""

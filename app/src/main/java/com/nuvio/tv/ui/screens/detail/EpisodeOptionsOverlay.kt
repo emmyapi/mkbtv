@@ -103,6 +103,7 @@ internal fun EpisodeOptionsOverlay(
     isPlayEnabled: Boolean = true,
     onStartFromBeginning: () -> Unit = {},
     onOpenEpisodeComments: () -> Unit = {},
+    onViewingHistory: (() -> Unit)? = null,
     showOpenEpisodeComments: Boolean = false,
     onPlayManually: () -> Unit = {},
     showPlayManually: Boolean = false,
@@ -234,6 +235,9 @@ internal fun EpisodeOptionsOverlay(
                 onClick = onPlay
             )
         )
+        if (onViewingHistory != null) {
+            add(EpisodeOverlayAction(label = stringResource(R.string.household_history), onClick = onViewingHistory))
+        }
         if (showOpenEpisodeComments) {
             add(
                 EpisodeOverlayAction(

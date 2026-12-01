@@ -1,0 +1,13 @@
+<resources>
+    <string name="household_history">Viewing history</string>
+    <string name="household_history_error">Couldn’t load this profile’s viewing history.</string>
+    <string name="household_history_loading">Loading viewing history…</string>
+    <string name="household_history_empty">This profile has no recorded viewings for this title.</string>
+    <string name="household_history_durations">Time playing %1$s · Distinct footage watched %2$s</string>
+    <string name="household_history_manual">Manually marked watched · Playback time unavailable</string>
+    <string name="household_history_imported">Imported record · Date may be approximate · Playback time unavailable</string>
+    <string name="household_history_cloud">Synced from Nuvio · Playback time unavailable</string>
+    <string name="household_history_unmeasured">Saved watch record · Playback time unavailable</string>
+    <string name="household_history_newer">Newer</string>
+    <string name="household_history_older">Older</string>
+</resources>

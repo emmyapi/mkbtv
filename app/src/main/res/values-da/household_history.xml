@@ -1,0 +1,13 @@
+<resources>
+    <string name="household_history">Seerhistorik</string>
+    <string name="household_history_error">Profilens seerhistorik kunne ikke hentes.</string>
+    <string name="household_history_loading">Henter seerhistorik…</string>
+    <string name="household_history_empty">Profilen har ingen registrerede visninger af denne titel.</string>
+    <string name="household_history_durations">Afspillet tid %1$s · Forskelligt indhold set %2$s</string>
+    <string name="household_history_manual">Manuelt markeret som set · Seertid ukendt</string>
+    <string name="household_history_imported">Importeret registrering · Datoen kan være anslået · Seertid ukendt</string>
+    <string name="household_history_cloud">Synkroniseret fra Nuvio · Seertid ukendt</string>
+    <string name="household_history_unmeasured">Gemt registrering · Seertid ukendt</string>
+    <string name="household_history_newer">Nyere</string>
+    <string name="household_history_older">Ældre</string>
+</resources>

@@ -100,6 +100,25 @@ class HouseholdPlaybackTest {
         assertEquals(fallback, queue.sources(2, episode).played)
     }
 
+    @Test fun historyKeepsCloudMarksUnmeasuredAndShowsElapsedAndDistinctTimesForRewatches() {
+        val json = com.google.gson.JsonParser.parseString(
+            """
+            {"history":[
+                {"origin":"measured","startedAt":1764547200000,"updatedAt":1764554400000,
+                 "activeMs":6840000,"uniqueMs":5400000,"completed":true},
+                {"origin":"manual","startedAt":1733011200000,"updatedAt":1733011200000,
+                 "activeMs":null,"uniqueMs":null,"completed":true}
+             ],"nextHistoryCursor":"opaque"}
+            """.trimIndent()
+        ).asJsonObject
+        val page = HouseholdHistoryPage.read(json)
+        assertEquals("opaque", page.nextCursor)
+        assertEquals("1:54:00", formatViewingDuration(page.history.first().activeMs!!))
+        assertEquals("1:30:00", formatViewingDuration(page.history.first().uniqueMs!!))
+        assertNull(page.history.last().activeMs)
+        assertEquals("manual", page.history.last().origin)
+    }
+
     @Test fun cloudReplayCannotRecoverAnOlderChangeOrDropNullTombstones() = runTest {
         val factory = mockk<ProfileDataStoreFactory>()
         val memory = TestPreferencesStore()

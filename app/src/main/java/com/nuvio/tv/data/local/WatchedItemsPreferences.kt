@@ -270,7 +270,8 @@ class WatchedItemsPreferences @Inject constructor(
         deletes: List<Triple<String, Int?, Int?>>,
         pendingUpsertKeys: Set<WatchedMutationKey> = emptySet(),
         pendingDeleteKeys: Set<WatchedMutationKey> = emptySet(),
-        profileId: Int = profileManager.activeProfileId.value
+        profileId: Int = profileManager.activeProfileId.value,
+        sourceTimes: Map<Triple<String, Int?, Int?>, Long> = emptyMap()
     ) {
         if (upserts.isEmpty() && deletes.isEmpty()) {
             Log.d(TAG, "applyRemoteChanges: no changes for profile $profileId")
@@ -287,7 +288,8 @@ class WatchedItemsPreferences @Inject constructor(
             }
             deletes.forEach { (contentId, season, episode) ->
                 val mutationKey = WatchedMutationKey(contentId, season, episode)
-                if (mutationKey !in pendingUpsertKeys) {
+                val key = Triple(contentId, season, episode)
+                if (mutationKey !in pendingUpsertKeys && (itemsByKey[key]?.watchedAt ?: 0L) <= (sourceTimes[key] ?: Long.MAX_VALUE)) {
                     val removed = itemsByKey.remove(Triple(contentId, season, episode))
                     if (removed?.contentType == "movie" && season == null && episode == null) {
                         // The remote delete has no mutation time. Defeat exactly the removed
@@ -298,13 +300,17 @@ class WatchedItemsPreferences @Inject constructor(
             }
             upserts.forEach { item ->
                 val mutationKey = item.mutationKey()
+                val key = Triple(item.contentId, item.season, item.episode)
+                val existing = itemsByKey[key]
+                if (key in sourceTimes && existing != null && existing.watchedAt >= item.watchedAt) return@forEach
+                val merged = if (key in sourceTimes && existing != null) existing.copy(watchedAt = item.watchedAt) else item
                 when {
                     mutationKey in pendingDeleteKeys -> itemsByKey.remove(
                         Triple(item.contentId, item.season, item.episode)
                     )
                     mutationKey !in pendingUpsertKeys -> itemsByKey[
                         Triple(item.contentId, item.season, item.episode)
-                    ] = item
+                    ] = merged
                 }
             }
             preferences[watchedItemsKey] = itemsByKey.values

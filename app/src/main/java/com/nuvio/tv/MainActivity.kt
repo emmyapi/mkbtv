@@ -275,6 +275,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var householdLibrarySync: com.nuvio.tv.core.sync.HouseholdLibrarySync
 
+    @Inject
+    lateinit var householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync
+
+    private var profileSyncJob: Job? = null
     private var librarySyncJob: Job? = null
 
     @Inject
@@ -1367,6 +1371,7 @@ open class MainActivity : ComponentActivity() {
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
+        profileSyncJob = lifecycleScope.launch { householdProfileSync.observeForeground() }
         librarySyncJob = lifecycleScope.launch { householdLibrarySync.observeForeground() }
         recommendationsJob = lifecycleScope.launch { householdRecommendations.observeVisit() }
         startupSyncService.startPeriodicSurfacePulls()
@@ -1376,6 +1381,7 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
+        profileSyncJob?.cancel()
         librarySyncJob?.cancel()
         recommendationsJob?.cancel()
         if (!isChangingConfigurations) householdRecommendations.endVisit()

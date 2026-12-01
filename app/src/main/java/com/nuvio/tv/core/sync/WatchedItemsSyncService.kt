@@ -49,7 +49,8 @@ class WatchedItemsSyncService @Inject constructor(
     private val traktSettingsDataStore: TraktSettingsDataStore,
     private val profileManager: ProfileManager,
     private val syncClientIdentity: SyncClientIdentity,
-    private val mutationStore: WatchStateMutationStore
+    private val mutationStore: WatchStateMutationStore,
+    private val householdOutbox: HouseholdProfileOutbox? = null
 ) {
     private val deltaSyncMutex = Mutex()
     private val outboundSyncMutexes = ConcurrentHashMap<Int, Mutex>()
@@ -321,7 +322,20 @@ class WatchedItemsSyncService @Inject constructor(
                     break
                 }
 
-                val upserts = events
+                val ordered = events.sortedBy { it.eventId }
+                householdOutbox?.changes(profileId, ordered.mapNotNull { event ->
+                    val media = HouseholdMedia.from(event.contentType, event.contentId, event.season, event.episode)
+                        ?: return@mapNotNull null
+                    when (event.operation.lowercase()) {
+                        WATCHED_ITEM_EVENT_DELETE -> media.removal("watched", event.watchedAt + 1, "cloud", event.eventId)
+                        WATCHED_ITEM_EVENT_UPSERT -> ProfileChange(media, "watched", event.watchedAt, "cloud",
+                            com.google.gson.JsonPrimitive(true), event.eventId)
+                        else -> null
+                    }
+                })
+                // The last event for a logical key wins, even when a page mixes deletes and upserts.
+                val latest = ordered.associateBy { Triple(it.contentId, it.season, it.episode) }.values
+                val upserts = latest
                     .filter { it.operation.equals(WATCHED_ITEM_EVENT_UPSERT, ignoreCase = true) }
                     .map { event ->
                         WatchedItem(
@@ -333,7 +347,7 @@ class WatchedItemsSyncService @Inject constructor(
                             watchedAt = event.watchedAt
                         )
                     }
-                val deletes = events
+                val deletes = latest
                     .filter { it.operation.equals(WATCHED_ITEM_EVENT_DELETE, ignoreCase = true) }
                     .map { event ->
                         Triple(event.contentId, event.season, event.episode)

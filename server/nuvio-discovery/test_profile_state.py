@@ -282,6 +282,17 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual((older,manual),(fresh['chosen'],fresh['seasonPack']))
         self.assertEqual(older,self.post(profile=2,media=E2,source=dict(older,migrate=True))['seasonPack'])
 
+    def test_first_auto_pack_is_sticky_and_real_manual_choice_takes_precedence(self):
+        pack = source(15, explicit=False)
+        self.post(media=E1, source=pack)
+        self.assertEqual(pack, self.post(media=E2)['seasonPack'])
+        fallback = dict(source(30, explicit=False), torrentId='backup')
+        self.assertEqual(pack, self.post(media=E2, source=fallback)['seasonPack'])
+        preferred = dict(source(10), torrentId='manual')
+        self.assertEqual(preferred, self.post(media=E1, source=preferred)['seasonPack'])
+        self.assertEqual(preferred, self.post(media=E2, source=dict(pack, at=2))['seasonPack'])
+        self.assertEqual(preferred, self.post(media=E2, source=dict(preferred, at=1))['seasonPack'])
+
     def test_measured_viewings_intervals_duplicate_and_rollback(self):
         start = now_ms(2025)
         first = playback(start)

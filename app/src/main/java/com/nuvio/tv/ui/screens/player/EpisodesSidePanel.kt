@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.nuvio.tv.core.player.displayedHouseholdSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -210,6 +211,9 @@ private fun EpisodeStreamsView(
         }
     }
 
+    val playingSource = remember(uiState.episodeFilteredStreams, uiState.playingHouseholdSource) {
+        uiState.episodeFilteredStreams.displayedHouseholdSource(uiState.playingHouseholdSource)
+    }
     val streamKeys = remember(uiState.episodeFilteredStreams) {
         val seen = mutableMapOf<String, Int>()
         uiState.episodeFilteredStreams.map { stream ->
@@ -486,7 +490,7 @@ private fun EpisodeStreamsView(
                     StreamItem(
                         stream = stream,
                         pendingSource = uiState.pendingHouseholdSource.takeIf { uiState.error == null && uiState.episodeStreamsForVideoId == uiState.currentVideoId },
-                        playingSource = uiState.playingHouseholdSource.takeIf { uiState.episodeStreamsForVideoId == uiState.currentVideoId },
+                        playingSource = playingSource.takeIf { uiState.episodeStreamsForVideoId == uiState.currentVideoId },
                         focusRequester = streamFocusRequesters.getValue(streamKeys[index]),
                         showFileSizeBadges = uiState.showFileSizeBadges,
                         showAddonLogo = uiState.showAddonLogo,

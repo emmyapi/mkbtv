@@ -345,6 +345,17 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    @Named("householdGuard")
+    fun provideHouseholdGuardApi(moshi: Moshi): AddonApi {
+        val privateClient = OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .connectTimeout(5, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()
+        return Retrofit.Builder().baseUrl("http://localhost/").client(privateClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi)).build().create(AddonApi::class.java)
+    }
+
+    @Provides
+    @Singleton
     @Named("torbox")
     fun provideTorboxRetrofit(
         @Named("directDebrid") okHttpClient: OkHttpClient,

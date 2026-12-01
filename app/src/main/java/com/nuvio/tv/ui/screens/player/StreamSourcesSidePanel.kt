@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.nuvio.tv.core.player.displayedHouseholdSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -367,6 +368,9 @@ internal fun StreamSourcesSidePanel(
                 }
 
                 else -> {
+                    val playingSource = remember(uiState.sourceFilteredStreams, uiState.playingHouseholdSource) {
+                        uiState.sourceFilteredStreams.displayedHouseholdSource(uiState.playingHouseholdSource)
+                    }
                     val currentStreamIndex = findCurrentStreamIndex(
                         streams = uiState.sourceFilteredStreams,
                         currentStreamInfoHash = uiState.currentStreamInfoHash,
@@ -473,7 +477,7 @@ internal fun StreamSourcesSidePanel(
                                 },
                                 isCurrentStream = index == currentStreamIndex && stream.behaviorHints?.nuvioFileId == null,
                                 pendingSource = uiState.pendingHouseholdSource.takeIf { uiState.error == null },
-                                playingSource = uiState.playingHouseholdSource,
+                                playingSource = playingSource,
                                 showFileSizeBadges = uiState.showFileSizeBadges,
                                 showAddonLogo = uiState.showAddonLogo,
                                 badgePlacement = uiState.streamBadgePlacement,

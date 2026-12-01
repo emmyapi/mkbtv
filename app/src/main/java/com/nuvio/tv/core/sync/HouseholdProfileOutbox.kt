@@ -96,8 +96,14 @@ class HouseholdProfileOutbox internal constructor(
         val result = store(profile).edit { prefs ->
             val cached = readSources(prefs, media)
             fun latest(a: HouseholdSource?, b: HouseholdSource?) = listOfNotNull(a,b).maxByOrNull { it.at }
-            val sources = HouseholdSources(if (remote.chosen != null && cached.chosen?.migrate == true) remote.chosen else latest(remote.chosen, cached.chosen), latest(remote.played, cached.played),
-                if (remote.seasonPack != null && cached.seasonPack?.migrate == true) remote.seasonPack else latest(remote.seasonPack, cached.seasonPack))
+            val chosen = if (remote.chosen != null && cached.chosen?.migrate == true) remote.chosen else latest(remote.chosen, cached.chosen)
+            val pack = when {
+                remote.seasonPack == null -> cached.seasonPack
+                cached.seasonPack?.migrate == true || cached.seasonPack?.explicit != true -> remote.seasonPack
+                !remote.seasonPack.explicit -> cached.seasonPack
+                else -> latest(remote.seasonPack, cached.seasonPack)
+            }
+            val sources = HouseholdSources(chosen, latest(remote.played, cached.played), pack)
             prefs[sourceKey(media)] = profileGson.toJson(sources.copy(seasonPack = null))
             sources.seasonPack?.let { prefs[packKey(media)] = profileGson.toJson(it) }
         }
@@ -106,7 +112,7 @@ class HouseholdProfileOutbox internal constructor(
 
     internal suspend fun source(profile: Int, media: HouseholdMedia, source: HouseholdSource, sessionId: String? = null) {
         if (!enabled || !source.isValid()) return
-        val key = stringPreferencesKey("out|source|${media.storageId()}|${sessionId ?: source.explicit}")
+        val key = stringPreferencesKey("out|source|${media.storageId()}|${sessionId ?: source.at}")
         store(profile).edit { prefs ->
             val oldAt = prefs[key]?.let { JsonParser.parseString(it).asJsonObject["source"].asJsonObject["at"].asLong }
             if (oldAt == null || source.at >= oldAt) {
@@ -118,7 +124,9 @@ class HouseholdProfileOutbox internal constructor(
                 val chosen = if (canChoose && source.at >= (known.chosen?.at ?: 0L)) source else known.chosen
                 val played = if (source.at >= (known.played?.at ?: 0L)) source else known.played
                 prefs[sourceKey(media)] = profileGson.toJson(HouseholdSources(chosen, played))
-                if (canChoose && (source.migrate != true || known.seasonPack == null) && source.seasonPack && media.season != null && source.at >= (known.seasonPack?.at ?: 0L))
+                val canSetPack = known.seasonPack == null && (source.migrate != true || known.chosen == null) ||
+                    canChoose && source.migrate != true && (known.seasonPack?.explicit != true || source.at >= known.seasonPack.at)
+                if (source.seasonPack && media.season != null && canSetPack)
                     prefs[packKey(media)] = profileGson.toJson(source)
             }
         }

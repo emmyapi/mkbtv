@@ -1,5 +1,9 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.player.householdMedia
+import com.nuvio.tv.core.player.withHouseholdHistory
+import com.nuvio.tv.core.sync.HouseholdProfileSync
+import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.R
@@ -60,7 +64,8 @@ class StreamRepositoryImpl @Inject constructor(
     private val tmdbService: TmdbService,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val localDebridAvailabilityService: LocalDebridAvailabilityService,
-    private val serverStreams: ServerStreams
+    private val serverStreams: ServerStreams,
+    private val householdProfileSync: HouseholdProfileSync
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
@@ -119,6 +124,7 @@ class StreamRepositoryImpl @Inject constructor(
                 forceRefresh = forceRefresh
             ) {
                 fetchStreamsFromAllSources(
+                    profileId = sourceConfiguration.profileId,
                     type = type,
                     videoId = videoId,
                     season = season,
@@ -217,6 +223,7 @@ class StreamRepositoryImpl @Inject constructor(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun fetchStreamsFromAllSources(
+        profileId: Int,
         type: String,
         videoId: String,
         season: Int?,
@@ -262,7 +269,7 @@ class StreamRepositoryImpl @Inject constructor(
                 streamAddons.forEach { addon ->
                     launch {
                         try {
-                            val streamsResult = getStreamsFromAddon(addon, type, videoId)
+                            val streamsResult = fetchAddonStreams(addon, type, videoId, profileId)
                             when (streamsResult) {
                                 is NetworkResult.Success -> {
                                     if (streamsResult.data.isNotEmpty()) {
@@ -690,15 +697,20 @@ class StreamRepositoryImpl @Inject constructor(
         addon: Addon,
         type: String,
         videoId: String
-    ): NetworkResult<List<Stream>> {
+    ): NetworkResult<List<Stream>> = fetchAddonStreams(addon, type, videoId, profileManager.activeProfileId.value)
+
+    private suspend fun fetchAddonStreams(addon: Addon, type: String, videoId: String, profileId: Int): NetworkResult<List<Stream>> {
+        val household = addon.enabled && addon.id == "local.mkb.torboxhome" && addon.displayName == HOUSEHOLD_ADDON
+        val history = if (household) householdMedia(type, videoId)?.let { householdProfileSync.sources(profileId, it) } else null
         val cleanBaseUrl = addon.baseUrl.trimEnd('/')
         val queryStart = cleanBaseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) cleanBaseUrl.substring(0, queryStart).trimEnd('/') else cleanBaseUrl
         val baseQuery = if (queryStart >= 0) cleanBaseUrl.substring(queryStart) else ""
         val encodedType = encodePathSegment(type)
         val encodedVideoId = encodePathSegment(videoId)
-        val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
-        Log.d(TAG, "Fetching streams type=$type videoId=$videoId url=$streamUrl")
+        val pack = history?.seasonPack?.torrentId?.takeIf { type == "series" && it.matches(Regex("[0-9a-f]{64}")) }
+        val suffix = if (pack == null) baseQuery else baseQuery + (if (baseQuery.isEmpty()) "?" else "&") + "pack=$pack"
+        val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$suffix"
 
         // Display info comes from the installed addon the caller already holds. Calling
         // addonRepository.fetchAddon() here caused an unconditional manifest GET ahead of every
@@ -712,13 +724,12 @@ class StreamRepositoryImpl @Inject constructor(
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
                 } ?: emptyList()
-                Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
-                NetworkResult.Success(streams)
+                NetworkResult.Success(if (history != null) streams.withHouseholdHistory(history) else streams)
             }
             is NetworkResult.Error -> {
                 Log.w(
                     TAG,
-                    "Streams failed addon=$addonName code=${result.code} message=${result.message} url=$streamUrl"
+                    "Streams failed addon=$addonName code=${result.code}"
                 )
                 result
             }

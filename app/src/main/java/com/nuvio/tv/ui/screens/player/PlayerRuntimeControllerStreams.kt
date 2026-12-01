@@ -7,6 +7,10 @@ import android.widget.Toast
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.player.householdMedia
+import com.nuvio.tv.core.player.householdSource
+import com.nuvio.tv.core.player.preferredHouseholdOffers
+import com.nuvio.tv.core.sync.HouseholdMedia
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -634,6 +638,18 @@ internal fun streamFilenameFromUrl(url: String): String? =
     url.substringBefore('?').substringAfterLast('/', "")
         .takeIf { it.isNotBlank() && it.contains('.') }
 
+internal fun PlayerRuntimeController.confirmHouseholdSource() {
+    val source = _uiState.value.pendingHouseholdSource ?: return
+    val media = HouseholdMedia.from(contentType, contentId, currentSeason, currentEpisode)
+        ?: householdMedia(contentType, currentVideoId) ?: return
+    _uiState.update { it.copy(playingHouseholdSource = source, pendingHouseholdSource = null) }
+    householdProfileSync.confirmSource(profileId, media, source.copy(at = System.currentTimeMillis()), playbackMeasurement.activeSessionId)
+    if (source.explicit && source.offerId != null) {
+        val key = "${contentType?.lowercase()}|${currentVideoId ?: media.id}"
+        scope.launch { streamLinkCacheDataStore.replaceManualChoice(profileId, key, source.offerId, fromPlayer = true) }
+    }
+}
+
 private fun PlayerRuntimeController.applySelectedStreamState(
     stream: Stream,
     url: String,
@@ -1017,6 +1033,8 @@ internal fun PlayerRuntimeController.switchToSourceStream(
             isBuffering = true,
             error = null,
             currentStreamName = stream.name ?: stream.addonName,
+            pendingHouseholdSource = stream.householdSource(explicit = true),
+            playingHouseholdSource = null,
             currentStreamUrl = playbackUrl,
             currentStreamInfoHash = stream.infoHash ?: stream.clientResolve?.infoHash,
             currentStreamFileIdx = stream.clientResolve?.fileIdx,
@@ -1144,6 +1162,8 @@ private fun PlayerRuntimeController.switchToTorrentSourceStream(
             error = null,
             currentStreamName = stream.name ?: stream.addonName,
             currentStreamUrl = "",
+            pendingHouseholdSource = null,
+            playingHouseholdSource = null,
             currentStreamInfoHash = stream.infoHash ?: stream.clientResolve?.infoHash,
             currentStreamFileIdx = stream.clientResolve?.fileIdx,
             currentStreamAddonName = stream.addonName,
@@ -1436,7 +1456,7 @@ private suspend fun PlayerRuntimeController.selectEpisodeAutoPlayStream(
     streams: List<Stream>
 ): Stream? {
     val installedAddons = streamAddonsFor(video.id)
-    val selected = StreamAutoPlaySelector.selectAutoPlayStream(
+    val selected = streams.preferredHouseholdOffers().firstOrNull() ?: StreamAutoPlaySelector.selectAutoPlayStream(
         streams = streams,
         mode = settings.streamAutoPlayMode,
         regexPattern = settings.streamAutoPlayRegex,
@@ -1740,6 +1760,8 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             currentVideoId = currentVideoId,
             currentEpisodeTitle = currentEpisodeTitle,
             currentStreamName = stream.name ?: stream.addonName,
+            pendingHouseholdSource = stream.householdSource(explicit = !isAutoPlay),
+            playingHouseholdSource = null,
             currentStreamUrl = playbackUrl,
             currentStreamInfoHash = stream.infoHash ?: stream.clientResolve?.infoHash,
             currentStreamFileIdx = stream.clientResolve?.fileIdx,
@@ -1863,6 +1885,8 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
             currentEpisodeTitle = currentEpisodeTitle,
             currentStreamName = stream.name ?: stream.addonName,
             currentStreamUrl = "",
+            pendingHouseholdSource = null,
+            playingHouseholdSource = null,
             currentStreamInfoHash = stream.infoHash ?: stream.clientResolve?.infoHash,
             currentStreamFileIdx = stream.clientResolve?.fileIdx,
             currentStreamAddonName = stream.addonName,

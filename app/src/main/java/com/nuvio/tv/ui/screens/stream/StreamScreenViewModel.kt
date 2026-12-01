@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.householdSource
+import com.nuvio.tv.core.player.preferredHouseholdOffers
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -419,7 +421,7 @@ class StreamScreenViewModel @Inject constructor(
             val rememberedId = if (householdEnabled && !manualSelection) {
                 streamLinkCacheDataStore.getManualChoice(playbackProfileId, streamCacheKey)
             } else null
-            var waitingForRememberedAddon = rememberedId != null
+            var waitingForRememberedAddon = householdEnabled && !manualSelection
 
             if (manualSelection) {
                 directAutoPlayModeInitializedForSession = true
@@ -542,7 +544,7 @@ class StreamScreenViewModel @Inject constructor(
             val preferredServerNames = serverStreams.preferredSourceNames(contentType, videoId)
             val directDebridSourceNames = emptyList<String>()
             val directDebridAvailable = false
-            val persistedBingeGroup = if (playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode &&
+            val persistedBingeGroup = if (!householdEnabled && playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode &&
                 playerSettings.streamAutoPlayReuseBingeGroup) {
                 contentId?.let { bingeGroupCacheDataStore.get(it) }
             } else null
@@ -586,12 +588,13 @@ class StreamScreenViewModel @Inject constructor(
                 val allStreams = mergedAddonStreams.flatMap { it.streams }
                 val availableAddons = mergedAddonStreams.flatMap { it.pickerSources() }.distinct()
 
-                if (waitingForRememberedAddon && orderedAddonStreams.any { it.addonName == HOUSEHOLD_ADDON }) {
+                if (waitingForRememberedAddon && (isAllLoaded || orderedAddonStreams.any { it.addonName == HOUSEHOLD_ADDON })) {
                     waitingForRememberedAddon = false
                 }
                 val canSelect = !autoPlayHandledForSession && !resolvedAutoPlayTarget && !waitingForRememberedAddon
-                val rememberedMatch = if (canSelect && rememberedId != null) {
-                    selectRememberedHouseholdSource(allStreams, rememberedId, playerSettings, installedAddonOrder.toSet())
+                val rememberedMatch = if (canSelect) {
+                    (allStreams.preferredHouseholdOffers().mapNotNull { it.householdManualSourceId() } + listOfNotNull(rememberedId))
+                        .firstNotNullOfOrNull { id -> selectRememberedHouseholdSource(allStreams, id, playerSettings, installedAddonOrder.toSet()) }
                 } else null
 
                 // Early binge group match: if we have a persisted binge group, try to
@@ -1334,7 +1337,11 @@ class StreamScreenViewModel @Inject constructor(
             consumeAbortedAutoNextContinuation()
             return null
         }
-        return resolveStreamForPlayback(verified)
+        val result = resolveStreamForPlayback(verified) ?: return null
+        // Adopt a pre-upgrade manual choice only after a fresh, successful match.
+        val imported = verified.householdMark.priority == 4 && verified.householdManualSourceId() ==
+            streamLinkCacheDataStore.getManualChoice(playbackProfileId, streamCacheKey)
+        return if (imported) result.copy(householdSource = result.householdSource?.copy(explicit = true)) else result
     }
 
     suspend fun resolveStreamForPlayback(stream: Stream, saveLastLink: Boolean = true): StreamPlaybackInfo? {
@@ -1601,6 +1608,7 @@ class StreamScreenViewModel @Inject constructor(
     fun getStreamForPlayback(stream: Stream, saveLastLink: Boolean = true): StreamPlaybackInfo {
         cancelStreamsLoad()
         val playbackInfo = StreamPlaybackInfo(
+            householdSource = stream.householdSource(),
             url = stream.getStreamUrl(),
             title = _uiState.value.title,
             streamName = stream.name ?: stream.addonName,
@@ -1673,6 +1681,7 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     suspend fun persistManualSelection(stream: Stream) {
+        if (stream.householdSource() != null) return // Confirm only once the player actually starts.
         val sourceId = stream.householdManualSourceId()
         streamLinkCacheDataStore.replaceManualChoice(playbackProfileId, streamCacheKey, sourceId, fromPlayer = false)
         val cid = contentId?.takeIf { it.isNotBlank() } ?: return
@@ -2191,7 +2200,8 @@ data class StreamPlaybackInfo(
     val contentLanguage: String? = null,
     val audioDelayMs: Int? = null,
     val audioDelayLanguage: String? = null,
-    val isServerStream: Boolean = false
+    val isServerStream: Boolean = false,
+    val householdSource: com.nuvio.tv.core.sync.HouseholdSource? = null
 )
 
 private fun playbackUrlFor(playbackInfo: StreamPlaybackInfo): String? =

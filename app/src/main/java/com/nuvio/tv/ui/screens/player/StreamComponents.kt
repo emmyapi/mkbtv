@@ -81,6 +81,8 @@ internal fun StreamItem(
     focusRequester: FocusRequester? = null,
     requestInitialFocus: Boolean = true,
     isCurrentStream: Boolean = false,
+    pendingSource: com.nuvio.tv.core.sync.HouseholdSource? = null,
+    playingSource: com.nuvio.tv.core.sync.HouseholdSource? = null,
     showFileSizeBadges: Boolean = true,
     showAddonLogo: Boolean = true,
     badgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
@@ -155,6 +157,7 @@ internal fun StreamItem(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
             ) {
+                com.nuvio.tv.ui.screens.stream.HouseholdSourceIndicators(stream, pendingSource, playingSource)
                 if (hasBadges && badgePlacement == StreamBadgePlacement.TOP) {
                     StreamBadgeChips(
                         badges = stream.badges,

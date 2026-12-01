@@ -32,7 +32,8 @@ data class Stream(
     val badges: List<StreamBadge> = emptyList(),
     val subtitles: List<Subtitle> = emptyList(),
     val serverTarget: ServerPlaybackTarget? = null,
-    val pluginSourceName: String? = null
+    val pluginSourceName: String? = null,
+    val householdMark: HouseholdSourceMark = HouseholdSourceMark()
 ) {
     /**
      * Returns the primary stream source URL
@@ -196,6 +197,23 @@ enum class StreamDebridCacheState {
     UNKNOWN
 }
 
+@Immutable
+data class HouseholdSourceMark(
+    val chosen: Boolean = false,
+    val played: Boolean = false,
+    val pack: Boolean = false,
+    val packOffer: Boolean = false,
+    val unavailable: String? = null
+) {
+    val priority: Int get() = when {
+        chosen -> 0
+        played -> 1
+        packOffer -> 2
+        pack -> 3
+        else -> 4
+    }
+}
+
 const val AUDIO_DELAY_MIN_MS = -60000
 const val AUDIO_DELAY_MAX_MS = 60000
 
@@ -223,7 +241,11 @@ data class StreamBehaviorHints(
     val audioDelayMs: Int? = null,
     // When set, audioDelayMs only applies to audio and embedded subtitle tracks in this language.
     val audioDelayLanguage: String? = null,
-    val nuvioSourceId: String? = null
+    val nuvioSourceId: String? = null,
+    val nuvioTorrentId: String? = null,
+    val nuvioFileId: String? = null,
+    val nuvioSeasonPack: Boolean? = null,
+    val nuvioBitrateBps: Long? = null
 )
 
 @Immutable

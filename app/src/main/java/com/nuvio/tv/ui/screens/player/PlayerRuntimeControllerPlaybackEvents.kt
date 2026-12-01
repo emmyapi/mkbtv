@@ -2249,6 +2249,7 @@ private fun formatTorrentSpeed(context: android.content.Context, bytesPerSec: Lo
 private suspend fun PlayerRuntimeController.rememberManualSelection(stream: Stream, videoId: String?) {
     val type = contentType?.takeIf { it.isNotBlank() } ?: return
     if (videoId.isNullOrBlank()) return
+    if (stream.behaviorHints?.nuvioFileId != null) return
     val sourceId = stream.householdManualSourceId()
     streamLinkCacheDataStore.replaceManualChoice(profileId, "${type.lowercase()}|$videoId", sourceId, fromPlayer = true)
 }

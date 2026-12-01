@@ -202,6 +202,15 @@ def card_description(source_text, size, seconds):
         lines.append(label)
     return '\n'.join(lines)
 
+def stable_id(*parts):
+    return hashlib.sha256('\0'.join(parts).encode()).hexdigest()
+
+
+def torrent_id_for(title, info_hash):
+    # Binding the inventory lookup to the title prevents reusing another show's pack.
+    return stable_id('torrent', title, info_hash.lower())
+
+
 def matching_files(files, wanted):
     matches = []
     for file in files:
@@ -268,9 +277,10 @@ class Guard:
         self.resolve_lock = threading.Lock()
         self.file_flights = SingleFlight()
         self.torrent_flights = SingleFlight()
+        self.pack_hashes = {}
         self.track_flights = SingleFlight()
 
-    def tb(self, method, path, data=None, multipart=False):
+    def tb(self, method, path, data=None, multipart=False, timeout=None):
         headers = {'Authorization':'Bearer '+self.torbox}
         body = None
         if data is not None and multipart:
@@ -281,7 +291,7 @@ class Guard:
         elif data is not None:
             body = json.dumps(data).encode()
             headers['Content-Type'] = 'application/json'
-        value = self.request(method, TB+path, headers, body)
+        value = self.request(method, TB+path, headers, body, **({'timeout': timeout} if timeout is not None else {}))
         if not isinstance(value,dict) or value.get('success') is not True:
             raise Rejected(503, 'TorBox could not verify this request')
         return value.get('data')
@@ -305,7 +315,29 @@ class Guard:
         except (ValueError,KeyError,TypeError):
             raise Rejected(403,'Invalid playback link') from None
 
-    def streams(self, kind, item):
+    def saved_pack_hash(self, title, pack_id):
+        # The account already records successfully opened cached items. Read its
+        # paginated inventory only when provider indexes omit a remembered pack.
+        with self.resolve_lock:
+            known = self.pack_hashes.get(pack_id)
+            if known:
+                return known if torrent_id_for(title, known) == pack_id else None
+        deadline = time.monotonic() + 3
+        offset = 0
+        while (remaining := deadline - time.monotonic()) > 0:
+            page = self.tb('GET', f'torrents/mylist?files=false&limit=100&offset={offset}', timeout=remaining)
+            if not isinstance(page, list):
+                break
+            for row in page:
+                value = row.get('hash') if isinstance(row, dict) else None
+                if isinstance(value, str) and HASH.fullmatch(value) and torrent_id_for(title, value) == pack_id:
+                    return value.lower()
+            if len(page) < 100:
+                break
+            offset += len(page)
+        return None
+
+    def streams(self, kind, item, preferred_pack=None):
         if kind not in ('movie','series') or not re.fullmatch(r'(tt\d+|tmdb:\d+)(:\d+:\d+)?',item):
             raise Rejected(400,'Unsupported title identifier')
         season=episode=None
@@ -326,7 +358,7 @@ class Guard:
         try:
             raw=self.request('GET',self.upstream+path).get('streams', [])
         except Rejected:
-            if not pending:raise
+            if not pending and not preferred_pack:raise
             raw=[]
         providers=self.feeds.collect(pending, deadline)
         streams = []
@@ -352,6 +384,16 @@ class Guard:
             if kind=='movie' and conflicting_movie_year(filename,catalog_movie):continue
             candidates.append((stream,hash_.lower(),filename))
         hashes=list(dict.fromkeys(h for _,h,_ in candidates))
+        title_id = item if kind == 'movie' else item.rsplit(':', 2)[0]
+        recovered = None
+        if season is not None and re.fullmatch(r'[a-f0-9]{64}', preferred_pack or ''):
+            if all(torrent_id_for(title_id, h) != preferred_pack for h in hashes):
+                try:
+                    recovered = self.saved_pack_hash(title_id, preferred_pack)
+                except Rejected:
+                    recovered = None
+                if recovered:
+                    hashes.append(recovered)
         cached={}
         for offset in range(0,len(hashes),25):
             batch = {'hashes': hashes[offset:offset+25]}
@@ -367,7 +409,14 @@ class Guard:
                 if (isinstance(key,str) and HASH.fullmatch(key) and isinstance(value,dict)
                         and str(value.get('hash','')).lower()==key.lower() and positive_integer(value.get('size'))):
                     cached[key.lower()]=value
-        title_id = item if kind == 'movie' else item.rsplit(':', 2)[0]
+        if recovered in cached:
+            names = [entry['name'] for entry in cached[recovered].get('files') or []
+                     if isinstance(entry, dict) and isinstance(entry.get('name'), str)
+                     and playable(entry['name']) and episode_matches(base_name(entry['name']), season, episode)
+                     and not multiple_episodes(base_name(entry['name']))]
+            if len(names) == 1:
+                candidates.append(({'source': 'Season pack', 'name': stream_resolution(names[0]) or '',
+                                    'description': names[0]}, recovered, names[0]))
         catalog = catalog_record(kind, title_id, self.metadata_get, int(time.monotonic() // 300))
         original = language(catalog.get('OriginalLanguage' if kind == 'movie' else 'originalLanguage'))
         allowed = {'en', original} - {None}
@@ -405,7 +454,7 @@ class Guard:
                     continue
             else:
                 reports = claims.get(key, []) if len(files) == 1 else [own]
-                if not reports or not all(allowed.intersection(report) for report in reports):
+                if stream['source'] != 'Season pack' and (not reports or not all(allowed.intersection(report) for report in reports)):
                     continue
             size = files[0].get('size') if len(files) == 1 else None
             runtime = None if season is not None and multiple_episodes(filename) else seconds
@@ -417,13 +466,23 @@ class Guard:
             token=self.sign({'h':hash_,'f':filename,'s':season,'e':episode,'p':stream['source'],'o':original,'t':int(time.time())+21600})
             description = card_description(stream.get('description',''), size, runtime)
             source_id = hashlib.sha256(('\0'.join((stream['source'], *key))).encode()).hexdigest()
-            hints = {'filename': filename, 'nuvioSourceId': source_id}
+            hints = {'filename': filename, 'nuvioSourceId': source_id,
+                     'nuvioTorrentId': torrent_id_for(title_id, hash_),
+                     'nuvioFileId': stable_id('file', hash_, base_name(filename))}
+            if bitrate:
+                hints['nuvioBitrateBps'] = round(bitrate)
             if positive_integer(size):
                 hints['videoSize'] = size
             if season is not None:
                 group=binge_group(stream['source'],stream,filename)
-                if not group and len(files)==1:
-                    pack=verified_pack_group(cached[hash_].get('files') or [],season,filename,base_name,playable)
+                pack = verified_pack_group(cached[hash_].get('files') or [], season, filename, base_name, playable)
+                hints['nuvioSeasonPack'] = bool(pack)
+                if pack:
+                    with self.resolve_lock:
+                        if len(self.pack_hashes) >= 512:
+                            self.pack_hashes.pop(next(iter(self.pack_hashes)))
+                        self.pack_hashes[hints['nuvioTorrentId']] = hash_
+                if not group and pack:
                     group=binge_group(stream['source'],stream,filename,pack)
                 if group:
                     hints['bingeGroup']=group
@@ -537,7 +596,10 @@ def serve(guard, host, port):
                     self.send_response(302);self.send_header('Location',link)
                     self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers();return
                 match=re.fullmatch(r'stream/(movie|series)/(.+)\.json',path)
-                if match:return self.send_json(guard.streams(match[1],urllib.parse.unquote(match[2])),head=head)
+                if match:
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=12)
+                    return self.send_json(guard.streams(match[1], urllib.parse.unquote(match[2]),
+                                                       query.get('pack', [None])[0]), head=head)
                 raise Rejected(404,'Not found')
             except Rejected as error:self.send_json({'error':error.reason},error.status,head=head)
             except Exception:self.send_json({'error':'Playback unavailable'},503,head=head)

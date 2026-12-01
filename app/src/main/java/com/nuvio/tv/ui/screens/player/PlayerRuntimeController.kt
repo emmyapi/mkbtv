@@ -308,6 +308,7 @@ class PlayerRuntimeController(
             title = title,
             contentName = contentName,
             currentStreamName = streamName,
+            pendingHouseholdSource = com.nuvio.tv.core.player.sourceFromRoute(navigationArgs.householdSource, navigationArgs.filename),
             currentStreamUrl = currentStreamUrl,
             currentStreamInfoHash = navigationArgs.infoHash,
             currentStreamFileIdx = navigationArgs.fileIdx,

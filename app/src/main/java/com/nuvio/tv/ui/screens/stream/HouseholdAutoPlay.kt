@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.player.preferredHouseholdOffers
 import android.util.Log
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -82,15 +83,16 @@ internal object HouseholdAutoPlay {
         probe: suspend (HttpUrl) -> Int? = { head(it) }
     ): Stream? {
         if (first.addonName != HOUSEHOLD_ADDON) return first
-        val preferredGroup = currentGroup.takeIf { settings.streamAutoPlayPreferBingeGroupForNextEpisode }
+        val modern = offers.any { it.behaviorHints?.nuvioTorrentId != null }
+        val preferredGroup = currentGroup.takeIf { !modern && settings.streamAutoPlayPreferBingeGroupForNextEpisode }
         val bingeGroupOnly = settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
         val addonNames = installedAddons.map { it.displayName }.toSet()
-        if (bingeGroupOnly && preferredGroup.isNullOrBlank()) return null
-        val eligibleOffers = (listOf(first) + offers).filter {
-            it.addonName == HOUSEHOLD_ADDON && (!bingeGroupOnly || it.behaviorHints?.bingeGroup == preferredGroup)
+        if (bingeGroupOnly && preferredGroup.isNullOrBlank() && offers.preferredHouseholdOffers().isEmpty() && rememberedId == null) return null
+        val eligibleOffers = (if (modern) offers.ifEmpty { listOf(first) } else listOf(first) + offers).filter {
+            it.addonName == HOUSEHOLD_ADDON && (!bingeGroupOnly || it.householdMark.priority < 4 || it.householdManualSourceId() == rememberedId || (preferredGroup != null && it.behaviorHints?.bingeGroup == preferredGroup))
         }
         val remembered = rememberedId?.let { selectRememberedHouseholdSource(eligibleOffers, it, settings, addonNames) }
-        val initial = remembered ?: eligibleOffers.firstOrNull() ?: return null
+        val initial = eligibleOffers.preferredHouseholdOffers().firstOrNull() ?: remembered ?: eligibleOffers.firstOrNull() ?: return null
         return forPlayback(initial, eligibleOffers, installedAddons, settings, preferredGroup, probe)
     }
 
@@ -121,12 +123,13 @@ internal object HouseholdAutoPlay {
         preferredGroup: String?,
         probe: suspend (HttpUrl) -> Int?
     ): Stream? {
-        val (preferred, rest) = if (preferredGroup != null) {
+        val (preferred, rest) = if (preferredGroup != null && offers.none { it.behaviorHints?.nuvioTorrentId != null }) {
             offers.partition { it.behaviorHints?.bingeGroup == preferredGroup }
         } else emptyList<Stream>() to offers
-        val candidates = sequenceOf(first) + preferred.asSequence() +
+        val candidates = offers.preferredHouseholdOffers().asSequence() + sequenceOf(first) + preferred.asSequence() +
             (if (settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) emptySequence() else rest.asSequence())
         val seenIds = mutableSetOf<String>()
+        val verifiedFiles = mutableSetOf<String>()
         val seenFiles = mutableSetOf<Pair<String, Long>>()
         var attempts = 0
         for (stream in candidates) {
@@ -137,7 +140,9 @@ internal object HouseholdAutoPlay {
             val hints = stream.behaviorHints
             val filename = hints?.filename
             val size = hints?.videoSize
-            if (!filename.isNullOrBlank() && size != null && size > 0 && !seenFiles.add(filename to size)) continue
+            if (hints?.nuvioFileId != null) {
+                if (!verifiedFiles.add(hints.nuvioFileId)) continue
+            } else if (!filename.isNullOrBlank() && size != null && size > 0 && !seenFiles.add(filename to size)) continue
 
             attempts++
             val status = try {

@@ -99,7 +99,11 @@ data class BehaviorHintsDto(
     @Json(name = "filename") val filename: String? = null,
     @Json(name = "audioDelayMs") val audioDelayMs: Double? = null,
     @Json(name = "audioDelayLanguage") val audioDelayLanguage: String? = null,
-    @Json(name = "nuvioSourceId") val nuvioSourceId: String? = null
+    @Json(name = "nuvioSourceId") val nuvioSourceId: String? = null,
+    @Json(name = "nuvioTorrentId") val nuvioTorrentId: String? = null,
+    @Json(name = "nuvioFileId") val nuvioFileId: String? = null,
+    @Json(name = "nuvioSeasonPack") val nuvioSeasonPack: Boolean? = null,
+    @Json(name = "nuvioBitrateBps") val nuvioBitrateBps: Long? = null
 )
 
 @JsonClass(generateAdapter = true)

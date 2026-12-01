@@ -9,6 +9,13 @@ import com.nuvio.tv.domain.model.Stream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.nuvio.tv.core.player.householdMedia
+import com.nuvio.tv.core.player.householdSource
+import com.nuvio.tv.core.player.preferredHouseholdOffers
+import com.nuvio.tv.core.player.routeKey
+import com.nuvio.tv.core.player.sourceFromRoute
+import com.nuvio.tv.core.player.withHouseholdHistory
+import com.nuvio.tv.core.sync.HouseholdSources
 
 class HouseholdManualSourceTest {
     private val firstId = "1".repeat(64)
@@ -21,6 +28,31 @@ class HouseholdManualSourceTest {
         infoHash = null, fileIdx = null, externalUrl = null, addonName = HOUSEHOLD_ADDON,
         addonLogo = null, behaviorHints = BehaviorHintsDto(filename = "same.mkv", nuvioSourceId = id).toDomain()
     )
+
+    @Test fun prefersExactFileThenLastPlayedThenTheRealPackWithoutChangingDisplayOrder() {
+        val pack = "a".repeat(64)
+        val file = "b".repeat(64)
+        fun candidate(offerId: String, torrentId: String, fileId: String): Stream {
+            val stream = offer(offerId, "https://example.test/temporary")
+            return stream.copy(behaviorHints = stream.behaviorHints?.copy(
+                nuvioTorrentId = torrentId, nuvioFileId = fileId, nuvioSeasonPack = true
+            ))
+        }
+        val high = candidate("3".repeat(64), "c".repeat(64), "d".repeat(64))
+        val otherProvider = candidate(firstId, pack, file)
+        val chosen = candidate(chosenId, pack, file)
+        val sources = HouseholdSources(chosen.householdSource(true), high.householdSource(), chosen.householdSource(true))
+        val display = listOf(high, otherProvider, chosen).withHouseholdHistory(sources)
+        assertEquals(listOf(high.name, otherProvider.name, chosen.name), display.map { it.name })
+        assertEquals(listOf(chosenId, high.householdManualSourceId(), firstId), display.preferredHouseholdOffers().map { it.householdManualSourceId() })
+        assertEquals(true, listOf(otherProvider).withHouseholdHistory(sources).single().householdMark.chosen)
+        assertEquals(high.householdSource()?.label, listOf(otherProvider).withHouseholdHistory(sources).single().householdMark.unavailable)
+        val stable = requireNotNull(chosen.householdSource(true))
+        assertEquals(stable, sourceFromRoute(stable.routeKey(), "folder/same.mkv")?.copy(at = stable.at))
+        assertNull(sourceFromRoute("invalid", "file"))
+        assertEquals("tmdb:123", householdMedia("series", "tmdb:123:1:2")?.id)
+        assertEquals("tmdb:123", householdMedia("movie", "tmdb:123")?.id)
+    }
 
     @Test fun renewedUrlResolvesTheExactManualChoiceAmongSimilarlyNamedFiles() {
         val first = offer(firstId, "https://example.test/first")

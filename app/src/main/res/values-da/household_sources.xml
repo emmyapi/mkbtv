@@ -1,0 +1,9 @@
+<resources>
+    <string name="household_last_played">Sidst afspillet</string>
+    <string name="household_chosen">Dit valg</string>
+    <string name="household_playing">Afspiller nu</string>
+    <string name="household_selected">Valgt</string>
+    <string name="household_same_pack">Samme sæsonpakke</string>
+    <string name="household_unknown_rate">Ukendt bitrate</string>
+    <string name="household_last_missing">Sidste kilde er utilgængelig · %1$s</string>
+</resources>

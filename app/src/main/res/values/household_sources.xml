@@ -1,0 +1,9 @@
+<resources>
+    <string name="household_last_played">Last played</string>
+    <string name="household_chosen">Your choice</string>
+    <string name="household_playing">Playing now</string>
+    <string name="household_selected">Selected</string>
+    <string name="household_same_pack">Same season pack</string>
+    <string name="household_unknown_rate">Unknown bitrate</string>
+    <string name="household_last_missing">Last source unavailable · %1$s</string>
+</resources>

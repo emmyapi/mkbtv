@@ -471,7 +471,9 @@ internal fun StreamSourcesSidePanel(
                                 } else {
                                     streamFocusRequesters.getValue(streamKeys[index])
                                 },
-                                isCurrentStream = index == currentStreamIndex,
+                                isCurrentStream = index == currentStreamIndex && stream.behaviorHints?.nuvioFileId == null,
+                                pendingSource = uiState.pendingHouseholdSource.takeIf { uiState.error == null },
+                                playingSource = uiState.playingHouseholdSource,
                                 showFileSizeBadges = uiState.showFileSizeBadges,
                                 showAddonLogo = uiState.showAddonLogo,
                                 badgePlacement = uiState.streamBadgePlacement,

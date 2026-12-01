@@ -47,6 +47,7 @@ internal fun PlayerRuntimeController.releasePlayer(
         }
     }
 
+    clearChapterSkipState()
     isReleasingPlayer = true
     com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
     if (flushPlaybackState) {

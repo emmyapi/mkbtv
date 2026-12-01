@@ -353,6 +353,7 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val videoId = controller.currentVideoId ?: contentId
+        val fileGeneration = controller.segmentFileGeneration
         val metadata = com.nuvio.tv.core.player.ExternalPlaybackMetadata(
             contentId = contentId,
             contentType = controller.contentType ?: "movie",
@@ -400,6 +401,11 @@ class PlayerViewModel @Inject constructor(
             val nextEpisodeSnapshot = controller.metaVideos.takeIf { it.isNotEmpty() }?.let {
                 externalPlaybackTracker.resolveNextEpisodeSnapshot(metadata, it)
             }
+            if (fileGeneration != controller.segmentFileGeneration || controller.currentStreamUrl != url) {
+                onResult(false)
+                return@launch
+            }
+            val intervals = controller.skipIntervals
             controller.stopAndRelease()
             val launched = try {
                 externalPlaybackTracker.launchPlayer(
@@ -410,6 +416,7 @@ class PlayerViewModel @Inject constructor(
                     resumePositionMs = resumePositionMs,
                     subtitles = cachedSubtitles,
                     nextEpisodeSnapshot = nextEpisodeSnapshot,
+                    measuredIntervals = intervals,
                     cloudSessionToken = controller.cloudSessionToken,
                     context = activityContext
                 )

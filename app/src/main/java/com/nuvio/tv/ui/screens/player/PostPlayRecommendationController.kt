@@ -140,7 +140,7 @@ internal class PostPlayRecommendationController(
                     nextEpisodeAvailable = playerState.nextEpisode?.available,
                     nextEpisodeReleased = playerState.nextEpisode?.released,
                     hasError = !playerState.error.isNullOrBlank(),
-                    hasBlockingInteraction = playerState.blocksPostPlayRecommendation(),
+                    hasBlockingInteraction = playerState.segmentDraft != null || playerState.blocksPostPlayRecommendation(),
                     playbackEnded = playerState.playbackEnded,
                     positionMs = timeline.currentPosition,
                     durationMs = timeline.duration,
@@ -240,7 +240,7 @@ internal class PostPlayRecommendationController(
     private fun evaluate(snapshot: PlaybackSnapshot) {
         // If the player already has an active auto-play (next episode found and queued),
         // recommendations must not appear — clear any in-flight state and bail out.
-        if (snapshot.hasActiveAutoPlay) {
+        if (snapshot.hasActiveAutoPlay || playbackController.uiState.value.segmentDraft != null) {
             if (_uiState.value.recommendation != null ||
                 _uiState.value.isVisible ||
                 _uiState.value.isLoadingRecommendation ||

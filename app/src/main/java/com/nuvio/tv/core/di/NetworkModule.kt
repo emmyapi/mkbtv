@@ -12,6 +12,9 @@ import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.data.remote.api.SupportersApi
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.api.TrailerApi
+import com.nuvio.tv.core.profile.ProfileScopedCredentialStore
+import com.nuvio.tv.data.repository.SegmentCredentials
+import com.nuvio.tv.data.remote.api.TheIntroDbApi
 import com.nuvio.tv.data.remote.api.IntroDbApi
 import com.nuvio.tv.data.remote.api.ImdbTapframeApi
 import com.nuvio.tv.data.remote.api.MDBListApi
@@ -419,14 +422,49 @@ object NetworkModule {
     fun provideParentalGuideApi(@Named("parentalGuide") retrofit: Retrofit): ParentalGuideApi =
         retrofit.create(ParentalGuideApi::class.java)
 
+    @Provides
+    @Singleton
+    @Named("segments")
+    fun segmentHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .callTimeout(10, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val body = request.body
+            if (request.method != "POST" || body == null) chain.proceed(request)
+            else {
+                // In particular, never replay a contribution after a "503, Retry-After: 0".
+                val once = object : okhttp3.RequestBody() {
+                    override fun contentType() = body.contentType()
+                    override fun contentLength() = body.contentLength()
+                    override fun isOneShot() = true
+                    override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+                }
+                chain.proceed(request.newBuilder().post(once).build())
+            }
+        }
+        .build()
+
+    @Provides
+    @Singleton
+    fun theIntroDbApi(@Named("segments") client: OkHttpClient, moshi: Moshi): TheIntroDbApi =
+        Retrofit.Builder().baseUrl("https://api.theintrodb.org/v4/").client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi)).build().create(TheIntroDbApi::class.java)
+
+    @Provides
+    @dagger.multibindings.IntoSet
+    fun segmentCredentials(store: SegmentCredentials): ProfileScopedCredentialStore = store
+
     // --- Skip Intro APIs ---
 
     @Provides
     @Singleton
     @Named("introDb")
-    fun provideIntroDbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideIntroDbRetrofit(@Named("segments") okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl(BuildConfig.INTRODB_API_URL.ifEmpty { "https://localhost/" })
+            .baseUrl(BuildConfig.INTRODB_API_URL.ifEmpty { "https://api.introdb.app/" })
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -439,7 +477,7 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("aniSkip")
-    fun provideAniSkipRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideAniSkipRetrofit(@Named("segments") okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.aniskip.com/v2/")
             .client(okHttpClient)
@@ -454,7 +492,7 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("animeSkipGql")
-    fun provideAnimeSkipGqlRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideAnimeSkipGqlRetrofit(@Named("segments") okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.anime-skip.com/")
             .client(okHttpClient)

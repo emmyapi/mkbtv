@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.data.repository.SkipInterval
+import com.nuvio.tv.data.repository.mergeSegmentSources
 import com.nuvio.tv.data.repository.segmentCategory
 
 /**
@@ -65,14 +66,12 @@ internal object ChapterSkipIntervals {
 
         return resolved.mapNotNull { c ->
             val type = c.type ?: return@mapNotNull null
-            // Post-credits scenes are classified but excluded from skip intervals.
-            if (type == ChapterType.POST_CREDITS) return@mapNotNull null
             val skipType = type.skipIntervalType
             val startSec = c.chapter.startMs / 1000.0
             val endSec = c.endMs / 1000.0
             val duration = endSec - startSec
-            if (duration < MIN_DURATION_SEC) return@mapNotNull null
-            if (duration > MAX_DURATION_SEC) return@mapNotNull null
+            if (duration <= 0.0) return@mapNotNull null
+            if (type != ChapterType.POST_CREDITS && duration !in MIN_DURATION_SEC..MAX_DURATION_SEC) return@mapNotNull null
             SkipInterval(
                 startTime = startSec,
                 endTime = endSec,
@@ -114,20 +113,31 @@ internal fun mergeSkipIntervals(
     chapterIntervals: List<SkipInterval>,
     isMovie: Boolean = false
 ): List<SkipInterval> {
-    if (chapterIntervals.isEmpty()) return apiIntervals
-    if (apiIntervals.isEmpty()) return chapterIntervals
-    // For movies: prefer API entirely when it has data (handles post-credits trimming)
-    if (isMovie && apiIntervals.isNotEmpty()) return apiIntervals
-    val chosen = LinkedHashMap<String, SkipInterval>()
-    for (interval in chapterIntervals) {
-        val category = segmentCategory(interval.type) ?: continue
-        chosen.putIfAbsent(category, interval)
+    val chapters = chapterIntervals.map {
+        if (isMovie && it.type == "outro") it.copy(type = "movie-credits") else it
     }
-    for (interval in apiIntervals) {
-        val category = segmentCategory(interval.type) ?: continue
-        chosen.putIfAbsent(category, interval)
+    val merged = mergeSegmentSources(chapters, apiIntervals)
+    val scenes = (chapters + apiIntervals).filter { it.type == "post-credits" }.distinct()
+    // A broad chapter (or alternate provider's credits) may span more than one API
+    // credits block. Every gap and every explicitly named scene must remain playable.
+    val protected = buildList {
+        addAll(scenes.map { it.startTime to it.endTime })
+        for (source in listOf(chapters, apiIntervals)) {
+            val endings = source.filter { segmentCategory(it.type) == "ending" }.sortedBy { it.startTime }
+            endings.zipWithNext().filter { (a, b) -> a.endTime < b.startTime }
+                .forEach { (a, b) -> add(a.endTime to b.startTime) }
+        }
     }
-    val uncategorized = (chapterIntervals + apiIntervals)
-        .filter { segmentCategory(it.type) == null }
-    return chosen.values.toList() + uncategorized
+    val skips = merged.filterNot { it.type == "post-credits" }.flatMap { interval ->
+        protected.fold(listOf(interval)) { parts, (start, end) ->
+            parts.flatMap { part ->
+                if (start >= part.endTime || end <= part.startTime) listOf(part)
+                else listOfNotNull(
+                    part.copy(endTime = start).takeIf { it.endTime > it.startTime },
+                    part.copy(startTime = end).takeIf { it.endTime > it.startTime }
+                )
+            }
+        }
+    }
+    return skips + scenes
 }

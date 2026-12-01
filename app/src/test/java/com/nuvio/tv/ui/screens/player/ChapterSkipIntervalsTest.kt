@@ -149,7 +149,7 @@ class ChapterSkipIntervalsTest {
         )
         val movieDuration = 6_000_000L
         val intervals = ChapterSkipIntervals.fromChapters(chapters, movieDuration)
-        assertTrue(intervals.none { it.startTime == 5_700.0 })
+        assertTrue(intervals.none { it.startTime == 5_700.0 && it.type != "post-credits" })
         // "Credits" should still be matched (180s < 240s max)
         assertTrue(intervals.any { it.type == "outro" && it.startTime == 5_520.0 })
     }
@@ -164,7 +164,7 @@ class ChapterSkipIntervalsTest {
         )
         val movieDuration = 6_000_000L
         val intervals = ChapterSkipIntervals.fromChapters(chapters, movieDuration)
-        assertTrue(intervals.none { it.startTime == 5_600.0 })
+        assertTrue(intervals.none { it.startTime == 5_600.0 && it.type != "post-credits" })
     }
 
     @Test

@@ -540,7 +540,12 @@ class PlayerRuntimeController(
     internal var parentalGuideEnabled: Boolean = false
     internal var autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet()
     internal var playerSettingsInitialized: Boolean = false
-    internal var skipIntroFetchedKey: String? = null
+    internal var segmentFileGeneration = 0L
+    internal var segmentLookupJob: Job? = null
+    internal var segmentSubmitJob: Job? = null
+    internal var segmentTarget: com.nuvio.tv.data.repository.SegmentMedia? = null
+    internal var segmentFile: SegmentFile? = null
+    internal var segmentResumeAfterDialog = false
     internal val autoSkippedIntervalKeys: MutableSet<String> = mutableSetOf()
     internal var lastActiveSkipType: String? = null
     internal var autoSubtitleSelected: Boolean = false

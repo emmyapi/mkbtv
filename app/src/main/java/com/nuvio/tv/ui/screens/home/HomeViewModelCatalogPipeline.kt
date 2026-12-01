@@ -632,12 +632,12 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
                     }
                     latest.catalogSnapshot != result.data.catalogSnapshot -> {
                         reloadFirstPage = true
-                        latest.copy(isLoading = false, hasMore = false)
+                        latest.copy(isLoading = false)
                     }
                     latest.rowRevision != result.data.rowRevision -> {
                         if (latest.windowRevision != null) householdRecommendations.onHomeEntry()
                         reloadFirstPage = latest.windowRevision == null
-                        latest.copy(isLoading = false, hasMore = false)
+                        latest.copy(isLoading = false)
                     }
                     else -> latest.mergeCatalogPage(result.data)
                 }

@@ -582,14 +582,17 @@ fun ModernHomeContent(
                     return@LaunchedEffect
                 }
                 if (clicked.needsNextPage(source)) {
-                    if (!source.isLoading && requestedPage != source.currentPage) {
+                    if (source.isLoading) return@LaunchedEffect
+                    if (requestedPage != source.currentPage) {
                         requestedPage = source.currentPage
                         onLoadMoreCatalog(source.catalogId, source.addonId, source.apiType)
+                        return@LaunchedEffect
                     }
-                    return@LaunchedEffect
+                    // If the requested page still cannot load, return focus to the visible window.
+                    // A loading or cursor change restarts this effect and continues restoration.
+                    kotlinx.coroutines.delay(750)
                 }
             }
-            // A removed card or an expired occurrence releases the request.
             pendingRowFocusKey.value = null
             pendingRowFocusIndex.value = null
             catalogReturn.value = null

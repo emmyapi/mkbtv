@@ -3545,4 +3545,6 @@
     <string name="segment_conflict">TheIntroDB reported a conflict with an existing submission. Check your contributions before sending again.</string>
     <string name="segment_rate_limit">TheIntroDB has reached its request limit. Try again later.</string>
     <string name="segment_uncertain">Receipt unknown. TheIntroDB may have received this segment. Check your contributions before sending again.</string>
+    <string name="segment_suggestion">Suggested · %1$s</string>
+    <string name="segment_skip_preview">Skip preview</string>
 </resources>

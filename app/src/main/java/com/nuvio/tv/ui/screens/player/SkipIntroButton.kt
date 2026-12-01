@@ -216,7 +216,9 @@ fun SkipIntroButton(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = getSkipLabel(lastType, targetsPostCredits),
+                        text = if (interval?.automatic == false)
+                            stringResource(R.string.segment_suggestion, getSkipLabel(lastType, targetsPostCredits))
+                        else getSkipLabel(lastType, targetsPostCredits),
                         color = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(start = NuvioTheme.spacing.sm)
@@ -247,6 +249,7 @@ private fun getSkipLabel(type: String?, targetsPostCredits: Boolean): String = w
     "ed", "ending", "mixed-ed", "outro", "credits" ->
         stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_ending)
     "movie-credits" -> stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_movie_credits)
+    "preview" -> stringResource(R.string.segment_skip_preview)
     "recap" -> stringResource(R.string.skip_recap)
     else -> stringResource(R.string.skip_generic)
 }

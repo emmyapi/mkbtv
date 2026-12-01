@@ -2742,4 +2742,6 @@
     <string name="segment_conflict">TheIntroDB meldte om konflikt med et eksisterende bidrag. Kontrollér dine bidrag før en ny afsendelse.</string>
     <string name="segment_rate_limit">TheIntroDB har nået sin forespørgselsgrænse. Prøv igen senere.</string>
     <string name="segment_uncertain">Kvitteringen mangler. TheIntroDB kan have modtaget segmentet. Kontrollér dine bidrag før en ny afsendelse.</string>
+    <string name="segment_suggestion">Forslag · %1$s</string>
+    <string name="segment_skip_preview">Spring forsmag over</string>
 </resources>

@@ -47,6 +47,7 @@ private fun PlayerRuntimeController.currentSegmentFile(): SegmentFile? {
 }
 
 internal fun PlayerRuntimeController.refreshFileSegments() {
+    if (isPartyControlLocked && _uiState.value.segmentDraft != null) closeSegmentEditor()
     val file = currentSegmentFile() ?: return
     if (file == segmentFile) return
     val previous = segmentFile
@@ -120,6 +121,7 @@ internal fun PlayerRuntimeController.markSegment() {
         _uiState.update { it.copy(segmentDraft = draft.copy(endMs = position), showControls = true) }
         hideControlsJob?.cancel()
         setPlaybackPaused(true)
+        publishPartyPlayback(paused = true)
     }
 }
 
@@ -129,6 +131,7 @@ internal fun PlayerRuntimeController.closeSegmentEditor() {
     _uiState.update { it.copy(segmentDraft = null, showControls = true) }
     if (draft.endMs != null && segmentResumeAfterDialog && !isPartyControlLocked && segmentFile == currentSegmentFile()) {
         setPlaybackPaused(false)
+        publishPartyPlayback(paused = false)
     }
     segmentResumeAfterDialog = false
     scheduleHideControls()

@@ -146,6 +146,32 @@ class TraktSettingsDataStore @Inject constructor(
         }
     }
 
+    private fun hiddenTimeKey(id: String) = androidx.datastore.preferences.core.longPreferencesKey("household_hidden|$id")
+
+    internal suspend fun profileHidden(profile: Int): Map<String, Pair<Long, Boolean>> {
+        val prefs = store(profile).data.first()
+        val hidden = prefs[dismissedNextUpKeysKey].orEmpty().mapTo(mutableSetOf()) { it.substringBefore("|") }
+        val times = prefs.asMap().mapNotNull { (key, value) ->
+            if (key.name.startsWith("household_hidden|") && value is Long) key.name.substringAfter('|') to value else null
+        }.toMap()
+        return (hidden + times.keys).associateWith { (times[it] ?: 1L) to (it in hidden) }
+    }
+
+    internal suspend fun applyProfileHidden(profile: Int, rows: Map<String, Pair<Long, Boolean>>) {
+        if (rows.isEmpty()) return
+        store(profile).edit { prefs ->
+            val current = prefs[dismissedNextUpKeysKey].orEmpty().toMutableSet()
+            for ((id, record) in rows) {
+                val (at, hidden) = record
+                if (at <= (prefs[hiddenTimeKey(id)] ?: 0L)) continue
+                current.removeAll { it.substringBefore('|') == id }
+                if (hidden) current.add(id)
+                prefs[hiddenTimeKey(id)] = at
+            }
+            prefs[dismissedNextUpKeysKey] = current
+        }
+    }
+
     suspend fun addDismissedNextUpKey(key: String) {
         if (key.isBlank()) return
         // Store just the contentId (no season/episode suffix) so dismiss
@@ -154,6 +180,7 @@ class TraktSettingsDataStore @Inject constructor(
         store().edit { prefs ->
             val current = prefs[dismissedNextUpKeysKey] ?: emptySet()
             prefs[dismissedNextUpKeysKey] = current + contentIdOnly
+            prefs[hiddenTimeKey(contentIdOnly)] = maxOf(System.currentTimeMillis(), (prefs[hiddenTimeKey(contentIdOnly)] ?: 0L) + 1)
         }
     }
 
@@ -170,6 +197,7 @@ class TraktSettingsDataStore @Inject constructor(
             val filtered = current.filterNot { it == trimmed || it.startsWith(prefix) }
             if (filtered.size != current.size) {
                 prefs[dismissedNextUpKeysKey] = filtered.toSet()
+                prefs[hiddenTimeKey(trimmed)] = maxOf(System.currentTimeMillis(), (prefs[hiddenTimeKey(trimmed)] ?: 0L) + 1)
             }
         }
     }

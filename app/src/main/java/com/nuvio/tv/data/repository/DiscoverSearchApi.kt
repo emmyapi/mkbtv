@@ -342,8 +342,7 @@ class DiscoverSearchApi @Inject constructor(
 
     private val libraryJson = Gson()
 
-    internal suspend fun nativeLibrary(request: NativeLibraryRequest): NativeLibraryReply {
-        val profile = request.profile
+    private suspend fun privateProfileBase(profile: Int): String {
         if (withTimeoutOrNull(5_000) { profiles.activeProfileReady.first { it } } != true)
             throw IOException("Private library profile unavailable")
         verifyProfile(profile)
@@ -357,16 +356,33 @@ class DiscoverSearchApi @Inject constructor(
             response.isSuccessful && response.body()?.id == "dk.mkb.nuvio.discovery.p$profile"
         }?.baseUrl ?: throw IOException("Private library profile unavailable")
         verifyProfile(profile)
-        val url = "$base/native-library.json".toHttpUrl()
-        val body = libraryJson.toJson(request).toRequestBody("application/json".toMediaType())
+        return base
+    }
+
+    private suspend fun <T> privateExchange(profile: Int, path: String, request: Any, replyType: Class<T>): T {
+        val url = "${privateProfileBase(profile)}/$path".toHttpUrl()
+        val json = if (request is com.google.gson.JsonObject) request.toString() else libraryJson.toJson(request)
+        val body = json.toRequestBody("application/json".toMediaType())
         val response = endpoint.nativeLibrary(url, body)
         if (!response.isSuccessful) {
             response.errorBody()?.close()
             throw IOException("Private library sync failed (HTTP ${response.code()})")
         }
-        verifyProfile(request.profile)
-        return response.body()?.use { libraryJson.fromJson(it.charStream(), NativeLibraryReply::class.java) }
+        return response.body()?.use { body ->
+            verifyProfile(profile)
+            libraryJson.fromJson(body.charStream(), replyType)
+        }
             ?: throw IOException("Empty private library response")
+    }
+
+    internal suspend fun nativeLibrary(request: NativeLibraryRequest): NativeLibraryReply =
+        privateExchange(request.profile, "native-library.json", request, NativeLibraryReply::class.java)
+
+    internal suspend fun profileState(profile: Int, request: com.google.gson.JsonObject): com.google.gson.JsonObject {
+        require(request.get("profile")?.asInt == profile)
+        return privateExchange(profile, "profile-state.json", request, com.google.gson.JsonObject::class.java).also {
+            if (it.get("profile")?.asInt != profile) throw IOException("Private profile response mismatch")
+        }
     }
 
     internal suspend fun movieReleases(profile: Int, ids: List<String>): MovieReleaseReply {

@@ -412,7 +412,9 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         bufferedPosition = (pos + (view.demuxerCacheDurationSec() * 1000.0).toLong())
                             .coerceAtLeast(displayPosition),
                         playerReportsLive = view.isLiveStreamNow() || mpvDurationGrowth.grew,
-                        isPlaying = playingForWatchClock
+                        isPlaying = playingForWatchClock,
+                        actualPosition = pos,
+                        requestedMedia = view.isPositionFromRequestedMedia()
                     )
                     // Prefer the largest known duration; MPV can report a shorter one transiently.
                     // The playerDuration check stays: lastKnownDuration can still hold the previous
@@ -475,7 +477,8 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     duration = playerDuration.coerceAtLeast(0L),
                     bufferedPosition = player.bufferedPosition.coerceAtLeast(displayPosition),
                     playerReportsLive = player.isCurrentMediaItemLive,
-                    isPlaying = player.isPlaying
+                    isPlaying = player.isPlaying,
+                    actualPosition = pos
                 )
                 playbackAnalyticsDiagnostics.recordProgressSnapshot(
                     player = player,
@@ -919,6 +922,7 @@ internal fun PlayerRuntimeController.handleNaturalPlaybackEnded() {
         return
     }
 
+    playbackMeasurement.complete(System.currentTimeMillis())
     emitCompletionScrobbleStop(progressPercent = 99.5f)
     if (contentType.equals("cloud", ignoreCase = true)) {
         saveCloudLibraryProgress(position, duration, completed = true)

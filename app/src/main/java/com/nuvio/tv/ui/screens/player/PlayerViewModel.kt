@@ -102,6 +102,7 @@ class PlayerViewModel @Inject constructor(
     private val serverStreams: com.nuvio.tv.data.mediaserver.ServerStreams,
     partyRepository: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -113,6 +114,7 @@ class PlayerViewModel @Inject constructor(
 
     internal val controller = PlayerRuntimeController(
         context = context,
+        householdProfileSync = householdProfileSync,
         watchProgressRepository = watchProgressRepository,
         metaRepository = metaRepository,
         streamRepository = streamRepository,

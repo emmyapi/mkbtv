@@ -108,6 +108,7 @@ class PlayerRuntimeController(
     internal val serverStreams: ServerStreams,
     internal val party: com.nuvio.tv.core.party.PartyRepository,
     internal val profileId: Int,
+    internal val householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync,
     savedStateHandle: SavedStateHandle,
     internal val scope: CoroutineScope
 ) {
@@ -344,6 +345,9 @@ class PlayerRuntimeController(
     internal val _playbackTimeline = MutableStateFlow(PlaybackTimelineState())
     val playbackTimeline: StateFlow<PlaybackTimelineState> = _playbackTimeline.asStateFlow()
 
+    internal val playbackMeasurement = com.nuvio.tv.core.sync.PlaybackMeasurement { media, sample ->
+        householdProfileSync.checkpoint(profileId, media, sample)
+    }
     internal val liveWatchClock = LivePlaybackWatchClock()
     internal var livePlaybackLatched: Boolean = false
     internal var mpvDurationGrowth = LivePlaybackUiPolicy.DurationGrowth()
@@ -374,7 +378,9 @@ class PlayerRuntimeController(
         duration: Long,
         bufferedPosition: Long,
         playerReportsLive: Boolean,
-        isPlaying: Boolean
+        isPlaying: Boolean,
+        actualPosition: Long,
+        requestedMedia: Boolean = true
     ) {
         livePlaybackLatched = LivePlaybackUiPolicy.nextLiveLatch(
             playerReportsLive = playerReportsLive,
@@ -385,10 +391,18 @@ class PlayerRuntimeController(
             contentType = contentType,
             latchedLive = livePlaybackLatched
         )
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val actualPlayback = isPlaying && hasRenderedFirstFrame && requestedMedia && !isLive
+        if (com.nuvio.tv.BuildConfig.MKBTV_DISCOVERY_ORIGIN.isNotBlank()) {
+            val media = if (isLive) null else com.nuvio.tv.core.sync.HouseholdMedia.from(contentType, contentId, currentSeason, currentEpisode)
+            playbackMeasurement.sample(media, currentStreamUrl, actualPosition, duration, actualPlayback,
+                _uiState.value.playbackSpeed, elapsed, System.currentTimeMillis())
+        }
+        if (actualPlayback) confirmHouseholdSource()
         val watched = liveWatchClock.watchedDurationMs(
             isLive = isLive,
             isPlaying = isPlaying,
-            nowElapsedMs = android.os.SystemClock.elapsedRealtime()
+            nowElapsedMs = elapsed
         )
         updatePlaybackTimeline(
             currentPosition = currentPosition,
@@ -400,6 +414,7 @@ class PlayerRuntimeController(
     }
 
     internal fun resetPlaybackTimeline() {
+        playbackMeasurement.finish(System.currentTimeMillis())
         livePlaybackLatched = false
         mpvDurationGrowth = LivePlaybackUiPolicy.DurationGrowth()
         liveWatchClock.reset()

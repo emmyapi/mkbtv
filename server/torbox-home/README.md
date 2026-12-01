@@ -1,6 +1,6 @@
 # TorBox Home
 
-This optional mkbtv playback addon checks source metadata against your TorBox cache. It verifies the selected file and its audio tracks before redirecting the player to TorBox. It requires an English or original-language audio track. The guard requests cached files only and caps estimated bitrate at 80 Mbit/s by default.
+This optional mkbtv playback addon checks source metadata against your TorBox cache. It verifies the selected file before redirecting the player to TorBox. The player chooses an audio track after opening the video. The guard requests cached files only and caps estimated bitrate at 80 Mbit/s by default.
 
 The source list starts with the highest average bitrate within the cap. The guard calculates that rate from the selected file's byte count and the catalog runtime for the movie or episode. Sources with an unknown rate follow those with a calculated rate. Ties use the existing tiers (4K HDR/DV, other 4K, 1080 HDR/DV, other 1080, remaining resolutions), then verified file size. When TorBox supplies a nonempty file list, the selected video must match exactly one entry.
 
@@ -8,9 +8,9 @@ When a profile remembers a file, the guard identifies it across providers and ch
 
 ## Configure the addon
 
-On a Linux host reachable from the TV, install Python 3.10 or newer, FFmpeg (with `ffprobe` on the service's `PATH`) and Debian's `iso-codes` data under `/usr/share/iso-codes/json`. On Debian or Ubuntu, the packages are `python3 ffmpeg iso-codes`. The guard uses the Python standard library.
+On a Linux host reachable from the TV, install Python 3.10 or newer. The guard uses the Python standard library.
 
-1. Import [aiostreams-profile.json](aiostreams-profile.json) into your AIOStreams instance and save the profile. It configures Torrentio's raw stream metadata and the Prism formatter used for language information. Copy the profile's manifest URL and remove its final `/manifest.json` to get `AIO_UPSTREAM`.
+1. Import [aiostreams-profile.json](aiostreams-profile.json) into your AIOStreams instance and save the profile. It configures Torrentio's raw stream metadata and the Prism formatter used for release descriptions. Copy the profile's manifest URL and remove its final `/manifest.json` to get `AIO_UPSTREAM`.
 2. Generate two independent keys in a private file. Run this once in Bash. The shell's noclobber setting protects keys from an earlier installation.
 
    ```bash
@@ -48,7 +48,7 @@ On a Linux host reachable from the TV, install Python 3.10 or newer, FFmpeg (wit
 
 ## Tests
 
-Run the offline suite from this directory. It uses synthetic TorBox responses, audio fixtures and a temporary loopback HTTP server.
+Run the offline suite from this directory. It uses synthetic TorBox responses and a temporary loopback HTTP server.
 
 ```sh
 python3 -B -m unittest discover -s tests

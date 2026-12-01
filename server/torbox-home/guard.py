@@ -18,7 +18,6 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from audio import ProbeUnavailable, language, probe_audio, provider_audio
 from discovery import stream_resolution, visual_format, conflicting_movie_year, ProviderFeeds, binge_group, mediafusion_candidates, verified_pack_group
 
 TB = 'https://api.torbox.app/v1/api/'
@@ -259,7 +258,7 @@ class SingleFlight:
 
 class Guard:
     def __init__(self, upstream, base, access, signing, torbox, requester=request, max_mbps=80, metadata_get=public_metadata,
-                 provider_urls=None, provider_reader=None, track_reader=None):
+                 provider_urls=None, provider_reader=None):
         self.upstream = upstream.rstrip('/')
         self.base = base.rstrip('/')
         self.access = access
@@ -269,16 +268,11 @@ class Guard:
         self.feeds = ProviderFeeds(provider_urls or {}, provider_reader or (lambda url: request('GET', url, timeout=12)))
         self.max_mbps = max_mbps
         self.metadata_get = metadata_get
-        self.tracks = {}
-        self.track_lock = threading.Lock()
-        opener = urllib.request.build_opener(NoRedirect())
-        self.track_reader = track_reader or (lambda link, size, filename: probe_audio(link, size, filename, opener))
         self.resolved = {}
         self.resolve_lock = threading.Lock()
         self.file_flights = SingleFlight()
         self.torrent_flights = SingleFlight()
         self.pack_hashes = {}
-        self.track_flights = SingleFlight()
 
     def tb(self, method, path, data=None, multipart=False, timeout=None):
         headers = {'Authorization':'Bearer '+self.torbox}
@@ -308,8 +302,6 @@ class Guard:
             if not hmac.compare_digest(signature,expected):raise ValueError()
             value=json.loads(base64.urlsafe_b64decode(payload+'='*(-len(payload)%4)))
             if value['t'] < time.time():raise Rejected(410,'Refresh the source list')
-            if 'o' not in value:
-                raise Rejected(410, 'Refresh the source list for audio verification')
             if not HASH.fullmatch(value['h']) or not playable(value['f']):raise ValueError()
             return value
         except (ValueError,KeyError,TypeError):
@@ -421,9 +413,6 @@ class Guard:
             if len(names) == 1:
                 candidates.append(({'source': 'Season pack', 'name': stream_resolution(names[0]) or '',
                                     'description': names[0]}, recovered, names[0]))
-        catalog = catalog_record(kind, title_id, self.metadata_get, int(time.monotonic() // 300))
-        original = language(catalog.get('OriginalLanguage' if kind == 'movie' else 'originalLanguage'))
-        allowed = {'en', original} - {None}
         seconds = None
         if any(entry.get('files') for entry in cached.values()):
             runtimes = title_runtimes(kind, title_id, self.metadata_get, int(time.monotonic() // 300))
@@ -431,13 +420,7 @@ class Guard:
         def requested_video(name):
             return playable(name) and not conflicting_movie_year(base_name(name),catalog_movie) and (season is None or episode_matches(name,season,episode))
         candidates.extend(mediafusion_candidates(providers.get('MediaFusion', []), cached, base_name, requested_video))
-        now = time.monotonic()
-        with self.track_lock:
-            known = {key: languages for key, (expires, languages) in self.tracks.items() if expires > now}
-        # One release may be returned by several providers. Only share evidence
-        # across entries for an unambiguous, independently matched TorBox file.
-        eligible_candidates = []
-        claims = {}
+        ranked = []
         for stream, hash_, filename in candidates:
             if hash_ not in cached:
                 continue
@@ -447,19 +430,6 @@ class Guard:
             files = matching_files(catalog_files, wanted)
             if catalog_files and len(files) != 1:
                 continue
-            own = provider_audio(stream['source'], stream.get('description',''))
-            if own and len(files) == 1:
-                claims.setdefault(key, []).append(own)
-            eligible_candidates.append((stream, hash_, filename, key, files, own))
-        ranked = []
-        for stream, hash_, filename, key, files, own in eligible_candidates:
-            if key in known:
-                if not allowed.intersection(known[key] or ()):
-                    continue
-            else:
-                reports = claims.get(key, []) if len(files) == 1 else [own]
-                if stream['source'] != 'Season pack' and (not reports or not all(allowed.intersection(report) for report in reports)):
-                    continue
             size = files[0].get('size') if len(files) == 1 else None
             runtime = None if season is not None and multiple_episodes(filename) else seconds
             bitrate = 0  # Unknown rates sort after every positive measured rate.
@@ -467,7 +437,7 @@ class Guard:
                 bitrate = Fraction(size * 8, runtime)
                 if bitrate > self.max_mbps * 1_000_000:
                     continue
-            token=self.sign({'h':hash_,'f':filename,'s':season,'e':episode,'p':stream['source'],'o':original,'t':int(time.time())+21600})
+            token=self.sign({'h':hash_,'f':filename,'s':season,'e':episode,'p':stream['source'],'t':int(time.time())+21600})
             description = card_description(stream.get('description',''), size, runtime)
             source_id = hashlib.sha256(('\0'.join((stream['source'], *key))).encode()).hexdigest()
             hints = {'filename': filename, 'nuvioSourceId': source_id,
@@ -514,49 +484,16 @@ class Guard:
 
     def resolve(self, token):
         wanted = self.verify(token)
-        file_key = (wanted['h'], base_name(wanted['f']))
-        # Reissued links and multiple providers can identify the same selection.
-        # Keep the requested episode and original-language policy in its key.
-        selection = (*file_key, wanted.get('s'), wanted.get('e'), wanted['o'])
-        return self.file_flights.run(selection, self.resolve_file, wanted, selection, file_key)
+        selection = (wanted['h'], base_name(wanted['f']), wanted.get('s'), wanted.get('e'))
+        return self.file_flights.run(selection, self.resolve_file, wanted, selection)
 
-    def cached_tracks(self, file_key):
-        with self.track_lock:
-            expires, tracks = self.tracks.get(file_key, (0, None))
-        if expires <= time.monotonic():
-            return None
-        if tracks is None:
-            raise Rejected(503, 'Could not verify the selected file audio tracks')
-        return tracks
-
-    def read_file_tracks(self, file_key, link, size, filename):
-        # A concurrent probe may have completed while TorBox resolved this link.
-        tracks = self.cached_tracks(file_key)
-        if tracks is not None:
-            return tracks
-        try:
-            tracks = self.track_reader(link, size, filename)
-        except ProbeUnavailable:
-            tracks = None
-        with self.track_lock:
-            if file_key not in self.tracks and len(self.tracks) >= 512:
-                self.tracks.pop(next(iter(self.tracks)))
-            self.tracks[file_key] = (time.monotonic() + (180 if tracks is None else 21600), tracks)
-        if tracks is None:
-            raise Rejected(503, 'Could not verify the selected file audio tracks')
-        return tracks
-
-    def resolve_file(self, wanted, selection, file_key):
+    def resolve_file(self, wanted, selection):
         now = time.monotonic()
         with self.resolve_lock:
             self.resolved = {k: v for k, v in self.resolved.items() if v[0] > now}
             if selection in self.resolved:
                 return self.resolved[selection][1]
 
-        allowed = {'en', wanted['o']} - {None}
-        tracks = self.cached_tracks(file_key)
-        if tracks is not None and not allowed.intersection(tracks):
-            raise Rejected(409, 'This file has no identified original or English audio track')
         torrent_id, torrent = self.torrent_flights.run(wanted['h'], self.cached_torrent, wanted['h'])
         file=choose_file(torrent.get('files') or [],wanted)
         link=self.tb('GET','torrents/requestdl?'+urllib.parse.urlencode({
@@ -567,10 +504,6 @@ class Guard:
         if (not parsed or parsed.scheme!='https' or not host or parsed.username is not None or parsed.port not in (None,443)
                 or not any(host==d or host.endswith('.'+d) for d in DELIVERY_DOMAINS)):
             raise Rejected(502,'Unexpected TorBox delivery address')
-        if tracks is None:
-            tracks = self.track_flights.run(file_key, self.read_file_tracks, file_key, link, file.get('size'), wanted['f'])
-        if not allowed.intersection(tracks):
-            raise Rejected(409, 'This file has no identified original or English audio track')
         with self.resolve_lock:
             if len(self.resolved) >= 128:
                 self.resolved.pop(next(iter(self.resolved)))

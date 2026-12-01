@@ -33,7 +33,7 @@ class Fake:
 class Tests(unittest.TestCase):
     def setUp(self):
         self.fake=Fake()
-        self.g=guard.Guard('http://aio/private','http://guard','access','signing','fake-key',self.fake, metadata_get=lambda _: {}, track_reader=lambda *_: {'en'})
+        self.g=guard.Guard('http://aio/private','http://guard','access','signing','fake-key',self.fake, metadata_get=lambda _: {})
     def token(self):return self.g.sign({'h':HASH,'f':NAME,'s':1,'e':1,'o':'en','t':int(time.time())+60})
     def test_cached_output_is_http_only_and_does_not_create(self):
         rows=self.g.streams('series','tt123:1:1')['streams']
@@ -80,6 +80,34 @@ class Tests(unittest.TestCase):
         self.assertEqual(row['behaviorHints']['filename'], second)
         self.assertTrue(any('limit=100' in url for _,url,_ in self.fake.calls))
 
+    def test_malformed_row_does_not_suppress_valid_release(self):
+        fake = Fake()
+        fake.raw.extend([dict(fake.raw[0], infoHash='b'*40, description=None),
+                         dict(fake.raw[0], behaviorHints=None)])
+        g=guard.Guard('http://aio','http://guard','access','sign','fake',fake,metadata_get=lambda _: {})
+        self.assertEqual(len(g.streams('series','tt123:1:1')['streams']), 1)
+
+    def test_visual_format_in_provider_display_name(self):
+        from discovery import provider_row
+        from test_discovery import hit
+        for source in ('Comet','MediaFusion'):
+            raw = hit(source)
+            raw['name'] += ' Dolby Vision'
+            stream = provider_row(source,raw)
+            self.assertIn('DV', stream['name'])
+            self.assertEqual(guard.quality_order(stream)[0],2)
+
+    def test_size_inside_four_preferred_tiers_includes_unknown_last(self):
+        def row(name, size):
+            hints={'filename':'Movie.'+name+'.mkv'}
+            if size: hints['videoSize']=size
+            return {'name':'Comet','description':'','behaviorHints':hints}
+        items=[('2160p.REMUX',100),('1080p.DV',300),('2160p.HDR10.WEBRip',None),
+               ('1080p.REMUX',400),('2160p.DV.CAM',30),('2160p.HDR10.WEB-DL',40),('720p.HDR',900),('4320p.DV',100),('SD',None)]
+        rows=sorted([row(*x) for x in items],key=guard.quality_order)
+        self.assertEqual([r['behaviorHints']['videoSize'] if 'videoSize' in r['behaviorHints'] else None for r in rows],
+                         [40,30,None,100,300,400,900,100,None])
+
     def test_uncached_empty(self):
         self.fake.cache={}
         self.assertEqual(self.g.streams('series','tt123:1:1'),{'streams':[]})
@@ -108,20 +136,20 @@ class Tests(unittest.TestCase):
         self.assertIn(b'name="allow_zip"\r\n\r\nfalse',creates[0][2])
         self.assertIn('file_id=2',self.fake.calls[-1][1])
 
-    def test_slow_probe_does_not_block_cached_or_fresh_files(self):
+    def test_slow_download_link_does_not_block_other_files(self):
         slow = NAME.replace('E01', 'E02')
         fresh = NAME.replace('E01', 'E03')
         self.fake.torrent['files'].extend([
             {'id': 3, 'name': slow, 'size': 100}, {'id': 4, 'name': fresh, 'size': 100}])
         started = threading.Event()
         release = threading.Event()
-        def tracks(link, size, filename):
-            if filename == slow:
+        def request(method, url, headers, body):
+            if 'requestdl' in url and 'file_id=3&' in url:
                 started.set()
                 if not release.wait(5):
-                    raise AssertionError('probe was never released')
-            return {'en'}
-        self.g.track_reader = tracks
+                    raise AssertionError('download link was never released')
+            return self.fake(method, url, headers, body)
+        self.g.request = request
         ready = self.token()
         self.g.resolve(ready)
         wanted = self.g.verify(ready)
@@ -143,10 +171,11 @@ class Tests(unittest.TestCase):
 
     def test_slow_success_has_full_cache_lifetime_from_completion(self):
         clock = [10.0]
-        def tracks(*_):
-            clock[0] += 45.0
-            return {'en'}
-        self.g.track_reader = tracks
+        def request(method, url, headers, body):
+            if 'requestdl' in url:
+                clock[0] += 45.0
+            return self.fake(method, url, headers, body)
+        self.g.request = request
         token = self.token()
         with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
             self.g.resolve(token)
@@ -192,76 +221,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
         self.assertEqual(sum('mylist' in url for _, url, _ in self.fake.calls), 1)
 
-    def test_cached_link_obeys_episode_and_original_language_of_each_selection(self):
-        self.g.track_reader = lambda *_: {'pl'}
-        wanted = dict(self.g.verify(self.token()), o='pl')
-        self.assertEqual(self.g.resolve(self.g.sign(wanted)), self.fake.link)
-        for change in ({'o': 'en'}, {'e': 2}):
-            with self.assertRaises(guard.Rejected) as rejected:
-                self.g.resolve(self.g.sign(dict(wanted, **change)))
-            self.assertEqual(rejected.exception.status, 409)
+    def test_existing_links_with_or_without_audio_policy_keep_exact_episode(self):
+        old = self.g.verify(self.token())
+        current = {key: value for key, value in old.items() if key != 'o'}
+        for wanted in (current, old, dict(old, o='pl')):
+            self.assertEqual(self.g.resolve(self.g.sign(wanted)), self.fake.link)
+        with self.assertRaises(guard.Rejected) as rejected:
+            self.g.resolve(self.g.sign(dict(old, e=2)))
+        self.assertEqual(rejected.exception.status, 409)
         self.assertEqual(sum('requestdl' in url for _, url, _ in self.fake.calls), 1)
 
-    def test_original_languages_share_physical_track_evidence_during_resolve(self):
-        started = threading.Event()
-        competing = threading.Event()
-        release_first = threading.Event()
-        release_second = threading.Event()
-        class ObservedFuture(Future):
-            def result(self, timeout=None):
-                competing.set()
-                return super().result(timeout)
-        def tracks(*_):
-            if not started.is_set():
-                started.set()
-                if not release_first.wait(5):
-                    raise AssertionError('first probe was never released')
-                return {'pl'}
-            competing.set()
-            if not release_second.wait(5):
-                raise AssertionError('second probe was never released')
-            raise guard.ProbeUnavailable
-        self.g.metadata_get = lambda _: [{'imdbId': 'tt123', 'originalLanguage': 'pol'}]
-        wanted = self.g.verify(self.token())
-        with patch.object(self.g, 'track_reader', side_effect=tracks) as probe, \
-                patch('guard.Future', ObservedFuture), ThreadPoolExecutor(max_workers=2) as pool:
-            original = pool.submit(self.g.resolve, self.g.sign(dict(wanted, o='pl')))
-            try:
-                self.assertTrue(started.wait(2))
-                english = pool.submit(self.g.resolve, self.g.sign(dict(wanted, o='en')))
-                self.assertTrue(competing.wait(2))
-                release_first.set()
-                self.assertEqual(original.result(timeout=2), self.fake.link)
-            finally:
-                release_first.set()
-                release_second.set()
-            with self.assertRaises(guard.Rejected) as rejected:
-                english.result(timeout=2)
-            self.assertEqual(rejected.exception.status, 409)
-            self.assertEqual(probe.call_count, 1)
-        self.assertEqual(len(self.g.streams('series', 'tt123:1:1')['streams']), 1)
-
-    def test_inflight_link_request_reuses_probe_that_completed_during_request(self):
-        started = threading.Event()
-        release = threading.Event()
-        def request(method, url, headers, body):
-            if 'requestdl' in url and not started.is_set():
-                started.set()
-                if not release.wait(5):
-                    raise AssertionError('download link request was never released')
-            return self.fake(method, url, headers, body)
-        self.g.request = request
-        token = self.token()
-        other_policy = self.g.sign(dict(self.g.verify(token), o='pl'))
-        with patch.object(self.g, 'track_reader', side_effect=[{'en'}, guard.ProbeUnavailable]), \
-                ThreadPoolExecutor(max_workers=1) as pool:
-            delayed = pool.submit(self.g.resolve, token)
-            try:
-                self.assertTrue(started.wait(2))
-                self.assertEqual(self.g.resolve(other_policy), self.fake.link)
-            finally:
-                release.set()
-            self.assertEqual(delayed.result(timeout=2), self.fake.link)
+    def test_movie_play_lists_and_resolves_independently_of_audio_metadata(self):
+        filename = 'Musical.2017.1080p.mkv'
+        self.fake.torrent['files'][0]['name'] = filename
+        self.fake.cache[HASH]['files'] = [{'name': filename, 'size': 1000}]
+        self.fake.raw[0]['behaviorHints']['filename'] = filename
+        for description in ('', '📝 🇬🇧', '🗣️ 🇵🇱', '🗣️ 🇬🇧'):
+            with self.subTest(description=description):
+                self.fake.raw[0]['description'] = description
+                row, = self.g.streams('movie', 'tt123')['streams']
+                token = row['url'].rsplit('/', 1)[1]
+                self.assertNotIn('o', self.g.verify(token))
+                self.assertEqual(self.g.resolve(token), self.fake.link)
+        self.assertFalse(any(url == self.fake.link for _, url, _ in self.fake.calls))
 
     def test_failed_resolve_can_retry_same_selection(self):
         token = self.token()

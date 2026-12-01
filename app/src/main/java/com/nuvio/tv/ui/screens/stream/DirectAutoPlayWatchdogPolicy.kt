@@ -4,6 +4,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 internal object DirectAutoPlayWatchdogPolicy {
+    fun fallBackToPicker(state: StreamScreenUiState) = state.copy(
+        isLoading = false,
+        isDirectAutoPlayFlow = false,
+        showDirectAutoPlayOverlay = false,
+        externalPlayerOverlayVisible = false,
+        autoPlayStream = null,
+        autoPlayPlaybackInfo = null,
+        directAutoPlayMessage = null
+    )
+
     suspend fun awaitForeground(hostInForeground: StateFlow<Boolean>) {
         hostInForeground.first { it }
     }

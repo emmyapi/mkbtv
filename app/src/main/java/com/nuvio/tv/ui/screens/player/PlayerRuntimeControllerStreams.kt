@@ -3,15 +3,17 @@ package com.nuvio.tv.ui.screens.player
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.StreamAutoPlayMode
-import com.nuvio.tv.data.local.StreamAutoPlaySource
 import com.nuvio.tv.data.local.toTrackPreference
+import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonStreams
+import com.nuvio.tv.domain.model.HOUSEHOLD_ADDON
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
 import com.nuvio.tv.domain.model.StreamDebridCacheState
@@ -19,6 +21,7 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
+import com.nuvio.tv.ui.screens.stream.HouseholdAutoPlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -1260,7 +1263,8 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(video: Video, forceRe
 internal fun PlayerRuntimeController.loadStreamsForEpisode(
     video: Video,
     forceRefresh: Boolean,
-    manualSelection: Boolean
+    manualSelection: Boolean,
+    freshGroups: List<AddonStreams>? = null
 ) {
     streamRepository.setLocalPluginSearchPaused(false)
     val type = contentType
@@ -1283,8 +1287,8 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
         }
         val autoPlaySettings = playerSettings?.takeIf { it.streamAutoPlayMode != StreamAutoPlayMode.MANUAL }
         val state = _uiState.value
-        val hasCachedPayload = state.episodeAllStreams.isNotEmpty() || state.episodeStreamsError != null
-        if (!forceRefresh && requestKey == episodeStreamsCacheRequestKey && hasCachedPayload) {
+        val resetRows = shouldResetEpisodePickerRows(requestKey != episodeStreamsCacheRequestKey, forceRefresh, freshGroups)
+        if (!resetRows && (state.episodeAllStreams.isNotEmpty() || state.episodeStreamsError != null)) {
             if (autoPlaySettings != null) {
                 val selectedStream = selectEpisodeAutoPlayStream(
                     video = video,
@@ -1313,19 +1317,17 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             return@launch
         }
 
-        val targetChanged = requestKey != episodeStreamsCacheRequestKey
         episodeStreamsCacheRequestKey = requestKey
-        val previousAddonFilter = _uiState.value.episodeSelectedAddonFilter
         _uiState.update {
             it.copy(
                 showEpisodeStreams = autoPlaySettings == null,
                 isLoadingEpisodeStreams = true,
                 episodeStreamsError = null,
-                episodeAllStreams = if (forceRefresh || targetChanged) emptyList() else it.episodeAllStreams,
-                episodeSelectedAddonFilter = if (forceRefresh || targetChanged) null else it.episodeSelectedAddonFilter,
-                episodeFilteredStreams = if (forceRefresh || targetChanged) emptyList() else it.episodeFilteredStreams,
-                episodeAvailableAddons = if (forceRefresh || targetChanged) emptyList() else it.episodeAvailableAddons,
-                episodeSourceChips = if (forceRefresh || targetChanged) emptyList() else it.episodeSourceChips,
+                episodeAllStreams = if (resetRows) emptyList() else it.episodeAllStreams,
+                episodeSelectedAddonFilter = if (resetRows) null else it.episodeSelectedAddonFilter,
+                episodeFilteredStreams = if (resetRows) emptyList() else it.episodeFilteredStreams,
+                episodeAvailableAddons = if (resetRows) emptyList() else it.episodeAvailableAddons,
+                episodeSourceChips = if (resetRows) emptyList() else it.episodeSourceChips,
                 episodeStreamsForVideoId = video.id,
                 episodeStreamsSeason = video.season,
                 episodeStreamsEpisode = video.episode,
@@ -1354,7 +1356,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             episode = video.episode,
             forceRefresh = forceRefresh,
             priorityBingeGroup = currentStreamBingeGroup
-        ).collect { result ->
+        ).withEpisodePickerResults(freshGroups).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, installedAddonOrder, preferredServerNames)
@@ -1433,18 +1435,44 @@ private suspend fun PlayerRuntimeController.selectEpisodeAutoPlayStream(
     settings: PlayerSettings,
     streams: List<Stream>
 ): Stream? {
-    val installedAddonNames = streamAddonsFor(video.id).map { it.displayName }.toSet()
-    return StreamAutoPlaySelector.selectAutoPlayStream(
+    val installedAddons = streamAddonsFor(video.id)
+    val selected = StreamAutoPlaySelector.selectAutoPlayStream(
         streams = streams,
         mode = settings.streamAutoPlayMode,
         regexPattern = settings.streamAutoPlayRegex,
         source = settings.streamAutoPlaySource,
-        installedAddonNames = installedAddonNames,
+        installedAddonNames = installedAddons.map { it.displayName }.toSet(),
         selectedAddons = settings.streamAutoPlaySelectedAddons,
         selectedPlugins = settings.streamAutoPlaySelectedPlugins,
         preferredBingeGroup = currentStreamBingeGroup,
         preferBingeGroupInSelection = settings.streamAutoPlayPreferBingeGroupForNextEpisode
+    ) ?: return null
+    return verifyEpisodeAutoPlay(video, selected, streams, installedAddons, settings)
+}
+
+private suspend fun PlayerRuntimeController.verifyEpisodeAutoPlay(
+    video: Video,
+    selected: Stream,
+    offers: List<Stream>,
+    installedAddons: List<Addon>,
+    settings: PlayerSettings
+): Stream? {
+    if (selected.addonName != HOUSEHOLD_ADDON) return selected
+    val rememberedId = contentType?.let { type ->
+        streamLinkCacheDataStore.getManualChoice(profileId, "${type.lowercase()}|${video.id}")
+    }
+    val verified = HouseholdAutoPlay.forEpisodePlayback(
+        first = selected,
+        offers = offers,
+        installedAddons = installedAddons,
+        settings = settings,
+        currentGroup = currentStreamBingeGroup,
+        rememberedId = rememberedId
     )
+    if (verified == null) {
+        Toast.makeText(context, com.nuvio.tv.R.string.household_autoplay_unverified, Toast.LENGTH_SHORT).show()
+    }
+    return verified
 }
 
 private fun PlayerRuntimeController.launchEpisodeDebridPreparationIfNeeded(
@@ -1880,7 +1908,11 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     fetchSkipIntervals(contentId, currentSeason, currentEpisode)
 }
 
-internal fun PlayerRuntimeController.showEpisodeStreamPicker(video: Video, forceRefresh: Boolean = true) {
+internal fun PlayerRuntimeController.showEpisodeStreamPicker(
+    video: Video,
+    forceRefresh: Boolean = true,
+    freshGroups: List<AddonStreams>? = null
+) {
     _uiState.update {
         it.copy(
             showEpisodesPanel = true,
@@ -1897,7 +1929,7 @@ internal fun PlayerRuntimeController.showEpisodeStreamPicker(video: Video, force
         )
     }
     loadEpisodesIfNeeded()
-    loadStreamsForEpisode(video = video, forceRefresh = forceRefresh)
+    loadStreamsForEpisode(video, forceRefresh, manualSelection = true, freshGroups = freshGroups)
 }
 
 internal suspend fun PlayerRuntimeController.resolveYouTubeStream(stream: Stream): Stream? {
@@ -2031,18 +2063,8 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             } else {
                 playerSettingsDataStore.playerSettings.first()
             }
-            val shouldAutoSelectInManualMode =
-                playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL &&
-                    (
-                        playerSettings.streamAutoPlayNextEpisodeEnabled ||
-                            playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode
-                        )
-            val bingeGroupOnlyManualMode =
-                shouldAutoSelectInManualMode &&
-                    (!playerSettings.streamAutoPlayNextEpisodeEnabled ||
-                        !playerSettings.streamAutoPlayNextEpisodeFallbackEnabled) &&
-                    playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode
-            if (playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL && !shouldAutoSelectInManualMode) {
+            val selectionSettings = playerSettings.forNextEpisodeAutoPlay()
+            if (selectionSettings == null) {
                 _uiState.update {
                     it.copy(
                         postPlayMode = null,
@@ -2056,31 +2078,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             val installedAddons = streamAddonsFor(nextVideo.id)
             val installedAddonOrder = installedAddons.map { it.displayName }
             val preferredServerNames = serverStreams.preferredSourceNames(type, nextVideo.id)
-            val effectiveMode = if (shouldAutoSelectInManualMode) {
-                StreamAutoPlayMode.FIRST_STREAM
-            } else {
-                playerSettings.streamAutoPlayMode
-            }
-            val effectiveSource = if (shouldAutoSelectInManualMode) {
-                StreamAutoPlaySource.ALL_SOURCES
-            } else {
-                playerSettings.streamAutoPlaySource
-            }
-            val effectiveSelectedAddons = if (shouldAutoSelectInManualMode) {
-                emptySet()
-            } else {
-                playerSettings.streamAutoPlaySelectedAddons
-            }
-            val effectiveSelectedPlugins = if (shouldAutoSelectInManualMode) {
-                emptySet()
-            } else {
-                playerSettings.streamAutoPlaySelectedPlugins
-            }
-            val effectiveRegex = if (shouldAutoSelectInManualMode) {
-                ""
-            } else {
-                playerSettings.streamAutoPlayRegex
-            }
+            val bingeGroupOnly = selectionSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
             var selectedStream: Stream? = null
             var lastSuccessData: List<AddonStreams>? = null
             var autoSelectTriggered = false
@@ -2099,19 +2097,19 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 val allStreams = orderedStreams.flatMap { it.streams }
                 return StreamAutoPlaySelector.selectAutoPlayStream(
                     streams = allStreams,
-                    mode = effectiveMode,
-                    regexPattern = effectiveRegex,
-                    source = effectiveSource,
+                    mode = selectionSettings.streamAutoPlayMode,
+                    regexPattern = selectionSettings.streamAutoPlayRegex,
+                    source = selectionSettings.streamAutoPlaySource,
                     installedAddonNames = installedAddonOrder.toSet(),
-                    selectedAddons = effectiveSelectedAddons,
-                    selectedPlugins = effectiveSelectedPlugins,
+                    selectedAddons = selectionSettings.streamAutoPlaySelectedAddons,
+                    selectedPlugins = selectionSettings.streamAutoPlaySelectedPlugins,
                     preferredBingeGroup = if (playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode) {
                         currentStreamBingeGroup
                     } else {
                         null
                     },
                     preferBingeGroupInSelection = playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode,
-                    bingeGroupOnly = bingeGroupOnlyManualMode
+                    bingeGroupOnly = bingeGroupOnly
                 )
             }
 
@@ -2146,12 +2144,12 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 // Early fallback: binge group alone
                 return StreamAutoPlaySelector.selectAutoPlayStream(
                     streams = allStreams,
-                    mode = effectiveMode,
-                    regexPattern = effectiveRegex,
-                    source = effectiveSource,
+                    mode = selectionSettings.streamAutoPlayMode,
+                    regexPattern = selectionSettings.streamAutoPlayRegex,
+                    source = selectionSettings.streamAutoPlaySource,
                     installedAddonNames = installedAddonOrder.toSet(),
-                    selectedAddons = effectiveSelectedAddons,
-                    selectedPlugins = effectiveSelectedPlugins,
+                    selectedAddons = selectionSettings.streamAutoPlaySelectedAddons,
+                    selectedPlugins = selectionSettings.streamAutoPlaySelectedPlugins,
                     preferredBingeGroup = currentStreamBingeGroup,
                     preferBingeGroupInSelection = true,
                     bingeGroupOnly = true
@@ -2159,6 +2157,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             }
 
             fun tryFilenameOnly(data: List<AddonStreams>): Stream? {
+                if (bingeGroupOnly) return null
                 val nextFilename = com.nuvio.tv.core.player.FilenameEpisodeMatcher.buildNextFilename(
                     filename = currentFilename.orEmpty(),
                     currentSeason = _uiState.value.currentSeason,
@@ -2269,7 +2268,12 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 innerJob.cancel()
             }
 
-            val streamToPlay = selectedStream?.let {
+            val verifiedSelection = selectedStream?.let { selected ->
+                verifyEpisodeAutoPlay(
+                    nextVideo, selected, lastSuccessData.orEmpty().flatMap { it.streams }, installedAddons, selectionSettings
+                )
+            }
+            val streamToPlay = verifiedSelection?.let {
                 resolveDirectDebridStreamIfNeeded(it, nextVideo.season, nextVideo.episode)
             }
             if (streamToPlay != null) {
@@ -2307,9 +2311,13 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                         postPlayDismissedForCurrentEpisode = true,
                     )
                 }
+                val freshGroups = if (selectedStream?.addonName == HOUSEHOLD_ADDON && verifiedSelection == null) {
+                    lastSuccessData?.takeIf { groups -> groups.any { it.streams.isNotEmpty() } }
+                } else null
                 showEpisodeStreamPicker(
                     video = nextVideo,
-                    forceRefresh = lastError != null || selectedStream != null
+                    forceRefresh = freshGroups == null && (lastError != null || verifiedSelection != null),
+                    freshGroups = freshGroups
                 )
             }
         } catch (e: CancellationException) {

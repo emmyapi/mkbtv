@@ -2,6 +2,8 @@
 
 This optional mkbtv playback addon checks source metadata against your TorBox cache. It verifies the selected file and its audio tracks before redirecting the player to TorBox. It requires an English or original-language audio track. The guard requests cached files only and caps estimated bitrate at 80 Mbit/s by default.
 
+The source list starts with the highest average bitrate within the cap. The guard calculates that rate from the selected file's byte count and the catalog runtime for the movie or episode. Sources with an unknown rate follow those with a calculated rate. Ties use the existing tiers (4K HDR/DV, other 4K, 1080 HDR/DV, other 1080, remaining resolutions), then verified file size. When TorBox supplies a nonempty file list, the selected video must match exactly one entry.
+
 ## Configure the addon
 
 On a Linux host reachable from the TV, install Python 3.10 or newer, FFmpeg (with `ffprobe` on the service's `PATH`) and Debian's `iso-codes` data under `/usr/share/iso-codes/json`. On Debian or Ubuntu, the packages are `python3 ffmpeg iso-codes`. The guard uses the Python standard library.

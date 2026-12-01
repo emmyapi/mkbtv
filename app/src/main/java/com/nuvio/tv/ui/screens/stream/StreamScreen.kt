@@ -301,14 +301,15 @@ fun StreamScreen(
         }
         val playbackInfo = viewModel.resolveAutoPlayForPlayback(stream)
         if (playbackInfo == null) {
-            viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+            val pending = viewModel.uiState.value.autoPlayStream
+            if (pending == null || pending == stream) viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
             return@LaunchedEffect
         }
         // Torrent streams have url == null but carry an infoHash; navigation
         // builds a torrent:// sentinel URL downstream.
         if (playbackInfo.url != null || (playbackInfo.isTorrent && playbackInfo.infoHash != null)) {
             viewModel.awaitStreamLinkCacheSave()
-            routeAutoPlay(playbackInfo)
+            if (viewModel.uiState.value.autoPlayStream == stream) routeAutoPlay(playbackInfo)
         }
     }
 

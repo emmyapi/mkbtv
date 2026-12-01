@@ -74,7 +74,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val TAG = "StreamScreenViewModel"
 private const val DIRECT_AUTOPLAY_HARD_TIMEOUT_MS = 60_000L
@@ -1026,16 +1025,8 @@ class StreamScreenViewModel @Inject constructor(
                     }
                     if (!resolvedAutoPlayTarget || phantomStuck) {
                         directAutoPlayFlowEnabledForSession = false
-                        updateUiStateIfChanged {
-                            it.copy(
-                                isLoading = false,
-                                isDirectAutoPlayFlow = false,
-                                showDirectAutoPlayOverlay = false,
-                                externalPlayerOverlayVisible = false,
-                                autoPlayPlaybackInfo = null,
-                                directAutoPlayMessage = null
-                            )
-                        }
+                        autoPlayHandledForSession = true
+                        updateUiStateIfChanged(DirectAutoPlayWatchdogPolicy::fallBackToPicker)
                         externalPlaybackTracker.releaseAutoNextOverlay(forceRelease = true)
                         streamLoadInner.cancel()
                         markRemainingSourceChipsAsError()
@@ -1329,24 +1320,12 @@ class StreamScreenViewModel @Inject constructor(
     suspend fun resolveAutoPlayForPlayback(stream: Stream): StreamPlaybackInfo? {
         if (stream.addonName != HOUSEHOLD_ADDON) return resolveStreamForPlayback(stream)
         val addons = addonRepository.getInstalledAddons().first().enabledAddons()
-        val base = addons.singleOrNull { it.displayName == HOUSEHOLD_ADDON && it.id == "local.mkb.torboxhome" }
-            ?.baseUrl?.toHttpUrlOrNull()
         val settings = playerSettingsDataStore.playerSettings.first()
         val group = if (settings.streamAutoPlayPreferBingeGroupForNextEpisode && settings.streamAutoPlayReuseBingeGroup) {
             contentId?.let { bingeGroupCacheDataStore.get(it) }
         } else null
-        val verified = base?.let {
-            kotlinx.coroutines.withTimeoutOrNull(45_000L) {
-                HouseholdAutoPlay.verify(
-                    first = stream,
-                    offers = _uiState.value.allStreams,
-                    base = it,
-                    settings = settings,
-                    installedAddonNames = addons.map { addon -> addon.displayName }.toSet(),
-                    preferredGroup = group
-                )
-            }
-        }
+        val verified = HouseholdAutoPlay.forPlayback(stream, _uiState.value.allStreams, addons, settings, group)
+        if (_uiState.value.autoPlayStream != stream) return null
         if (verified == null) {
             updateUiStateIfChanged { it.copy(playbackErrorMessage = context.getString(R.string.household_autoplay_unverified)) }
             return null

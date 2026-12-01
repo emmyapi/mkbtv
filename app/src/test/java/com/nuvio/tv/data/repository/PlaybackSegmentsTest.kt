@@ -30,7 +30,7 @@ class PlaybackSegmentsTest {
             TheIntroDbInterval(1_125_000, null, 0.98, 9)))
 
     @Test fun durationAndCommunityVotesNeedBoundariesFromThisFile() {
-        val marks = media.intervalsFor(movie, duration)
+        val marks = media.segmentsFor(movie, duration).intervals
         val boundaries = listOf(0L, 35_100L, 1_000_000L, 1_100_000L, 1_125_000L)
         val aligned = marks.map { it.checkEdition(duration, boundaries) }
         assertEquals(3, aligned.count { it.automatic })
@@ -41,13 +41,13 @@ class PlaybackSegmentsTest {
         assertFalse(marks.first().copy(submissions = 2).checkEdition(duration, boundaries).automatic)
         assertFalse(marks.first().copy(confidence = 0.8).checkEdition(duration, boundaries).automatic)
         assertFalse(marks.first().checkEdition(duration + 2000, boundaries).automatic)
-        assertTrue(media.intervalsFor(movie, duration + 300_001).isEmpty())
-        assertTrue(media.copy(groupDuration = null).intervalsFor(movie, duration).isEmpty())
-        assertTrue(media.intervalsFor(episode, duration).isEmpty())
+        assertTrue(media.segmentsFor(movie, duration + 300_001).intervals.isEmpty())
+        assertTrue(media.copy(groupDuration = null).segmentsFor(movie, duration).intervals.isEmpty())
+        assertTrue(media.segmentsFor(episode, duration).intervals.isEmpty())
     }
 
     @Test fun aBroadChapterCannotSwallowTheSceneBetweenSeparateCredits() {
-        val marks = media.intervalsFor(movie, duration)
+        val marks = media.segmentsFor(movie, duration).intervals
         val broad = SkipInterval(1000.0, 1200.0, "outro", "chapters")
         val merged = mergeSkipIntervals(marks, listOf(broad), true)
         assertEquals(1100.0, findActiveSkipInterval(merged, 1_050_000)!!.endTime, 0.0)
@@ -55,6 +55,16 @@ class PlaybackSegmentsTest {
         assertEquals(1125.0, findActiveSkipInterval(merged, 1_130_000)!!.startTime, 0.0)
         assertEquals(1_125_000L, terminalCreditsTriggerMs(merged, duration))
         assertEquals(duration, terminalCreditsTriggerMs(marks, duration))
+    }
+
+    @Test fun explicitNoIntroProtectsOnlyTheMatchingEditionAndCategory() {
+        val noIntro = media.copy(intro = listOf(TheIntroDbInterval(null, 0, 0.94, 3)))
+        val lower = listOf(SkipInterval(0.0, 40.0, "op", "aniskip"), SkipInterval(42.0, 71.0, "recap", "introdb"))
+        val matched = noIntro.segmentsFor(movie, duration).withFallback(lower)
+        assertFalse(matched.any { it.type == "op" })
+        assertTrue(matched.any { it.type == "recap" })
+        assertTrue(noIntro.copy(intro = emptyList()).segmentsFor(movie, duration).withFallback(lower).contains(lower[0]))
+        assertTrue(noIntro.segmentsFor(movie, duration + 2_500).withFallback(lower).contains(lower[0]))
     }
 
     @Test fun mappedAnimeEpisodeKeepsTvdbCoordinateSpaceForReadsAndWrites() = runBlocking {
@@ -93,7 +103,7 @@ class PlaybackSegmentsTest {
                 .addConverterFactory(MoshiConverterFactory.create(moshi)).build().create(TheIntroDbApi::class.java)
             val repo = SkipIntroRepository(mockk(), mockk(), mockk(), mockk(), mockk(), api, mockk())
             server.enqueue(MockResponse().setBody("""{"tvdb_id":42,"type":"tv","season":0,"episode":1,"group_duration_ms":1200000,"intro":[{"start_ms":null,"end_ms":35001,"confidence":0.95,"submission_count":4}]}"""))
-            assertEquals(35.001, repo.primaryIntervals(episode, duration).single().endTime, 0.0)
+            assertEquals(35.001, repo.primarySegments(episode, duration).intervals.single().endTime, 0.0)
             val read = server.takeRequest(1, TimeUnit.SECONDS)!!
             val url = read.requestUrl!!
             assertEquals("/v4/media", url.encodedPath)

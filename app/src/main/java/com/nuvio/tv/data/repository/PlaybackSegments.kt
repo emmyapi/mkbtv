@@ -42,22 +42,40 @@ enum class SegmentKind(val wire: String, val maximumMs: Long) {
     RECAP("recap", 1_200_000), INTRO("intro", 300_000), CREDITS("credits", 1_800_000)
 }
 
-internal fun TheIntroDbMedia.intervalsFor(target: SegmentMedia, duration: Long): List<SkipInterval> {
+internal data class EditionSegments(
+    val intervals: List<SkipInterval> = emptyList(),
+    val absent: Set<String> = emptySet()
+) {
+    fun withFallback(fallback: List<SkipInterval>): List<SkipInterval> =
+        mergeSegmentSources(intervals, fallback.filterNot { (segmentCategory(it.type) ?: it.type) in absent })
+}
+
+internal fun TheIntroDbMedia.segmentsFor(target: SegmentMedia, duration: Long): EditionSegments {
     if (duration <= 0 || target.type != type || target.season != season || target.episode != episode ||
-        tvdb <= 0 || (target.tvdb != null && target.tvdb != tvdb)) return emptyList()
+        tvdb <= 0 || (target.tvdb != null && target.tvdb != tvdb)) return EditionSegments()
     // The server can return a popular, unrelated cut when no group is within five minutes.
-    if (groupDuration == null || groupDuration <= 0 || abs(groupDuration - duration) > 300_000) return emptyList()
-    fun intervals(items: List<TheIntroDbInterval>, type: String, openStart: Boolean): List<SkipInterval> =
-        items.mapNotNull { item ->
+    if (groupDuration == null || groupDuration <= 0 || abs(groupDuration - duration) > 300_000) return EditionSegments()
+    val absent = mutableSetOf<String>()
+    fun intervals(items: List<TheIntroDbInterval>, type: String, openStart: Boolean): List<SkipInterval> {
+        // An omitted category has no observations. Explicit zero boundaries describe an
+        // absent category for this release. A positive or malformed row cannot confirm absence.
+        if (abs(groupDuration - duration) <= 1_000 && items.isNotEmpty() && items.all {
+                (it.start ?: 0L) == 0L && (it.end ?: 0L) == 0L && (it.submissions ?: 0) > 0
+            }) {
+            absent.add(segmentCategory(type) ?: type)
+        }
+        return items.mapNotNull { item ->
             val start = item.start ?: if (openStart) 0L else return@mapNotNull null
             val end = item.end ?: if (!openStart) duration else return@mapNotNull null
             if (start !in 0 until end || end > duration || (item.end == null && start == 0L)) return@mapNotNull null
             SkipInterval(start / 1000.0, end / 1000.0, type, "theintrodb",
                 confidence = item.confidence, submissions = item.submissions, groupDurationMs = groupDuration)
         }
-    return intervals(intro, "intro", true) + intervals(recap, "recap", true) +
+    }
+    val marks = intervals(intro, "intro", true) + intervals(recap, "recap", true) +
         intervals(credits, if (type == "movie") "movie-credits" else "outro", false) +
         intervals(preview, "preview", false)
+    return EditionSegments(marks, absent)
 }
 
 // Equal running times can still describe different cuts. Require independent boundaries from

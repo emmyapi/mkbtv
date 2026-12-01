@@ -68,14 +68,14 @@ class SkipIntroRepository @Inject constructor(
 ) {
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
 
-    internal suspend fun primaryIntervals(target: SegmentMedia, duration: Long): List<SkipInterval> =
+    internal suspend fun primarySegments(target: SegmentMedia, duration: Long): EditionSegments =
         try {
             primary.media(target.imdb, target.tmdb, target.tvdb, target.season, target.episode, duration)
-                .body()?.intervalsFor(target, duration).orEmpty()
+                .body()?.segmentsFor(target, duration) ?: EditionSegments()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            emptyList()
+            EditionSegments()
         }
 
     internal suspend fun submit(key: String, body: SegmentSubmission): SubmissionResult =

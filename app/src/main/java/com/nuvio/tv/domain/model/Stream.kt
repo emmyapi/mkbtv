@@ -203,7 +203,9 @@ data class HouseholdSourceMark(
     val played: Boolean = false,
     val pack: Boolean = false,
     val packOffer: Boolean = false,
-    val unavailable: String? = null
+    val unavailable: String? = null,
+    val hasChosen: Boolean = false,
+    val migrateLegacy: Boolean = false
 ) {
     val priority: Int get() = when {
         chosen -> 0

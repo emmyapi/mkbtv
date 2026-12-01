@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.ui.screens.stream.householdManualSourceId
 import com.nuvio.tv.core.player.householdMedia
 import com.nuvio.tv.core.player.householdSource
 import com.nuvio.tv.core.player.preferredHouseholdOffers
@@ -160,7 +161,7 @@ internal fun PlayerRuntimeController.showSourcesPanel() {
 }
 
 internal fun PlayerRuntimeController.buildSourceRequestKey(type: String, videoId: String, season: Int?, episode: Int?): String {
-    return "$type|$videoId|${season ?: -1}|${episode ?: -1}"
+    return "$type|$videoId|${season ?: -1}|${episode ?: -1}|${householdProfileSync.sourceRevision(profileId)}"
 }
 
 private data class SourceStreamsRequest(
@@ -782,7 +783,7 @@ private fun PlayerRuntimeController.persistSelectedStreamForReuse(
     url: String,
     headers: Map<String, String>
 ) {
-    if (!streamReuseLastLinkEnabled || stream.serverTarget != null) return
+    if (!streamReuseLastLinkEnabled || stream.serverTarget != null || stream.addonName == HOUSEHOLD_ADDON) return
 
     val key = streamCacheKey ?: return
     val streamName = (stream.name?.takeIf { it.isNotBlank() } ?: stream.addonName)?.takeIf { it.isNotBlank() }
@@ -1273,7 +1274,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(video: Video) {
 }
 
 internal fun PlayerRuntimeController.buildEpisodeRequestKey(type: String, video: Video): String {
-    return "$type|${video.id}|${video.season ?: -1}|${video.episode ?: -1}"
+    return buildSourceRequestKey(type, video.id, video.season, video.episode)
 }
 
 internal fun PlayerRuntimeController.loadStreamsForEpisode(video: Video, forceRefresh: Boolean) {
@@ -1492,7 +1493,10 @@ private suspend fun PlayerRuntimeController.verifyEpisodeAutoPlay(
     if (verified == null) {
         Toast.makeText(context, com.nuvio.tv.R.string.household_autoplay_unverified, Toast.LENGTH_SHORT).show()
     }
-    return verified
+    return if (verified != null && !verified.householdMark.hasChosen && rememberedId != null &&
+        verified.householdManualSourceId() == rememberedId) {
+        verified.copy(householdMark = verified.householdMark.copy(migrateLegacy = true))
+    } else verified
 }
 
 private fun PlayerRuntimeController.launchEpisodeDebridPreparationIfNeeded(
@@ -1760,7 +1764,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             currentVideoId = currentVideoId,
             currentEpisodeTitle = currentEpisodeTitle,
             currentStreamName = stream.name ?: stream.addonName,
-            pendingHouseholdSource = stream.householdSource(explicit = !isAutoPlay),
+            pendingHouseholdSource = stream.householdSource(explicit = !isAutoPlay || stream.householdMark.migrateLegacy),
             playingHouseholdSource = null,
             currentStreamUrl = playbackUrl,
             currentStreamInfoHash = stream.infoHash ?: stream.clientResolve?.infoHash,
@@ -2109,6 +2113,15 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             // finishes, so the waiting code below resumes without polling.
             val searchSettled = CompletableDeferred<Unit>()
 
+            val continuingHousehold = _uiState.value.currentStreamAddonName == HOUSEHOLD_ADDON
+            fun preferredFile(streams: List<Stream>): Stream? = streams.preferredHouseholdOffers().firstOrNull { offer ->
+                offer.householdManualSourceId()?.let { id ->
+                    com.nuvio.tv.ui.screens.stream.selectRememberedHouseholdSource(
+                        listOf(offer), id, selectionSettings, installedAddonOrder.toSet()
+                    )
+                } != null
+            }
+
             fun trySelectStream(data: List<AddonStreams>): Stream? {
                 val orderedStreams = StreamAutoPlaySelector.orderAddonStreams(
                     data.withoutAddonsWhenContinuingPlugin(currentStreamBingeGroup),
@@ -2116,6 +2129,10 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     preferredServerNames
                 )
                 val allStreams = orderedStreams.flatMap { it.streams }
+                preferredFile(allStreams)?.let { return it }
+                val unverifiedGroup = currentStreamBingeGroup.takeUnless {
+                    continuingHousehold && allStreams.any { stream -> stream.behaviorHints?.nuvioTorrentId != null }
+                }
                 return StreamAutoPlaySelector.selectAutoPlayStream(
                     streams = allStreams,
                     mode = selectionSettings.streamAutoPlayMode,
@@ -2125,7 +2142,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     selectedAddons = selectionSettings.streamAutoPlaySelectedAddons,
                     selectedPlugins = selectionSettings.streamAutoPlaySelectedPlugins,
                     preferredBingeGroup = if (playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode) {
-                        currentStreamBingeGroup
+                        unverifiedGroup
                     } else {
                         null
                     },
@@ -2142,6 +2159,9 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     preferredServerNames
                 )
                 val allStreams = orderedStreams.flatMap { it.streams }
+                preferredFile(allStreams)?.let { return it }
+                if (continuingHousehold && (allStreams.none { it.addonName == HOUSEHOLD_ADDON } ||
+                        allStreams.any { it.behaviorHints?.nuvioTorrentId != null })) return null
                 // Early: binge group + filename match (most precise)
                 val nextFilename = com.nuvio.tv.core.player.FilenameEpisodeMatcher.buildNextFilename(
                     filename = currentFilename.orEmpty(),
@@ -2178,7 +2198,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             }
 
             fun tryFilenameOnly(data: List<AddonStreams>): Stream? {
-                if (bingeGroupOnly) return null
+                if (bingeGroupOnly || continuingHousehold) return null
                 val nextFilename = com.nuvio.tv.core.player.FilenameEpisodeMatcher.buildNextFilename(
                     filename = currentFilename.orEmpty(),
                     currentSeason = _uiState.value.currentSeason,

@@ -36,7 +36,8 @@ data class HouseholdSource(
     val label: String,
     val seasonPack: Boolean = false,
     val explicit: Boolean = false,
-    val at: Long = System.currentTimeMillis()
+    val at: Long = System.currentTimeMillis(),
+    val migrate: Boolean? = null
 )
 
 private val sourceId = Regex("[A-Za-z0-9_:.-]{1,256}")

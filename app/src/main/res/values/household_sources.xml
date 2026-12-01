@@ -6,4 +6,5 @@
     <string name="household_same_pack">Same season pack</string>
     <string name="household_unknown_rate">Unknown bitrate</string>
     <string name="household_last_missing">Last source unavailable · %1$s</string>
+    <string name="household_measured_rate">%1$.1f Mbit/s</string>
 </resources>

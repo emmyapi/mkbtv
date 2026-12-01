@@ -62,6 +62,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.g.streams('series','tt123:1:2', pack)['streams'], [])
         self.assertFalse(any('createtorrent' in url for _,url,_ in self.fake.calls))
 
+    def test_verified_title_aliases_share_the_same_torrent_identity(self):
+        self.g.metadata_get = lambda url: [{'tmdbId': 12, 'imdbId': 'tt123'}]
+        imdb, = self.g.streams('series','tt123:1:1')['streams']
+        tmdb, = self.g.streams('series','tmdb:12:1:1')['streams']
+        self.assertEqual(imdb['behaviorHints']['nuvioTorrentId'], tmdb['behaviorHints']['nuvioTorrentId'])
+        self.assertEqual(imdb['behaviorHints']['nuvioFileId'], tmdb['behaviorHints']['nuvioFileId'])
+
     def test_cold_pack_lookup_is_title_bound_and_never_uses_an_uncached_hash(self):
         second = NAME.replace('E01','E02')
         self.fake.raw.clear()

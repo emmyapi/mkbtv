@@ -385,11 +385,15 @@ class Guard:
             candidates.append((stream,hash_.lower(),filename))
         hashes=list(dict.fromkeys(h for _,h,_ in candidates))
         title_id = item if kind == 'movie' else item.rsplit(':', 2)[0]
+        period = int(time.monotonic() // 300)
+        identity_title = title_id
+        if title_id.startswith('tmdb:'):
+            identity_title = provider_imdb(kind, int(title_id[5:]), self.metadata_get, period) or title_id
         recovered = None
         if season is not None and re.fullmatch(r'[a-f0-9]{64}', preferred_pack or ''):
-            if all(torrent_id_for(title_id, h) != preferred_pack for h in hashes):
+            if all(torrent_id_for(identity_title, h) != preferred_pack for h in hashes):
                 try:
-                    recovered = self.saved_pack_hash(title_id, preferred_pack)
+                    recovered = self.saved_pack_hash(identity_title, preferred_pack)
                 except Rejected:
                     recovered = None
                 if recovered:
@@ -467,7 +471,7 @@ class Guard:
             description = card_description(stream.get('description',''), size, runtime)
             source_id = hashlib.sha256(('\0'.join((stream['source'], *key))).encode()).hexdigest()
             hints = {'filename': filename, 'nuvioSourceId': source_id,
-                     'nuvioTorrentId': torrent_id_for(title_id, hash_),
+                     'nuvioTorrentId': torrent_id_for(identity_title, hash_),
                      'nuvioFileId': stable_id('file', hash_, base_name(filename))}
             if bitrate:
                 hints['nuvioBitrateBps'] = round(bitrate)

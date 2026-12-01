@@ -87,9 +87,14 @@ internal object HouseholdAutoPlay {
         val preferredGroup = currentGroup.takeIf { !modern && settings.streamAutoPlayPreferBingeGroupForNextEpisode }
         val bingeGroupOnly = settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
         val addonNames = installedAddons.map { it.displayName }.toSet()
-        if (bingeGroupOnly && preferredGroup.isNullOrBlank() && offers.preferredHouseholdOffers().isEmpty() && rememberedId == null) return null
+        if (bingeGroupOnly && preferredGroup.isNullOrBlank() &&
+            (!modern || (offers.preferredHouseholdOffers().isEmpty() && rememberedId == null))) return null
         val eligibleOffers = (if (modern) offers.ifEmpty { listOf(first) } else listOf(first) + offers).filter {
-            it.addonName == HOUSEHOLD_ADDON && (!bingeGroupOnly || it.householdMark.priority < 4 || it.householdManualSourceId() == rememberedId || (preferredGroup != null && it.behaviorHints?.bingeGroup == preferredGroup))
+            it.addonName == HOUSEHOLD_ADDON && when {
+                !bingeGroupOnly -> true
+                modern -> it.householdMark.priority < 4 || it.householdManualSourceId() == rememberedId
+                else -> it.behaviorHints?.bingeGroup == preferredGroup
+            }
         }
         val remembered = rememberedId?.let { selectRememberedHouseholdSource(eligibleOffers, it, settings, addonNames) }
         val initial = eligibleOffers.preferredHouseholdOffers().firstOrNull() ?: remembered ?: eligibleOffers.firstOrNull() ?: return null

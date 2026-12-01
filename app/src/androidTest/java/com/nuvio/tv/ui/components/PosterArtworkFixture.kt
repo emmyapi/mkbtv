@@ -27,6 +27,12 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
     val failLastBackdrop = CompletableDeferred<Unit>()
     val releaseColdBackdrop = CompletableDeferred<Unit>()
 
+    private val heldRequests = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+    fun holdRequestsFor(name: String) {
+        heldRequests.putIfAbsent(name, CompletableDeferred())
+    }
+
     private val loader = ImageLoader.Builder(context)
         .interceptorCoroutineContext(Dispatchers.Main.immediate)
         .components {
@@ -34,6 +40,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val name = chain.request.data.toString().substringAfterLast('/')
                     sizes.getOrPut(name) { ConcurrentHashMap.newKeySet() }.add(chain.size)
+                    heldRequests[name]?.await()
                     if (name == "slow") failLastBackdrop.await()
                     if (name == "cold-success" || name == "pending-portrait") releaseColdBackdrop.await()
                     val color = when (name) {
@@ -77,6 +84,7 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
     }
 
     override fun close() {
+        heldRequests.values.forEach { it.complete(Unit) }
         failLastBackdrop.complete(Unit)
         releaseColdBackdrop.complete(Unit)
         SingletonImageLoader.setUnsafe(previousLoader)

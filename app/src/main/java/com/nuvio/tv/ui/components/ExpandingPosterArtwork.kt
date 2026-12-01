@@ -166,24 +166,30 @@ internal fun ExpandingPosterArtwork(
         modifier = modifier.fillMaxSize().background(NuvioTheme.colors.BackgroundCard),
         contentAlignment = Alignment.Center
     ) {
-        // Keep the title's portrait ready for collapse, at its normal aspect ratio on a cold miss.
-        val portraitModifier = (if (posterWidth == null) Modifier.fillMaxSize() else Modifier.width(posterWidth).fillMaxHeight()).drawWithContent {
-            if (!expanded || wide == null || wideAlpha() < 1f) drawContent()
+        // A compact neighbor can finish preloading without changing its portrait's layout or draw node.
+        val portraitSize = if (expanded && posterWidth != null) {
+            Modifier.width(posterWidth).fillMaxHeight()
+        } else {
+            Modifier.fillMaxSize()
         }
+        val visibleWide = if (expanded) wide else null
+        val portraitModifier = if (visibleWide != null) {
+            portraitSize.drawWithContent { if (wideAlpha() < 1f) drawContent() }
+        } else portraitSize
         if (poster != null) {
             AsyncImage(model = poster, contentDescription = description, modifier = portraitModifier,
                 transform = portraitTransform, contentScale = ContentScale.Crop)
         } else {
             MonochromePosterPlaceholder(modifier = portraitModifier, contentDescription = description)
         }
-        if (expanded && wide != null) {
+        if (visibleWide != null) {
             // Pass the blend straight to the bitmap draw, without an offscreen buffer.
-            val blended = remember(wide, wideAlpha) {
+            val blended = remember(visibleWide, wideAlpha) {
                 object : Painter() {
-                    override val intrinsicSize get() = wide.intrinsicSize
+                    override val intrinsicSize get() = visibleWide.intrinsicSize
                     override fun DrawScope.onDraw() {
                         val opacity = wideAlpha()
-                        if (opacity > 0f) with(wide) { draw(size, alpha = opacity) }
+                        if (opacity > 0f) with(visibleWide) { draw(size, alpha = opacity) }
                     }
                 }
             }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -522,6 +523,81 @@ class PosterRowExpansionTest {
         }
     }
 
+    @Test
+    fun modernPreloadsTheThirdBackdropWithoutChangingItsCompactPoster() =
+        checkThirdPosterDuringPreload(enrichAfterFocus = false)
+
+    @Test
+    fun modernKeepsTheThirdPosterWhenAdjacentEnrichmentSuppliesItsFirstBackdrop() =
+        checkThirdPosterDuringPreload(enrichAfterFocus = true)
+
+    private fun checkThirdPosterDuringPreload(enrichAfterFocus: Boolean) {
+        val row = catalog(List(4) { PosterShape.POSTER })
+        val wideUrl = "https://home.invalid/cold-success"
+        val items = row.items.mapIndexed { index, item ->
+            item.copy(
+                poster = "https://home.invalid/portrait-$index",
+                background = when (index) {
+                    0, 1 -> "https://home.invalid/backdrop-$index"
+                    2 -> wideUrl.takeUnless { enrichAfterFocus }
+                    else -> null
+                }
+            )
+        }
+        val third = items[2]
+        val previews = mutableStateOf(emptyMap<String, MetaPreview>())
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        PosterArtworkFixture(context).use { fixture ->
+            setUpModern(row.copy(items = items), enriched = previews, onPreloadAdjacentItem = { item ->
+                if (enrichAfterFocus && item.id == third.id) {
+                    previews.value = mapOf(third.id to third.copy(background = wideUrl))
+                }
+            })
+            awaitCatalogFocus()
+            compose.mainClock.advanceTimeBy(500)
+            focusedCard().assert(hasContentDescription(items.first().name))
+            val expandedSize = focusedCard().fetchSemanticsNode().size
+            val wideRequestSize = Size(expandedSize.width, expandedSize.height)
+            val thirdCard = compose.onNode(hasClickAction() and hasContentDescription(third.name))
+            val original = cardPixels(thirdCard.fetchSemanticsNode())
+            assertTrue(original[original.width / 2, original.height / 2].matches(Color.Cyan))
+            fun checkThirdPoster() {
+                val pixels = cardPixels(thirdCard.fetchSemanticsNode())
+                assertEquals(original.width, pixels.width)
+                assertEquals(original.height, pixels.height)
+                for (column in 1..3) {
+                    for (row in 1..3) {
+                        val x = original.width * column / 4
+                        val y = original.height * row / 4
+                        assertEquals("Third poster changed at ($x, $y)", original[x, y], pixels[x, y])
+                    }
+                }
+            }
+            if (enrichAfterFocus) {
+                assertTrue("Third backdrop URL has not yet been supplied", !fixture.sizes.containsKey("cold-success"))
+            }
+            fixture.holdRequestsFor("portrait-2")
+            press(Key.DirectionRight)
+            repeat(24) {
+                compose.mainClock.advanceTimeByFrame()
+                checkThirdPoster()
+            }
+            focusedCard().assert(hasContentDescription(items[1].name))
+            assertTrue("Second title should preload the third backdrop at $wideRequestSize, got ${fixture.sizes["cold-success"]}",
+                fixture.sizes["cold-success"]?.contains(wideRequestSize) == true)
+            compose.runOnIdle { fixture.releaseColdBackdrop.complete(Unit) }
+            repeat(16) {
+                compose.mainClock.advanceTimeByFrame()
+                checkThirdPoster()
+            }
+            focusedCard().assert(hasContentDescription(items[1].name))
+            press(Key.DirectionRight)
+            compose.mainClock.advanceTimeBy(500)
+            focusedCard().assert(hasContentDescription(third.name))
+            assertFocusedArtwork(Color.Green, "Third title shows the prepared backdrop on focus")
+        }
+    }
+
     private fun checkArtworkHandoff(modern: Boolean) {
         val initial = catalog(List(6) { PosterShape.POSTER })
         val catalog = initial.copy(items = initial.items.mapIndexed { index, item ->
@@ -550,7 +626,7 @@ class PosterRowExpansionTest {
                     val item = catalog.items[index]
                     item.id to item.copy(background = "https://home.invalid/enriched-$index")
                 }
-                setUpModern(catalog, enriched)
+                setUpModern(catalog, mutableStateOf(enriched))
             } else {
                 setUpRow(catalog)
                 press(Key.DirectionDown, 0)
@@ -724,15 +800,15 @@ class PosterRowExpansionTest {
 
     private fun setUpModern(
         catalog: CatalogRow,
-        enriched: Map<String, MetaPreview> = emptyMap(),
+        enriched: State<Map<String, MetaPreview>> = mutableStateOf(emptyMap()),
         direction: LayoutDirection = LayoutDirection.Ltr,
         secondRow: CatalogRow? = null,
         heroTrailers: Boolean = false,
+        onPreloadAdjacentItem: (MetaPreview) -> Unit = {},
         onTrailerRequested: (String) -> Unit = {}
     ) {
         displayedCatalog = mutableStateOf(catalog)
         val enriching = mutableStateOf<String?>(null)
-        val previews = mutableStateOf(enriched)
         val failed = mutableStateOf(emptySet<String>())
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -775,7 +851,7 @@ class PosterRowExpansionTest {
                     NuvioTheme {
                         ModernHomeContent(
                             uiState = uiState, modernPresentation = presentation, focusState = focusState,
-                            enrichingItemId = enriching, enrichedPreviews = previews,
+                            enrichingItemId = enriching, enrichedPreviews = enriched, onPreloadAdjacentItem = onPreloadAdjacentItem,
                             failedEnrichmentIds = failed, onNavigateToDetail = { _, _, _ -> },
                             onContinueWatchingClick = {}, onRequestTrailerPreview = { id, _, _, _ -> onTrailerRequested(id) },
                             onLoadMoreCatalog = { _, _, _ -> }, onRemoveContinueWatching = { _, _, _, _ -> },

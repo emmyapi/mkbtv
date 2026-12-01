@@ -82,11 +82,11 @@ Discovery keeps household profile data in `data/profiles.sqlite3` below its stat
 
 ## Household playlists
 
-The Android build uses the configured Discovery origin and profile token for playlist storage. Install `native_library.py` alongside `discovery.py`. Each profile's `native-library.json` endpoint accepts the household app's membership edits and returns that profile's current playlists. The TV imports its existing playlists with their original addition dates and retains queued edits across app restarts. The installed profile token works while signed out and with recommendation rows disabled. On a fresh TV, install the matching profile manifest to restore that profile's library.
+The Android build uses the configured Discovery origin and profile token for playlist storage. Install the complete `nuvio-discovery/` directory from the same revision. Each profile's `native-library.json` endpoint accepts the household app's membership edits and returns that profile's current playlists. The TV imports its existing playlists with their original addition dates and retains queued edits across app restarts. The installed profile token works while signed out and with recommendation rows disabled. On a fresh TV, install the matching profile manifest to restore that profile's library.
 
 When a published account export is available, Discovery verifies the profile and checksum and imports its Watch Later entries once. Each TV can contribute its original artwork and other card details, including for titles already present in the export. A profile with no export can start using playlists immediately.
 
-Back up the complete `data/native-library/` directory under `MKBTV_DISCOVERY_DIR`, together with the Discovery token configuration. Each `profile-N.json` file is replaced atomically and contains the profile's playlists, titles and synchronization history. Restore the complete file for that profile. The account history export and movie metadata cache are separate from playlist storage.
+Before upgrading, keep the old `data/native-library/` documents for migration. After cutover, back up the verified online copy of the profile database and protect the Discovery token configuration separately. The rollback export can recreate the legacy documents with playlist changes made since the upgrade. [Backup and rollback commands](nuvio-discovery/profile-storage.md)
 
 ## Long-term For You
 

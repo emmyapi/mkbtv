@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nuvio.tv.domain.model.replacesHomeWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -425,6 +426,7 @@ fun ModernHomeContent(
 
     LaunchedEffect(carouselRows, focusState.hasSavedFocus, clicked != null) {
         rowListStates.keys.retainAll(activeRowKeys)
+        focusedItemByRow.keys.retainAll(activeRowKeys)
         val staleSelection = focusedCatalogSelection.value?.let { selection ->
             when (val payload = selection.payload) {
                 is ModernPayload.Catalog -> !payload.itemId.startsWith("__placeholder_") && payload.itemId !in activeCatalogItemIds.set
@@ -472,10 +474,12 @@ fun ModernHomeContent(
                 else -> null
             }
 
-            val resolvedRow = savedRowKey?.let { rowByKey.map[it] } ?: carouselRows.list.firstOrNull()
+            val resolvedRow = savedRowKey?.let { rowByKey.map[it] }
+                ?: carouselRows.list.firstOrNull { it.key.replacesHomeWindow(savedRowKey) }
+                ?: carouselRows.list.firstOrNull()
             if (resolvedRow != null) {
                 val savedItemKey = focusState.focusedItemKeyByRow[resolvedRow.key]
-                val resolvedIndex = if (savedItemKey != null) {
+                val resolvedIndex = if (resolvedRow.key.replacesHomeWindow(savedRowKey)) 0 else if (savedItemKey != null) {
                     resolvedRow.items.list.indexOfFirst { it.key == savedItemKey }.coerceAtLeast(0)
                 } else {
                     focusState.focusedItemIndex
@@ -501,9 +505,11 @@ fun ModernHomeContent(
         val hadActiveRow = focusHolder.activeRowKey != null
         val existingActive = focusHolder.activeRowKey?.let { rowByKey[it] }
         val firstRow = carouselRows.list.firstOrNull()
+        val replacement = carouselRows.list.firstOrNull { it.key.replacesHomeWindow(focusHolder.activeRowKey) }
 
         val resolvedActive = when {
             existingActive != null -> existingActive
+            replacement != null -> replacement
             hadActiveRow -> null // Wait for data to reappear
             else -> firstRow     // Initial state
         }
@@ -520,7 +526,7 @@ fun ModernHomeContent(
             heroItem.value = resolvedActive.items.getOrNull(resolvedIndex)?.heroPreview
                 ?: resolvedActive.items.firstOrNull()?.heroPreview
 
-            if (!focusState.hasSavedFocus && !hadActiveRow) {
+            if ((replacement != null && !isSidebarExpanded.value) || (!focusState.hasSavedFocus && !hadActiveRow)) {
                 initialAutoSelectedKey = resolvedActive.key
                 pendingRowFocusKey.value = resolvedActive.key
                 pendingRowFocusIndex.value = resolvedIndex
@@ -536,17 +542,20 @@ fun ModernHomeContent(
     if (clicked != null) {
         val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
         val source = remember(uiState.catalogRows, clicked) {
-            uiState.catalogRows.firstOrNull { catalogRowKey(it) == clicked.rowKey }
+            uiState.catalogRows.firstOrNull { catalogRowKey(it) == clicked.rowKey || catalogRowKey(it).replacesHomeWindow(clicked.rowKey) }
         }
         var requestedPage by remember(clicked) { mutableIntStateOf(-1) }
         val skeleton = remember(uiState.homeRows, clicked) {
             uiState.homeRows.filterIsInstance<HomeRow.PlaceholderCatalog>().firstOrNull { it.stableCatalogKey == clicked.rowKey }
         }
-        val rendered = rowByKey.map[clicked.rowKey]
+        val returnKey = source?.let(::catalogRowKey) ?: clicked.rowKey
+        val windowChanged = returnKey.replacesHomeWindow(clicked.rowKey)
+        val rendered = rowByKey.map[returnKey]
         val itemIndex = remember(rendered, clicked) {
-            rendered?.items?.list?.indexOfFirst { it.key == clicked.itemKey } ?: -1
+            if (windowChanged && rendered != null && rendered.items.list.isNotEmpty()) 0
+            else rendered?.items?.list?.indexOfFirst { it.key == clicked.itemKey } ?: -1
         }
-        val rowIndex = rowIndexByKey.map[clicked.rowKey]
+        val rowIndex = rowIndexByKey.map[returnKey]
         LaunchedEffect(clicked, lifecycleState, source, skeleton, rendered, rowIndex, uiState.isLoading) {
             if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
             restoredFromSavedState.value = true
@@ -555,18 +564,19 @@ fun ModernHomeContent(
                 return@LaunchedEffect
             }
             if (source == null && uiState.isLoading) return@LaunchedEffect
-            if (source != null && clicked.matches(source)) {
-                if (clicked.itemIndex(source) >= 0) {
+            if (source != null && (windowChanged || clicked.matches(source))) {
+                if (windowChanged || clicked.itemIndex(source) >= 0) {
                     // Modern initially publishes only its first few rows. The matching source
                     // can already exist while its carousel or the new page is still being built.
-                    if (rowIndex == null || rendered?.seasonalOccurrence != clicked.seasonalOccurrence ||
+                    if (rowIndex == null || (!windowChanged && rendered?.seasonalOccurrence != clicked.seasonalOccurrence) ||
                         itemIndex < 0) return@LaunchedEffect
                     verticalRowListState.requestScrollToItem(rowIndex)
                     snapshotFlow {
                         !verticalRowListState.isScrollInProgress &&
-                            verticalRowListState.layoutInfo.visibleItemsInfo.any { it.key == "${clicked.rowKey}_$rowIndex" }
+                            verticalRowListState.layoutInfo.visibleItemsInfo.any { it.key == "${returnKey}_$rowIndex" }
                     }.first { it }
-                    pendingRowFocusKey.value = clicked.rowKey
+                    if (windowChanged) catalogReturn.value = null
+                    pendingRowFocusKey.value = returnKey
                     pendingRowFocusIndex.value = itemIndex
                     pendingRowFocusNonce.intValue++
                     return@LaunchedEffect

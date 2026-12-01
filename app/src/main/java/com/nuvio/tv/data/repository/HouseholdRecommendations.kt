@@ -1,6 +1,8 @@
 package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.sync.HomePlayback
+import com.nuvio.tv.core.sync.HouseholdProfileOutbox
 import com.nuvio.tv.data.local.ProfileDataStore
 import com.nuvio.tv.data.local.WatchProgressPreferences
 import com.nuvio.tv.domain.model.WatchProgress
@@ -67,7 +69,9 @@ internal data class HouseholdSession(
     val watched: List<HouseholdWatch>,
     val seasonalWatched: List<HouseholdWatch>? = null,
     val seasonalUnwatched: List<HouseholdWatch>? = null,
-    val seasonalInProgress: List<String>? = null
+    val seasonalInProgress: List<String>? = null,
+    val homeEvents: Int = 1,
+    val completedPlayback: HomePlayback? = null
 )
 
 internal fun nextHouseholdCheckDelay(validUntil: Long, now: Long, retryAfter: Long? = null): Long =
@@ -127,12 +131,28 @@ internal fun recentHouseholdWatches(items: List<WatchedItem>, now: Long): List<W
         .take(100)
         .toList()
 
+internal class HouseholdVisit {
+    var id: String? = null
+        private set
+
+    fun foreground(): String = id ?: UUID.randomUUID().toString().also { id = it }
+
+    fun background(changingConfiguration: Boolean, openingExternalPlayer: Boolean) {
+        if (!changingConfiguration && !openingExternalPlayer) id = null
+    }
+
+    fun restoreExternalPlayer(saved: String?) {
+        if (id == null) id = saved
+    }
+}
+
 @Singleton
 class HouseholdRecommendations @Inject constructor(
     private val profiles: ProfileDataStore,
     private val watchedItems: WatchedItemsPreferences,
     private val progress: WatchProgressPreferences,
     private val addons: AddonRepositoryImpl,
+    private val outbox: HouseholdProfileOutbox,
     moshi: Moshi
 ) {
     // The LAN addon is the only destination allowed to receive profile history.
@@ -154,17 +174,15 @@ class HouseholdRecommendations @Inject constructor(
     internal val seasonalHistory = _seasonalHistory.asStateFlow()
     private val _successfulChecks = MutableStateFlow(0L)
     internal val successfulChecks = _successfulChecks.asStateFlow()
+    private val _rowRevisions = MutableStateFlow<Map<Int, Long>>(emptyMap())
+    internal val rowRevisions = _rowRevisions.asStateFlow()
     private val homeEntries = MutableStateFlow(0L)
     internal fun onHomeEntry() { homeEntries.update { it + 1 } }
 
-    private var visit: String? = null
-
-    fun endVisit() {
-        visit = null
-    }
+    internal val visit = HouseholdVisit()
 
     suspend fun observeVisit() {
-        val session = visit ?: UUID.randomUUID().toString().also { visit = it }
+        val session = visit.foreground()
         profiles.activeProfileId.distinctUntilChanged().collectLatest { profileId ->
             addons.getInstalledAddons().map { installed ->
                 installed.firstNotNullOfOrNull { addon ->
@@ -183,19 +201,21 @@ class HouseholdRecommendations @Inject constructor(
                     progress.observeAllRawProgress(profileId)
                         .map { seasonalProgressIds(it, scope.seriesIds) }.distinctUntilChanged()
                 }
-                val inputs = combine(watchedItems.observeHouseholdHistory(profileId), series) { history, started ->
+                val inputs = combine(watchedItems.observeHouseholdHistory(profileId), series,
+                    outbox.homePlayback(profileId).distinctUntilChanged()) { history, started, playback ->
                     val (items, undos) = history
                     val now = System.currentTimeMillis()
                     val recent = recentHouseholdWatches(items, now).map { HouseholdWatch(it.contentType, it.contentId, it.watchedAt) }
                     if (!scope.supportsSeasonal) {
                         _seasonalHistory.value = null
-                        return@combine HouseholdSession(session, recent)
+                        return@combine HouseholdSession(session, recent, completedPlayback = playback)
                     }
                     val local = localMovieWatches(items, now)
-                    _seasonalHistory.value = SeasonalHistory(profileId, scope.url.toString().removeSuffix("/session.json"), local, started.toSet())
+                    // The server applies watched feedback at the next published generation.
+                    _seasonalHistory.value = SeasonalHistory(profileId, scope.url.toString().removeSuffix("/session.json"), emptyMap(), emptySet())
                     val watched = seasonalMovieWatches(local, scope.movieIds)
                     val unwatched = undos.entries.sortedBy { it.key }.take(512).map { HouseholdWatch("movie", it.key, it.value) }
-                    HouseholdSession(session, recent, watched, unwatched, started)
+                    HouseholdSession(session, recent, watched, unwatched, started, completedPlayback = playback)
                 }.distinctUntilChanged().flowOn(Dispatchers.Default)
                 combine(inputs, homeEntries) { input, _ -> input }.collectLatest { input ->
                     refresh(profileId, scope.url, input)
@@ -216,6 +236,9 @@ class HouseholdRecommendations @Inject constructor(
                     val base = url.toString().removeSuffix("/session.json")
                     if (manifest.seasonalValidUntil != null) {
                         watchedItems.acceptHouseholdFeedback(profileId, input.seasonalUnwatched.orEmpty().associate { it.id to it.at })
+                    }
+                    manifest.rowRevision?.let { revision ->
+                        _rowRevisions.update { it + (profileId to revision) }
                     }
                     addons.acceptHouseholdManifest(manifest.toDomain(base))
                     val boundary = manifest.seasonalValidUntil ?: return

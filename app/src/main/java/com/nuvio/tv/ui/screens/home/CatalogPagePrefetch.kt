@@ -36,10 +36,10 @@ internal fun CatalogPagePrefetch(state: LazyListState, itemCount: Int, nextSkip:
     }
 }
 
-// Keep one forward press at the end of a seasonal window while its verified replacement loads.
+// Keep one forward press at the last poster while the next cards are being fetched.
 @Composable
-internal fun seasonalTailNavigation(
-    occurrence: String,
+internal fun catalogTailNavigation(
+    windowKey: String,
     revision: Long?,
     hasMore: Boolean,
     keys: List<String>,
@@ -49,8 +49,8 @@ internal fun seasonalTailNavigation(
     requester: (Int) -> FocusRequester?,
     onFocused: (Int) -> Unit
 ): Modifier {
-    var pressedWindow by remember(occurrence) { mutableStateOf<List<String>?>(null) }
-    var lastRequest by remember(occurrence, revision) { mutableLongStateOf(-1500L) }
+    var pressedWindow by remember(windowKey) { mutableStateOf<List<String>?>(null) }
+    var lastRequest by remember(windowKey, revision) { mutableLongStateOf(-1500L) }
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionLeft else Key.DirectionRight
     val previous = pressedWindow
     LaunchedEffect(previous, revision, keys, hasMore) {

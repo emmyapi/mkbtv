@@ -11,7 +11,8 @@ data class CatalogResponseDto(
     val configVersion: Long? = null,
     val hasMore: Boolean? = null,
     val nextSkip: Int? = null,
-    val rowRevision: Long? = null
+    val rowRevision: Long? = null,
+    val catalogSnapshot: String? = null
 )
 
 @JsonClass(generateAdapter = true)

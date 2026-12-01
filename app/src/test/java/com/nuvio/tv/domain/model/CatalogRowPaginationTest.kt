@@ -1,6 +1,7 @@
 package com.nuvio.tv.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +43,31 @@ class CatalogRowPaginationTest {
         assertEquals(listOf("a", "b"), skipped.mergeCatalogPage(
             row(listOf("b"), skipStep = 20, nextSkip = 60)
         ).items.map { it.id })
+    }
+
+    @Test
+    fun `a recommendation window survives page loads but not a rerank or catalog replacement`() {
+        val first = row(listOf("a", "b"), 2, 2).copy(windowRevision = 8, catalogSnapshot = "catalog-A")
+        val page = row(listOf("c", "d"), 2, 4).copy(catalogSnapshot = "catalog-A")
+        val extended = first.mergeCatalogPage(page)
+        assertEquals(first.stableKey(), extended.stableKey())
+        assertEquals(first.stableItemKeys(), extended.stableItemKeys().take(2))
+        assertFalse(extended.stableKey().replacesHomeWindow(first.stableKey()))
+        assertTrue(first.copy(windowRevision = 9).stableKey().replacesHomeWindow(first.stableKey()))
+        assertTrue(first.copy(catalogSnapshot = "catalog-B").stableKey().replacesHomeWindow(first.stableKey()))
+        assertFalse(first.copy(catalogId = "other", windowRevision = 9).stableKey().replacesHomeWindow(first.stableKey()))
+    }
+
+    @Test
+    fun `household cursor advances through locally filtered pages until the server reports exhaustion`() {
+        var current = row(listOf("a"), 2, 2).copy(windowRevision = 4)
+        repeat(5) {
+            current = current.mergeCatalogPage(row(emptyList(), 2, current.nextSkip + 2))
+            assertTrue(current.hasMore)
+        }
+        val end = current.mergeCatalogPage(row(listOf("b"), 2, current.nextSkip + 1).copy(hasMore = false))
+        assertEquals(listOf("a", "b"), end.items.map { it.id })
+        assertFalse(end.hasMore)
     }
 
     private fun row(

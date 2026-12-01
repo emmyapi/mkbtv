@@ -584,10 +584,16 @@ internal fun ModernRowSection(
         }
 
         var seasonalFocusedKey by remember { mutableStateOf<String?>(null) }
-        val tailNavigation = if (row.seasonalOccurrence != null && onSeasonalTail != null) {
+        val tailPage: (() -> Unit)? = when {
+            row.seasonalOccurrence != null -> onSeasonalTail?.let { advance -> { advance(row.key) } }
+            row.pagingRevision != null && row.catalogId != null && row.addonId != null && row.apiType != null ->
+                { { onLoadMoreCatalog(row.catalogId, row.addonId, row.apiType) } }
+            else -> null
+        }
+        val tailNavigation = if (tailPage != null) {
             val keys = remember(row.items) { row.items.list.map { it.key } }
-            seasonalTailNavigation(row.seasonalOccurrence, row.pagingRevision, row.hasMore, keys, { seasonalFocusedKey },
-                rowListState, { onSeasonalTail(row.key) },
+            catalogTailNavigation(row.seasonalOccurrence ?: row.key, row.pagingRevision, row.hasMore, keys, { seasonalFocusedKey },
+                rowListState, tailPage,
                 requester = { itemFocusRequesters[it] },
                 onFocused = { index ->
                     seasonalFocusedKey = keys[index]
@@ -875,7 +881,7 @@ internal fun ModernRowSection(
                     val isContinueWatchingRow = row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY
                     val onFocused = remember(row.key, item.key, index, isContinueWatchingRow) {
                         focused@{
-                            if (row.seasonalOccurrence != null) seasonalFocusedKey = item.key
+                            if (tailPage != null) seasonalFocusedKey = item.key
                             if (catalogReturn?.value != null) return@focused
                             onRowItemFocused(row.key, index, isContinueWatchingRow)
                             if (pendingRowFocusKey.value == row.key && (pendingRowFocusIndex.value ?: 0) == index) {

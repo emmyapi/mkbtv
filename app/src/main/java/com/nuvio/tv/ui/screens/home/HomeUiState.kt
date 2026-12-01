@@ -176,14 +176,16 @@ sealed class GridItem {
         val catalogId: String,
         val catalogName: String,
         /** Row this card belongs to, so the grid can report which row holds focus. */
-        val addonId: String = ""
+        val addonId: String = "",
+        val windowKey: String? = null
     ) : GridItem()
     @Immutable
     data class SeeAll(
         val catalogId: String,
         val addonId: String,
         val addonBaseUrl: String,
-        val type: String
+        val type: String,
+        val windowKey: String? = null
     ) : GridItem()
     @Immutable
     data class CollectionHeader(

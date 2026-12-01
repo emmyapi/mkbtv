@@ -775,7 +775,8 @@ class TmdbMetadataService(
                             imdbRating = rec.voteAverage?.toFloat(),
                             genres = emptyList(),
                             landscapePoster = backdrop,
-                            rawPosterUrl = fallbackPoster
+                            rawPosterUrl = fallbackPoster,
+                            originalLanguage = rec.originalLanguage
                         )
                     }
                 }.awaitAll().filterNotNull()

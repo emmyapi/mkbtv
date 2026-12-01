@@ -133,12 +133,11 @@ fun CatalogSeeAllScreen(
         }
     }
 
-    val gridState = rememberLazyGridState()
-    val restoreFocusRequester = remember { FocusRequester() }
-    // Persist the focused catalog item by stable id (not grid index) so return-from-Details
-    // can re-focus the same poster even if the row reloads or the first cell steals focus.
-    var focusedItemKey by rememberSaveable(catalogKey) { mutableStateOf<String?>(null) }
-    var shouldRestoreFocus by rememberSaveable(catalogKey) { mutableStateOf(true) }
+    val windowKey = catalogRow?.stableKey() ?: catalogKey
+    val gridState = androidx.compose.runtime.key(windowKey) { rememberLazyGridState() }
+    val restoreFocusRequester = remember(windowKey) { FocusRequester() }
+    var focusedItemKey by androidx.compose.runtime.key(windowKey) { rememberSaveable { mutableStateOf<String?>(null) } }
+    var shouldRestoreFocus by androidx.compose.runtime.key(windowKey) { rememberSaveable { mutableStateOf(true) } }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val focusedItemIndex = remember(catalogRow?.items, focusedItemKey) {
@@ -160,6 +159,8 @@ fun CatalogSeeAllScreen(
         }
     }
 
+    val latestCatalogRow by androidx.compose.runtime.rememberUpdatedState(catalogRow)
+
     // Load more when scrolling near the bottom
     LaunchedEffect(gridState, catalogKey, catalogRow?.items?.size, catalogRow?.nextSkip, releaseFiltered) {
         // A page of unclassified movies can have zero visible matches.
@@ -173,7 +174,7 @@ fun CatalogSeeAllScreen(
             .distinctUntilChanged()
             .collect { (lastVisible, total) ->
                 if ((isSearchMode && catalogRow?.items?.isEmpty() == true) || (total > 0 && lastVisible >= total - 10)) {
-                    val row = catalogRow
+                    val row = latestCatalogRow
                     if (row != null && row.hasMore && !row.isLoading) {
                         if (serverCatalog != null) {
                             serverCatalog.loadMore()
@@ -191,7 +192,7 @@ fun CatalogSeeAllScreen(
             }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, windowKey) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 shouldRestoreFocus = true
@@ -203,7 +204,7 @@ fun CatalogSeeAllScreen(
         }
     }
 
-    LaunchedEffect(shouldRestoreFocus, catalogRow?.items?.size, focusedItemKey) {
+    LaunchedEffect(windowKey, shouldRestoreFocus, catalogRow?.items?.size, focusedItemKey) {
         if (!shouldRestoreFocus) return@LaunchedEffect
         val items = catalogRow?.items.orEmpty()
         if (items.isEmpty()) return@LaunchedEffect

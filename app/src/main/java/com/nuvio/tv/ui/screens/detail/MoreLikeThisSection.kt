@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.nuvio.tv.ui.screens.home.catalogTailNavigation
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -59,7 +61,9 @@ fun MoreLikeThisSection(
     onItemClick: (MetaPreview) -> Unit,
     onItemLongPress: (MetaPreview) -> Unit = {},
     isItemWatched: (MetaPreview) -> Boolean = { false },
-    windowResetKey: String? = null
+    windowResetKey: String? = null,
+    hasMore: Boolean = false,
+    loadNextPage: () -> Unit = {}
 ) {
     if (items.isEmpty()) return
 
@@ -108,6 +112,25 @@ fun MoreLikeThisSection(
         Modifier
     }
 
+    var rowHasFocus by remember { mutableStateOf(false) }
+    var previousWindow by remember { mutableStateOf(windowResetKey) }
+    val focusFirst = remember(windowResetKey) { rowHasFocus && previousWindow != windowResetKey }
+    LaunchedEffect(windowResetKey) {
+        previousWindow = windowResetKey
+        if (focusFirst && restoreItemId == null) firstItemFocusRequester.requestFocusAfterFrames()
+    }
+    val tailNavigation = if (windowResetKey != null) {
+        catalogTailNavigation(windowResetKey, null, hasMore, itemIds, { lastFocusedItemId },
+            listState, loadNextPage,
+            requester = { index ->
+                when (val id = itemIds[index]) {
+                    restoreItemId -> restoreFocusRequester
+                    itemIds.first() -> firstItemFocusRequester
+                    else -> itemFocusRequesters[id]
+                }
+            },
+            onFocused = { onLastFocusedItemIdChange(itemIds[it]) })
+    } else Modifier
     val posterStyle = remember(posterCardCornerRadius) {
         PosterCardStyle(cornerRadius = posterCardCornerRadius)
     }
@@ -128,6 +151,8 @@ fun MoreLikeThisSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
+                .onFocusChanged { rowHasFocus = it.hasFocus }
+                .then(tailNavigation)
                 .focusRestorer {
                     when {
                         restorePending -> restoreFocusRequester

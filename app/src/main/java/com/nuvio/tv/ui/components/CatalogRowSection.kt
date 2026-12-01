@@ -73,7 +73,7 @@ import com.nuvio.tv.domain.model.stableItemKeys
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import com.nuvio.tv.ui.screens.home.seasonalTailNavigation
+import com.nuvio.tv.ui.screens.home.catalogTailNavigation
 import kotlinx.coroutines.flow.first
 import com.nuvio.tv.ui.util.formatAddonTypeLabel
 import com.nuvio.tv.ui.util.localizedContentType
@@ -93,7 +93,7 @@ fun CatalogRowSection(
     catalogRow: CatalogRow,
     onItemClick: (String, String, String) -> Unit,
     onSeeAll: () -> Unit = {},
-    onSeasonalTail: (() -> Unit)? = null,
+    onCatalogTail: (() -> Unit)? = null,
     showSeeAll: Boolean = catalogRow.hasMore || catalogRow.items.size >= 15,
     seeAllLabel: String? = null,
     posterCardStyle: PosterCardStyle = PosterCardDefaults.Style,
@@ -240,9 +240,9 @@ fun CatalogRowSection(
     val latestOnItemLongPress by rememberUpdatedState(onItemLongPress)
     val latestOnItemFocused by rememberUpdatedState(onItemFocused)
     var seasonalFocusedKey by remember { mutableStateOf<String?>(null) }
-    val tailNavigation = if (catalogRow.seasonalOccurrence != null && onSeasonalTail != null) {
-        seasonalTailNavigation(catalogRow.seasonalOccurrence, catalogRow.pendingSeasonalRevision ?: catalogRow.rowRevision,
-            catalogRow.hasMore, rowItemIdentities, { seasonalFocusedKey }, listState, onSeasonalTail,
+    val tailNavigation = if (onCatalogTail != null) {
+        catalogTailNavigation(catalogRow.seasonalOccurrence ?: catalogRowKey, catalogRow.pendingSeasonalRevision ?: catalogRow.rowRevision,
+            catalogRow.hasMore, rowItemIdentities, { seasonalFocusedKey }, listState, onCatalogTail,
             requester = { index -> itemFocusRequestersByKey[rowItemKeys[index]] },
             onFocused = { index ->
                 seasonalFocusedKey = rowItemIdentities[index]
@@ -433,7 +433,7 @@ fun CatalogRowSection(
                 }
                 val onFocusStable = remember(index) {
                     { focusedItem: MetaPreview ->
-                        if (catalogRow.seasonalOccurrence != null) seasonalFocusedKey = rowItemIdentities[index]
+                        if (onCatalogTail != null) seasonalFocusedKey = rowItemIdentities[index]
                         latestOnItemFocus(focusedItem)
                         lastFocusedItemIndex.intValue = index
                         latestOnItemFocused(index)

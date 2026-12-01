@@ -378,6 +378,7 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        householdRecommendations.visit.restoreExternalPlayer(savedInstanceState?.getString("household_player_visit"))
         isFirstResumeAfterCreate = true
         window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
 
@@ -1295,6 +1296,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (externalPlaybackTracker.isTracking) outState.putString("household_player_visit", householdRecommendations.visit.id)
         outState.putString(Screen.Discover.VOICE_REQUEST, pendingDiscoverVoice)
     }
 
@@ -1384,7 +1386,7 @@ open class MainActivity : ComponentActivity() {
         profileSyncJob?.cancel()
         librarySyncJob?.cancel()
         recommendationsJob?.cancel()
-        if (!isChangingConfigurations) householdRecommendations.endVisit()
+        householdRecommendations.visit.background(isChangingConfigurations, externalPlaybackTracker.isTracking)
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the
         // Continue Watching channel once so Projectivy repaints it with fresh progress.

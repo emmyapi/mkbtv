@@ -6,6 +6,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HouseholdRecommendationsTest {
+    @Test fun onlyLeavingTheAppStartsANewVisit() {
+        val visit = HouseholdVisit()
+        val initial = visit.foreground()
+        assertEquals(initial, visit.foreground())
+        visit.background(changingConfiguration = true, openingExternalPlayer = false)
+        assertEquals(initial, visit.foreground())
+        visit.background(changingConfiguration = false, openingExternalPlayer = true)
+        val restored = HouseholdVisit().apply { restoreExternalPlayer(visit.id) }
+        assertEquals(initial, restored.foreground())
+        restored.background(changingConfiguration = false, openingExternalPlayer = false)
+        org.junit.Assert.assertNotEquals(initial, restored.foreground())
+    }
+
     private val origin = "http://192.0.2.10:8387/"
     private val token = "A".repeat(43)
     private val addonId = "dk.mkb.nuvio.discovery.p3"

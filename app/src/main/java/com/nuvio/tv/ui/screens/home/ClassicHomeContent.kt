@@ -63,6 +63,7 @@ import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.domain.model.isSeasonalCatalog
 import com.nuvio.tv.domain.model.legacyKey
 import com.nuvio.tv.domain.model.stableItemKeys
+import com.nuvio.tv.domain.model.replacesHomeWindow
 import com.nuvio.tv.domain.model.stableKey
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -315,7 +316,7 @@ fun ClassicHomeContent(
         (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
     val target = catalogReturn
     val returnRowIndex = remember(visibleHomeRows, target) {
-        if (target == null) -1 else visibleHomeRows.indexOfFirst { it.classicRowKey() == target.rowKey }
+        if (target == null) -1 else visibleHomeRows.indexOfFirst { it.classicRowKey() == target.rowKey || it.classicRowKey().replacesHomeWindow(target.rowKey) }
     }
     val returnEntry = visibleHomeRows.getOrNull(returnRowIndex)
     val returnRow = (returnEntry as? HomeRow.Catalog)?.row
@@ -325,9 +326,10 @@ fun ClassicHomeContent(
             returnRow.legacyKey()
         else -> null
     }
-    val occurrenceChanged = target != null && returnRow != null && placeholderKey == null && !target.matches(returnRow)
+    val windowChanged = returnRow != null && returnRow.stableKey().replacesHomeWindow(target?.rowKey)
+    val occurrenceChanged = !windowChanged && target != null && returnRow != null && placeholderKey == null && !target.matches(returnRow)
     val returnItemIndex = remember(target, returnRow) {
-        if (target != null && returnRow != null) target.itemIndex(returnRow) else -1
+        if (windowChanged) 0 else if (target != null && returnRow != null) target.itemIndex(returnRow) else -1
     }
     val homeResumed = lifecycleState == Lifecycle.State.RESUMED
 
@@ -360,18 +362,24 @@ fun ClassicHomeContent(
     }
 
     LaunchedEffect(visibleRowKeys) {
+        previousRowItemKeys.keys.retainAll(visibleRowKeys)
+        rowFocusedItemIndex.keys.retainAll(visibleRowKeys)
         rowStates.keys.retainAll(visibleRowKeys)
         rowFocusRequesters.keys.retainAll(visibleRowKeys)
     }
 
+    val latestVisibleRowKeys by rememberUpdatedState(visibleRowKeys)
     DisposableEffect(Unit) {
         onDispose {
             onSaveFocusState(
                 columnListState.firstVisibleItemIndex,
                 columnListState.firstVisibleItemScrollOffset,
                 currentFocusSnapshot.rowKey,
-                emptyMap(), // Classic doesn't use ID-based restoration for inner rows yet
-                focusState.catalogRowScrollStates + rowStates.mapValues { it.value.firstVisibleItemIndex },
+                (focusState.focusedItemKeyByRow + rowFocusedItemIndex.mapNotNull { (key, index) ->
+                    previousRowItemKeys[key]?.getOrNull(index)?.let { key to it }
+                }).filterKeys { it in latestVisibleRowKeys },
+                (focusState.catalogRowScrollStates + rowStates.mapValues { it.value.firstVisibleItemIndex })
+                    .filterKeys { it in latestVisibleRowKeys },
                 focusState.catalogRowScrollAnchors,
                 currentFocusSnapshot.rowIndex,
                 currentFocusSnapshot.itemIndex
@@ -869,6 +877,12 @@ fun ClassicHomeContent(
                     val catalogKey = catalogRow.stableKey()
                     val currentItemKeys = remember(catalogKey, catalogRow.items) { catalogRow.stableItemKeys() }
                     val previousKeys = previousRowItemKeys[catalogKey]
+                    if (previousKeys == null) {
+                        focusState.focusedItemKeyByRow[catalogKey]?.let { saved ->
+                            val restored = currentItemKeys.indexOf(saved)
+                            if (restored >= 0) rowFocusedItemIndex[catalogKey] = restored
+                        }
+                    }
                     if (previousKeys !== currentItemKeys) {
                         rowFocusedItemIndex[catalogKey]?.let { storedIdx ->
                             previousKeys?.getOrNull(storedIdx)
@@ -889,6 +903,8 @@ fun ClassicHomeContent(
                             index == 0
                     val focusedItemIndex = when {
                         target != null -> if (homeResumed && index == returnRowIndex) returnItemIndex else -1
+                        catalogKey.replacesHomeWindow(currentFocusSnapshot.rowKey) &&
+                            (restoringFocus || (contentHasFocus.value && homeResumed)) -> 0
                         shouldRestoreFocus -> focusState.focusedItemIndex
                         shouldInitialFocusFirstCatalogRow -> 0
                         else -> -1
@@ -926,8 +942,14 @@ fun ClassicHomeContent(
                         isItemWatched = isCatalogItemWatched,
                         onItemLongPress = onCatalogItemLongPress,
                         seeAllLabel = catalogSeeAllLabel,
-                        onSeasonalTail = onSeasonalTail?.let { advance -> { advance(catalogKey) } },
-                        showSeeAll = if (isSeasonalCatalog(catalogRow.addonId, catalogRow.catalogId)) {
+                        onCatalogTail = when {
+                            catalogRow.seasonalOccurrence != null -> onSeasonalTail?.let { advance -> { advance(catalogKey) } }
+                            catalogRow.windowRevision != null -> {
+                                { onLoadMoreCatalog(catalogRow.catalogId, catalogRow.addonId, catalogRow.apiType) }
+                            }
+                            else -> null
+                        },
+                        showSeeAll = if (catalogRow.windowRevision != null || isSeasonalCatalog(catalogRow.addonId, catalogRow.catalogId)) {
                             !catalogRow.hasMore && catalogRow.items.size >= 15
                         } else catalogRow.hasMore || catalogRow.items.size >= 15,
                         onItemClick = { id, type, addonBaseUrl ->

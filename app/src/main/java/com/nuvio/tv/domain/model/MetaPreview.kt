@@ -40,7 +40,8 @@ data class MetaPreview(
     val popularity: Double? = null,
     val seasonalRewatchAt: Long? = null,
     val seasonalTmdbId: String? = null,
-    val movieDistributionDates: MovieDistributionDates? = null
+    val movieDistributionDates: MovieDistributionDates? = null,
+    val originalLanguage: String? = null
 ) {
     val apiType: String
         get() = type.toApiString(rawType)

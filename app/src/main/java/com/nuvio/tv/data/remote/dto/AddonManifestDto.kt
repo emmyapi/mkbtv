@@ -24,7 +24,8 @@ data class AddonManifestDto(
     val seasonalValidUntil: Long? = null,
     val seasonalMovieIds: List<String>? = null,
     val seasonalSeriesIds: List<String>? = null,
-    val householdRetryAfterMs: Long? = null
+    val householdRetryAfterMs: Long? = null,
+    val rowRevision: Long? = null
 )
 
 @JsonClass(generateAdapter = true)

@@ -121,6 +121,7 @@ class CatalogRepositoryImpl @Inject constructor(
                     extraArgs = extraArgs,
                     seasonalOccurrence = result.data.seasonalOccurrence.takeIf { seasonal },
                     seasonalValidUntil = result.data.seasonalValidUntil.takeIf { seasonal },
+                    catalogSnapshot = result.data.catalogSnapshot.takeIf { isPrivateDiscovery },
                     rowRevision = if (seasonal) result.data.configVersion else result.data.rowRevision.takeIf { isPrivateDiscovery }
                 )
                 emit(NetworkResult.Success(catalogRow))

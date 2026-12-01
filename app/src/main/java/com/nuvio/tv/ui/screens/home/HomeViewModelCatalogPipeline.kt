@@ -196,7 +196,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     }
     posterStatusReconcileJob?.cancel()
     reconcilePosterStatusObserversPipeline(emptyList())
-    _fullCatalogRows.value = emptyList()
+    if (revisedAddonUrls.isEmpty()) _fullCatalogRows.value = emptyList()
     hasRenderedFirstCatalog = false
     trailerPreviewLoadingIds.clear()
     trailerPreviewNegativeCache.clear()
@@ -478,8 +478,21 @@ internal fun HomeViewModel.loadCatalogPipeline(
                             catalogId = catalog.id
                         )
                         emptyCatalogPageRequests.remove(key)
+                        val fresh = result.data
+                        val revision = fresh.rowRevision
                         if (isSeasonalCatalog(addon.id, catalog.id)) {
                             receiveSeasonalCatalog(key, result.data, addon)
+                        } else if (addon.rowRevision != null && revision != null) {
+                            // A seasonal manifest check can reload the same underlying publication.
+                            // Keep its fetched tail and offset, including an in-flight next page.
+                            if (revision == addon.rowRevision) {
+                                val current = readCatalogRow(key)
+                                if (current == null || current.windowRevision != revision || current.catalogSnapshot != fresh.catalogSnapshot) {
+                                    replaceCatalogRow(key, fresh.copy(windowRevision = revision))
+                                }
+                            } else if (revision > addon.rowRevision) {
+                                householdRecommendations.onHomeEntry()
+                            }
                         } else if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
                             replaceCatalogRow(key, result.data)
                         }
@@ -592,7 +605,7 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             if (result == NetworkResult.Loading) return@collect
             var reloadFirstPage = false
             var offsetChanged = false
-            var retrySeasonalPage = false
+            var retryCurrentPage = false
             val activeAddon = if (seasonal) addonsCache.firstOrNull { it.id == addonId && it.baseUrl == addon.baseUrl } else null
             updateCatalogRow(key) { latest ->
                 offsetChanged = generation == catalogLoadGeneration && latest.addonBaseUrl == addon.baseUrl &&
@@ -601,9 +614,13 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
                     seasonal && (generation != catalogLoadGeneration || latest.rowRevision != currentRow.rowRevision) -> {
                         // A first page can have the same cursor as the rejected request. Reissue
                         // the outstanding tail demand against the current, validated publication.
-                        retrySeasonalPage = latest.hasMore && latest.rowRevision == activeAddon?.configVersion &&
+                        retryCurrentPage = latest.hasMore && latest.rowRevision == activeAddon?.configVersion &&
                             latest.seasonalOccurrence == currentRow.seasonalOccurrence &&
                             latest.validSeasonalWindow(activeAddon, profileManager.activeProfileId.value, System.currentTimeMillis())
+                        latest.copy(isLoading = false)
+                    }
+                    !seasonal && latest.windowRevision != null && generation != catalogLoadGeneration -> {
+                        retryCurrentPage = latest.hasMore && latest.stableKey() == currentRow.stableKey()
                         latest.copy(isLoading = false)
                     }
                     result !is NetworkResult.Success || !latest.isLoading || generation != catalogLoadGeneration ||
@@ -613,8 +630,13 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
                         householdRecommendations.onHomeEntry()
                         latest.copy(isLoading = false)
                     }
-                    latest.rowRevision != result.data.rowRevision -> {
+                    latest.catalogSnapshot != result.data.catalogSnapshot -> {
                         reloadFirstPage = true
+                        latest.copy(isLoading = false, hasMore = false)
+                    }
+                    latest.rowRevision != result.data.rowRevision -> {
+                        if (latest.windowRevision != null) householdRecommendations.onHomeEntry()
+                        reloadFirstPage = latest.windowRevision == null
                         latest.copy(isLoading = false, hasMore = false)
                     }
                     else -> latest.mergeCatalogPage(result.data)
@@ -624,7 +646,7 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             scheduleUpdateCatalogRows()
             if (result is NetworkResult.Success) onCatalogRowItemsChanged(key)
             // A first-page refresh can shift the cursor while its old request is in flight.
-            if (offsetChanged || retrySeasonalPage) loadMoreCatalogItemsPipeline(catalogId, addonId, type)
+            if (offsetChanged || retryCurrentPage) loadMoreCatalogItemsPipeline(catalogId, addonId, type)
             if (reloadFirstPage) {
                 addon.catalogs.firstOrNull { it.id == catalogId && it.apiType == type }?.let { catalog ->
                     pendingCatalogLoads++
@@ -915,11 +937,13 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                                     addonBaseUrl = row.addonBaseUrl,
                                     catalogId = row.catalogId,
                                     catalogName = row.catalogName,
+                                    windowKey = row.stableKey().takeIf { row.windowRevision != null },
                                     addonId = row.addonId
                                 ))
                             }
                             if (showSeeAll) {
                                 add(GridItem.SeeAll(
+                                    windowKey = row.stableKey().takeIf { row.windowRevision != null },
                                     catalogId = row.catalogId,
                                     addonId = row.addonId,
                                     addonBaseUrl = row.addonBaseUrl,

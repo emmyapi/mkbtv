@@ -47,7 +47,8 @@ internal fun seasonalSnapshotForDisplay(
     if (!latest.validSeasonalWindow(addon, profile, now)) return null
     // A focused row holds its cards until blur or Home re-entry. Profile and calendar
     // changes always expire the previous display, including an interrupted occurrence.
-    if (focused != null && focused.validSeasonalWindow(addon, profile, now)) {
+    if (focused != null && focused.windowRevision == latest.windowRevision &&
+        focused.catalogSnapshot == latest.catalogSnapshot && focused.validSeasonalWindow(addon, profile, now)) {
         if (focused.rowRevision != latest.rowRevision) {
             if (latest.rowRevision != addon?.configVersion) return focused.copy(hasMore = false)
             val eligible = latest.excludeSeasonalHistory(history) ?: return focused
@@ -90,8 +91,9 @@ internal fun HomeViewModel.receiveSeasonalCatalog(key: String, fresh: CatalogRow
         val previous = readCatalogRow(key)
         // A refresh of the same published lineup should preserve already loaded pages.
         if (previous == null || (previous.currentPage == 0 && !previous.isLoading) || previous.rowRevision != fresh.rowRevision ||
+            previous.windowRevision != current.rowRevision || previous.catalogSnapshot != fresh.catalogSnapshot ||
             previous.seasonalOccurrence != fresh.seasonalOccurrence || previous.addonBaseUrl != fresh.addonBaseUrl) {
-            replaceCatalogRow(key, fresh)
+            replaceCatalogRow(key, fresh.copy(windowRevision = current.rowRevision))
         }
     }
 }

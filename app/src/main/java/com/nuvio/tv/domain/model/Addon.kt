@@ -26,7 +26,8 @@ data class Addon(
     val seasonalOccurrence: String? = null,
     val seasonalValidUntil: Long? = null,
     val seasonalMovieIds: List<String>? = null,
-    val seasonalSeriesIds: List<String>? = null
+    val seasonalSeriesIds: List<String>? = null,
+    val rowRevision: Long? = null
 ) {
     val isActive: Boolean
         get() = enabled

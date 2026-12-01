@@ -26,15 +26,24 @@ data class CatalogRow(
     val seasonalValidUntil: Long? = null,
     val rowRevision: Long? = null,
     /** A validated replacement waiting for the viewer to reach the end of this displayed window. */
-    val pendingSeasonalRevision: Long? = null
+    val pendingSeasonalRevision: Long? = null,
+    /** Profile recommendation generation that owns Home scroll and focus state. */
+    val windowRevision: Long? = null,
+    val catalogSnapshot: String? = null
 ) {
     val apiType: String
         get() = rawType.trim().ifBlank { type.toApiString() }
 }
 
 fun CatalogRow.stableKey(): String {
-    return catalogRowStableKey(addonId, addonBaseUrl, apiType, catalogId)
+    val shelf = catalogRowStableKey(addonId, addonBaseUrl, apiType, catalogId)
+    return windowRevision?.let { "$shelf@revision=$it:${catalogSnapshot.orEmpty()}" } ?: shelf
 }
+
+/** Match a household shelf across published windows without restoring a stale card or offset. */
+internal fun String.replacesHomeWindow(previous: String?): Boolean =
+    previous != null && previous != this && contains("@revision=") &&
+        substringBeforeLast("@revision=") == previous.substringBeforeLast("@revision=")
 
 fun CatalogRow.legacyKey(): String {
     return catalogRowLegacyKey(addonId, apiType, catalogId)
@@ -104,6 +113,9 @@ fun CatalogRow.mergeCatalogPage(
         page.nextSkip
     }
     val hasMore = when {
+        // The household server certifies both the cursor and the end, even when local filters
+        // hide several consecutive pages. Follow a progressing cursor through those pages.
+        windowRevision != null -> page.hasMore && page.nextSkip > requestedSkip
         page.items.isEmpty() && !emptyButAdvanced -> false
         newItems.isNotEmpty() -> page.hasMore
         duplicatePageCount < DUPLICATE_PAGE_ADVANCE_LIMIT -> page.hasMore && advancedSkip > requestedSkip
@@ -112,6 +124,7 @@ fun CatalogRow.mergeCatalogPage(
 
     return page.copy(
         items = mergedItems,
+        windowRevision = windowRevision,
         hasMore = hasMore,
         currentPage = currentPage + 1,
         nextSkip = advancedSkip,

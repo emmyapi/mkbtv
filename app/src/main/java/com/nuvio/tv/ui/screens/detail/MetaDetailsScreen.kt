@@ -771,6 +771,11 @@ fun MetaDetailsScreen(
                     isMovieWatched = uiState.isMovieWatched,
                     isMovieWatchedPending = uiState.isMovieWatchedPending,
                     moreLikeThis = uiState.moreLikeThis,
+                    moreLikeThisRevision = uiState.moreLikeThisRevision,
+                    moreLikeThisWindow = uiState.moreLikeThisWindow,
+                    moreLikeThisNextSkip = uiState.moreLikeThisNextSkip,
+                    moreLikeThisHasMore = uiState.moreLikeThisHasMore,
+                    loadNextRelatedPage = viewModel::loadNextRelatedPage,
                     loadRecommendationArtwork = viewModel::loadRecommendationArtwork,
                     moreLikeThisSource = uiState.moreLikeThisSource,
                     posterCardCornerRadiusDp = posterCardCornerRadiusDp,
@@ -983,6 +988,11 @@ private fun MetaDetailsContent(
     isMovieWatched: Boolean,
     isMovieWatchedPending: Boolean,
     moreLikeThis: List<MetaPreview>,
+    moreLikeThisRevision: Long?,
+    moreLikeThisWindow: String?,
+    moreLikeThisNextSkip: Int,
+    moreLikeThisHasMore: Boolean,
+    loadNextRelatedPage: () -> Unit,
     loadRecommendationArtwork: suspend (MetaPreview) -> Unit,
     moreLikeThisSource: MoreLikeThisSource?,
     posterCardCornerRadiusDp: Int = 12,
@@ -1079,13 +1089,18 @@ private fun MetaDetailsContent(
     val nestedPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
     val listState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val castRowListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
-    val moreLikeThisListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
+    val moreLikeWindow = "${meta.id}:${moreLikeThisWindow ?: "provider"}"
+    val moreLikeThisListState = androidx.compose.runtime.key(moreLikeWindow) {
+        rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
+    }
     val collectionListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val commentsListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val networkLogosListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val productionLogosListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     var lastFocusedCastKey by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
-    var lastFocusedMoreLikeItemId by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
+    var lastFocusedMoreLikeItemId by androidx.compose.runtime.key(moreLikeWindow) {
+        rememberSaveable { mutableStateOf<String?>(null) }
+    }
     var lastFocusedCollectionItemId by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
     var lastFocusedNetworkCompanyId by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
     var lastFocusedProductionCompanyId by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
@@ -2313,6 +2328,10 @@ private fun MetaDetailsContent(
 
             if (hasMoreLikeThisSection) {
                 item(key = "more_like_this", contentType = "horizontal_row") {
+                    if (moreLikeThisHasMore) {
+                        com.nuvio.tv.ui.screens.home.CatalogPagePrefetch(moreLikeThisListState,
+                            moreLikeThis.size, moreLikeThisNextSkip, moreLikeThisRevision, loadNextRelatedPage)
+                    }
                     MoreLikeThisSection(
                         items = moreLikeThis,
                         loadArtwork = loadRecommendationArtwork,
@@ -2323,7 +2342,9 @@ private fun MetaDetailsContent(
                         upFocusRequester = moreLikeUpFocusRequester,
                         downFocusRequester = moreLikeDownFocusRequester,
                         sectionFocusRequester = moreLikeSectionFocusRequester,
-                        restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
+                        restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) {
+                            pendingRestoreMoreLikeItemId?.takeIf { it == lastFocusedMoreLikeItemId } ?: moreLikeThis.first().id
+                        } else null,
                         restoreFocusToken = if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) restoreFocusToken else 0,
                         blockDefaultRestore = pendingRestoreType != null && pendingRestoreType != RestoreTarget.MORE_LIKE_THIS,
                         lastFocusedItemId = lastFocusedMoreLikeItemId,
@@ -2339,7 +2360,9 @@ private fun MetaDetailsContent(
                             markMoreLikeThisRestore(item.id)
                             onNavigateToDetail(item.id, item.apiType, item.sourceAddonBaseUrl)
                         },
-                        windowResetKey = meta.id,
+                        windowResetKey = moreLikeWindow,
+                        hasMore = moreLikeThisHasMore,
+                        loadNextPage = loadNextRelatedPage,
                         onItemLongPress = { item ->
                             onPosterLongPress(item)
                         }

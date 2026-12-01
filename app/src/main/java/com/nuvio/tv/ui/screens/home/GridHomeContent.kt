@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.nuvio.tv.domain.model.replacesHomeWindow
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -330,7 +332,12 @@ fun GridHomeContent(
                 is GridItem.CollectionHeader -> "col_header_${item.collectionId}"
                 is GridItem.CollectionFolder -> "col_folder_${item.collectionId}_${item.folder.id}"
             }
-            item to key
+            val window = when (item) {
+                is GridItem.Content -> item.windowKey
+                is GridItem.SeeAll -> item.windowKey
+                else -> null
+            }
+            item to (window?.let { "$it|$key" } ?: key)
         }
     }
 
@@ -433,6 +440,23 @@ fun GridHomeContent(
 
         val showUpcoming = uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()
         val sectionsOffset = preItems.size + continueWatchingOffset + if (showUpcoming) 1 else 0
+        LaunchedEffect(trimmedPostItems, sectionsOffset) {
+            val oldKey = lastFocusedGridItemKey.value ?: return@LaunchedEffect
+            if (!oldKey.contains('|')) return@LaunchedEffect
+            val window = oldKey.substringBefore('|')
+            val index = trimmedPostItems.indexOfFirst { (item, _) ->
+                item is GridItem.Content && item.windowKey?.replacesHomeWindow(window) == true
+            }
+            if (index >= 0 && (contentHasFocus.value || !restoredSavedGridFocus)) {
+                val key = trimmedPostItems[index].second
+                gridState.scrollToItem(sectionsOffset + index)
+                withFrameNanos { }
+                if (focusRequesters[key]?.requestFocusAfterFrames() == true) {
+                    restoredSavedGridFocus = true
+                    lastFocusedGridItemKey.value = key
+                }
+            }
+        }
         val sectionMapping = remember(trimmedPostItems, sectionsOffset) {
             buildSectionMapping(trimmedPostItems.map { it.first }, sectionsOffset)
         }
@@ -780,7 +804,7 @@ fun GridHomeContent(
                                     activeCwRowKey.value = null
                                     // No rows here, but a card still belongs to one.
                                     onFocusedRowKeyChanged(
-                                        catalogRowStableKey(
+                                        gridItem.windowKey ?: catalogRowStableKey(
                                             gridItem.addonId,
                                             gridItem.addonBaseUrl,
                                             if (isSeasonalCatalog(gridItem.addonId, gridItem.catalogId)) "mixed" else gridItem.item.apiType,

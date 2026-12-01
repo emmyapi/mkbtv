@@ -530,6 +530,7 @@ class AddonRepositoryImpl(
             existing.stremioAddonsConfig != incoming.stremioAddonsConfig ||
             existing.manifestLanguage != incoming.manifestLanguage ||
             existing.configVersion != incoming.configVersion ||
+            existing.rowRevision != incoming.rowRevision ||
             existing.seasonalValidUntil != incoming.seasonalValidUntil ||
             existing.seasonalOccurrence != incoming.seasonalOccurrence ||
             existing.seasonalMovieIds != incoming.seasonalMovieIds ||

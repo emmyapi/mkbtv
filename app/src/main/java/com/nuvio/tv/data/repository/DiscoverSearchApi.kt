@@ -10,6 +10,7 @@ import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import com.nuvio.tv.data.mapper.toDomainOrNull
 import com.nuvio.tv.data.remote.api.SegmentReceipt
 import com.nuvio.tv.data.remote.api.SegmentSubmission
+import com.nuvio.tv.data.remote.dto.CatalogResponseDto
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.MetaPreviewDto
 import com.nuvio.tv.domain.model.Addon
@@ -240,6 +241,7 @@ private interface PrivateDiscoverEndpoint {
     @POST suspend fun nativeLibrary(@Url url: HttpUrl, @Body request: RequestBody): Response<ResponseBody>
     @POST suspend fun libraryFacts(@Url url: HttpUrl, @Body request: DiscoverLibraryRequest): Response<DiscoverLibraryReply>
     @POST suspend fun releases(@Url url: HttpUrl, @Body request: MovieReleaseRequest): Response<MovieReleaseReply>
+    @POST suspend fun related(@Url url: HttpUrl, @Body request: RelatedRequest): Response<CatalogResponseDto>
     @POST suspend fun page(@Url url: HttpUrl, @Body request: DiscoverRequestBody): Response<DiscoverReply>
 }
 
@@ -351,6 +353,35 @@ class DiscoverSearchApi internal constructor(
         } ?: throw IOException("Private Discover service is unavailable")
         verifyProfile(profile)
         return url
+    }
+
+    internal suspend fun relatedPage(
+        meta: Meta, candidates: List<MetaPreview>, skip: Int, generation: String
+    ): HouseholdRelatedPage? {
+        if (origin.isBlank() || skip < 0 || !profiles.activeProfileReady.value) return null
+        val profile = profiles.activeProfileId.value
+        val seed = relatedTitle(meta.id, meta.imdbId, meta.type, meta.name, meta.genres, meta.country) ?: return null
+        val cards = buildMap<Pair<String, String>, MetaPreview> {
+            for (item in candidates) {
+                val kind = if (item.type == ContentType.TV) "series" else item.apiType
+                put(kind to item.id, item)
+                item.imdbId?.let { put(kind to it, item) }
+            }
+        }
+        val stubs = candidates.mapNotNull {
+            relatedTitle(it.id, it.imdbId, it.type, it.name, it.genres, it.country, it.originalLanguage)
+        }.distinctBy { it.type to it.id }.take(200)
+        return try {
+            val url = privateDiscoverUrl(profile).newBuilder().setPathSegment(1, "more-like-this.json").build()
+            val response = endpoint.related(url, RelatedRequest(seed, stubs, skip, generation.ifBlank { null }))
+            response.errorBody()?.close()
+            verifyProfile(profile)
+            if (response.isSuccessful) response.body()?.relatedPage(cards, skip) else null
+        } catch (_: com.squareup.moshi.JsonDataException) {
+            null
+        } catch (_: IOException) {
+            null
+        }
     }
 
     private val libraryJson = Gson()

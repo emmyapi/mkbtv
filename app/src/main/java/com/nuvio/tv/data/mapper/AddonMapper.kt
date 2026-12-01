@@ -31,6 +31,7 @@ fun AddonManifestDto.toDomain(baseUrl: String): Addon {
         stremioAddonsConfig = stremioAddonsConfig?.toDomain(),
         manifestLanguage = language,
         configVersion = configVersion,
+        rowRevision = rowRevision,
         timestamp = timestamp,
         seasonalOccurrence = seasonalOccurrence,
         seasonalValidUntil = seasonalValidUntil,

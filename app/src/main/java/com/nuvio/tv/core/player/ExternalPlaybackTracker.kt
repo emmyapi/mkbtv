@@ -192,6 +192,7 @@ class ExternalPlaybackTracker @Inject constructor(
     private val cloudPlaybackProgressStore: CloudLibraryPlaybackProgressStore,
     private val cloudPlaybackSessionStore: CloudLibraryPlaybackSessionStore,
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val householdOutbox: com.nuvio.tv.core.sync.HouseholdProfileOutbox,
     private val torrentService: TorrentService
 ) {
     companion object {
@@ -1409,6 +1410,11 @@ class ExternalPlaybackTracker @Inject constructor(
                 "progressPct=${progress.progressPercentage}, isInProgress=${progress.isInProgress()}")
             try {
                 watchProgressRepository.saveProgress(progress, metadata.profileId)
+                if (progress.isCompleted() && (effectiveDuration == 0L || effectiveDuration >= MIN_REAL_PLAYBACK_DURATION_MS)) {
+                    com.nuvio.tv.core.sync.HouseholdMedia.from(metadata.contentType, metadata.contentId, metadata.season, metadata.episode)?.let {
+                        householdOutbox.externalCompletion(metadata.profileId, it, progress.lastWatched)
+                    }
+                }
             } catch (error: IOException) {
                 Log.w(TAG, "Watch progress could not be saved", error)
             }

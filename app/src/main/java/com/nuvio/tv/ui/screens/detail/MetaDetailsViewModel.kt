@@ -23,6 +23,7 @@ import com.google.gson.JsonObject
 import com.nuvio.tv.core.sync.HouseholdHistoryPage
 import com.nuvio.tv.core.sync.HouseholdMedia
 import com.nuvio.tv.core.sync.profileBody
+import com.nuvio.tv.data.repository.HouseholdRecommendations
 import com.nuvio.tv.data.repository.DiscoverSearchApi
 import com.nuvio.tv.data.repository.movieReleaseId
 import com.nuvio.tv.data.repository.mergeUpdate
@@ -107,6 +108,7 @@ class MetaDetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val metaRepository: MetaRepository,
     private val discoverSearch: DiscoverSearchApi,
+    private val householdRecommendations: HouseholdRecommendations,
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
@@ -174,6 +176,11 @@ class MetaDetailsViewModel @Inject constructor(
     private var fullscreenTrailerJob: Job? = null
     private var fullscreenTrailerAttempt = 0L
     private var moreLikeThisJob: Job? = null
+    private var relatedPageJob: Job? = null
+    private data class RelatedQuery(
+        val profile: Int, val seed: Meta, val candidates: List<MetaPreview>, val revision: Long, val snapshot: String?
+    )
+    private var relatedQuery: RelatedQuery? = null
     private var collectionJob: Job? = null
 
     val lastFocusedEpisodeIdBySeason = androidx.compose.runtime.mutableStateMapOf<Int, String>()
@@ -214,6 +221,23 @@ class MetaDetailsViewModel @Inject constructor(
         observeMovieWatched()
         observeMovieRelease()
         observeRelatedWatchedStatus()
+        viewModelScope.launch {
+            combine(profileManager.activeProfileId, householdRecommendations.rowRevisions) { profile, revisions ->
+                profile to revisions[profile]
+            }.distinctUntilChanged().collect { (profile, revision) ->
+                val query = relatedQuery
+                if (query != null && query.profile != profile) {
+                    relatedQuery = null
+                    relatedPageJob?.cancel()
+                    _uiState.update { it.copy(moreLikeThis = emptyList(), moreLikeThisHasMore = false,
+                        moreLikeThisNextSkip = 0, moreLikeThisRevision = null, moreLikeThisWindow = null,
+                        moreLikeThisSource = null) }
+                }
+                if (query == null || query.profile != profile || query.revision != revision) {
+                    _uiState.value.meta?.let(::loadMoreLikeThisAsync)
+                }
+            }
+        }
         observeBlurUnwatchedEpisodes()
         observeEpisodeOptionsOverlayStyle()
         observeOverallRatingsVisibility()
@@ -1272,6 +1296,9 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun loadMoreLikeThisAsync(meta: Meta) {
         moreLikeThisJob?.cancel()
+        relatedPageJob?.cancel()
+        val profile = profileManager.activeProfileId.value
+        val expectedRevision = householdRecommendations.rowRevisions.value[profile]
         moreLikeThisJob = viewModelScope.launch {
             val settings = tmdbSettingsDataStore.settings.first()
             val selectedSource = when {
@@ -1307,27 +1334,77 @@ class MetaDetailsViewModel @Inject constructor(
             val rawRecommendations = if (preferred.isEmpty() && settings.useMoreLikeThis) {
                 cinemetaRelatedService.related(meta, excludedIds, hideUnreleasedContent)
             } else preferred
-            val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
-            val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            val recommendations = rawRecommendations.map { item ->
-                if (item.posterShape == com.nuvio.tv.domain.model.PosterShape.LANDSCAPE && !item.rawPosterUrl.isNullOrBlank()) {
-                    item.copy(poster = item.rawPosterUrl, posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER)
-                } else item
-            }.withCustomPosterUrls(
-                com.nuvio.tv.core.poster.patternForScreen(pattern, com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH, enabledScreens)
-            )
-
+            if (profileManager.activeProfileId.value != profile) return@launch
+            val householdEnabled = !isServerItem && (settings.useMoreLikeThis || selectedSource != null)
+            val page = if (householdEnabled) {
+                discoverSearch.relatedPage(meta, rawRecommendations, 0, expectedRevision?.toString().orEmpty())
+            } else null
+            val window = page?.let { RelatedQuery(profile, meta, rawRecommendations, it.rowRevision, it.catalogSnapshot) }
+            val items = prepareRelatedCards(page?.items ?: rawRecommendations)
             ensureActive()
-            _uiState.update { state ->
-                if (state.meta?.id == meta.id) {
-                    state.copy(
-                        moreLikeThis = recommendations,
-                        moreLikeThisSource = selectedSource.takeIf { preferred.isNotEmpty() }
-                    )
-                } else {
-                    state
-                }
+            if (_uiState.value.meta?.id != meta.id || profileManager.activeProfileId.value != profile) return@launch
+            val previous = relatedQuery
+            if (previous != null && previous.profile == profile && previous.seed.id == meta.id) {
+                // A failed first-page recheck must not erase a usable paged publication.
+                if (page == null && householdEnabled) return@launch
+                if (page != null && previous.revision == page.rowRevision && previous.snapshot == page.catalogSnapshot &&
+                    previous.candidates == rawRecommendations) return@launch
             }
+            relatedQuery = window
+            _uiState.update { state ->
+                state.copy(
+                    moreLikeThis = items,
+                    moreLikeThisSource = selectedSource.takeIf { page == null && preferred.isNotEmpty() },
+                    moreLikeThisRevision = page?.rowRevision,
+                    moreLikeThisWindow = window?.let { "${it.profile}:${it.revision}:${it.snapshot.orEmpty()}" },
+                    moreLikeThisNextSkip = page?.nextSkip ?: 0,
+                    moreLikeThisHasMore = page != null && page.hasMore && page.nextSkip > 0
+                )
+            }
+            if (items.isEmpty()) loadNextRelatedPage()
+        }
+    }
+
+    private suspend fun prepareRelatedCards(cards: List<MetaPreview>): List<MetaPreview> {
+        val today = LocalDate.now()
+        val pattern = com.nuvio.tv.core.poster.patternForScreen(
+            layoutPreferenceDataStore.customPosterUrlPattern.first(),
+            com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH,
+            layoutPreferenceDataStore.customPosterEnabledScreens.first()
+        )
+        return cards.filterNot { hideUnreleasedContent && it.isUnreleased(today) }.map { item ->
+            if (item.posterShape == com.nuvio.tv.domain.model.PosterShape.LANDSCAPE && !item.rawPosterUrl.isNullOrBlank()) {
+                item.copy(poster = item.rawPosterUrl, posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER)
+            } else item
+        }.withCustomPosterUrls(pattern)
+    }
+
+    fun loadNextRelatedPage() {
+        val query = relatedQuery ?: return
+        if (!_uiState.value.moreLikeThisHasMore || relatedPageJob?.isActive == true ||
+            profileManager.activeProfileId.value != query.profile) return
+        relatedPageJob = viewModelScope.launch {
+            do {
+                val skip = _uiState.value.moreLikeThisNextSkip
+                val page = discoverSearch.relatedPage(query.seed, query.candidates, skip, query.revision.toString()) ?: return@launch
+                ensureActive()
+                if (relatedQuery !== query || profileManager.activeProfileId.value != query.profile) return@launch
+                if (page.rowRevision != query.revision || page.catalogSnapshot != query.snapshot) {
+                    loadMoreLikeThisAsync(query.seed)
+                    return@launch
+                }
+                val items = prepareRelatedCards(page.items)
+                ensureActive()
+                if (relatedQuery !== query || profileManager.activeProfileId.value != query.profile ||
+                    _uiState.value.meta?.id != query.seed.id) return@launch
+                _uiState.update { state ->
+                    state.copy(
+                        moreLikeThis = (state.moreLikeThis + items).distinctBy { it.apiType to (it.imdbId ?: it.id) },
+                        moreLikeThisNextSkip = page.nextSkip,
+                        moreLikeThisHasMore = page.hasMore && page.nextSkip > skip
+                    )
+                }
+            } while (_uiState.value.moreLikeThis.isEmpty() && _uiState.value.moreLikeThisHasMore)
         }
     }
 

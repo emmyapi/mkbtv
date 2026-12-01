@@ -76,6 +76,10 @@ TMDB supplies typed worldwide dates and available US age certificates. The offic
 
 Set optional credentials in the Discovery service environment or its private state-directory `.env.local`. Use `TMDB_READ_ACCESS_TOKEN` or `TMDB_API_KEY` to enable the official multi-country API. `WATCHMODE_API_KEY` and `MOVIE_OF_THE_NIGHT_API_KEY` enable supplementary lookups. Without a TMDB credential, public release dates still cover all countries listed on the title, and JustWatch offers are sampled in Denmark, the original market when identifiable, and the US. Public calendars, current screenings and fresh local subscription feeds also work without a paid per-search API. Store credentials on the server.
 
+## Private profile database
+
+Discovery keeps household profile data in `data/profiles.sqlite3` below its state directory. Keep it when rebuilding the shared title catalog. Use the profile maintenance commands to migrate a working copy, compare the result, take an online backup and restore to an empty directory. [Profile storage and recovery](nuvio-discovery/profile-storage.md)
+
 ## Household playlists
 
 The Android build uses the configured Discovery origin and profile token for playlist storage. Install `native_library.py` alongside `discovery.py`. Each profile's `native-library.json` endpoint accepts the household app's membership edits and returns that profile's current playlists. The TV imports its existing playlists with their original addition dates and retains queued edits across app restarts. The installed profile token works while signed out and with recommendation rows disabled. On a fresh TV, install the matching profile manifest to restore that profile's library.

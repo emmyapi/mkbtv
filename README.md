@@ -55,6 +55,12 @@ Open the clock action on a movie’s detail page for **Viewing history**. For a 
 
 A household profile also restores recent searches, dismissed Next Up titles, watched marks and resume positions. Signing into Nuvio keeps watched status and resume positions in sync with the phone. The TV can keep measuring while Discovery is offline. When it reconnects, it sends the viewing and session IDs, device ID, media identity, UTC timestamps, elapsed playing time and watched intervals. Confirmed torrent and file IDs identify the selected source. Player settings and account credentials stay in their existing stores.
 
+## Playback sources and skip markers
+
+Hold **Play** or **Resume** to open the source list. **Last played** marks the file that actually started. **Your choice** appears if your saved manual choice differs. During playback, **Sources** shows the currently playing offer and the pending selection during a switch. On a new episode mkbtv tries the saved season pack first and checks the episode inside it. If the file is unavailable, the household guard tries eligible sources in descending bitrate order.
+
+In the internal player, open the controls and choose **Mark segment** at the start of a recap, intro or credits. Choose it again at the end, select the category, adjust either boundary if needed, then send or cancel. The first contribution asks for your personal TheIntroDB API key. Submissions go directly to TheIntroDB. Drafts and fetched segment times live only in the current playback session. A different edition can shift the boundaries. The player uses the measured runtime and the file's chapters to distinguish a suggestion from an automatic skip. [TheIntroDB](https://theintrodb.org/docs)
+
 ## Run the optional services
 
 The [server setup guide](server/README.md) covers the shared catalog, personalized Discovery addon, watch-history export and TorBox Home integration. It describes the database import, nightly updates and registration for each profile.

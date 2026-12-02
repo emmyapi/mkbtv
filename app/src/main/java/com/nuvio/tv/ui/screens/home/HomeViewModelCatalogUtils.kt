@@ -168,7 +168,6 @@ internal fun HomeViewModel.clearCatalogData() {
         catalogsMap.clear()
         catalogItemKeyIndex.clear()
         truncatedRowCache.clear()
-        pendingLazyCatalogs.clear()
         placeholderDescriptors.clear()
     }
 }

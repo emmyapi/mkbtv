@@ -108,8 +108,6 @@ class HomeViewModel @Inject constructor(
         private const val MAX_NEXT_UP_CONCURRENCY = 4
         private const val MAX_CATALOG_LOAD_CONCURRENCY = 3
 
-        /** How long a home catalog is left alone before a return to Home re-requests it. */
-        private const val HOME_CATALOG_REFRESH_TTL_MS = 2L * 60L * 1000L
         internal const val EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS = 220L
         internal const val EXTERNAL_META_PREFETCH_ADJACENT_DEBOUNCE_MS = 120L
         private const val MAX_ENRICHMENT_CACHE_SIZE = 64
@@ -329,9 +327,6 @@ class HomeViewModel @Inject constructor(
     internal var startupGracePeriodActive: Boolean = true
     internal var startupAuthNoticeJob: Job? = null
 
-    // Lazy catalog loading
-    internal val eagerCatalogLoadCount: Int = 4
-    internal val pendingLazyCatalogs = linkedMapOf<String, Pair<Addon, CatalogDescriptor>>()
     /** All placeholder descriptors for homeRow construction. */
     internal data class PlaceholderDescriptor(
         val catalogKey: String,
@@ -831,12 +826,8 @@ class HomeViewModel @Inject constructor(
 
     private fun observeInstalledAddons() = observeInstalledAddonsPipeline()
 
-    /**
-     * Set when the catalogs were last loaded or refreshed, so returning to Home right after
-     * the initial load does not immediately re-request everything. Monotonic, so a clock
-     * correction cannot block or force a refresh.
-     */
-    internal var lastHomeCatalogRefreshAtMs: Long = 0L
+    /** The initial catalog pass already fetches every Home row; later Home entries refresh them. */
+    private var hasHandledInitialHomeEntry = false
 
     /**
      * Row the user currently has focus on, reported by the Home content as it changes. Kept out
@@ -858,10 +849,10 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Called when Home comes back to the foreground, whether from another screen or from
-     * outside the app.  Re-requests page 1 of the catalogs already loaded when the last
-     * refresh is older than [HOME_CATALOG_REFRESH_TTL_MS], at most once per interval, and
-     * merges each result into the row that is already on screen.
+     * Called when Home comes back to the foreground. The first entry relies on the initial
+     * catalog pass, which starts every Home row; subsequent entries immediately refresh every
+     * configured Home row, including rows that have not yet been reached by vertical scrolling.
+     * Fresh results merge into existing rows so their current cards remain visible.
      */
     /**
      * The user pressed refresh in addon settings. Home is still on the back stack, so its
@@ -872,8 +863,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             startupSyncService.manualAddonRefreshes.collect {
                 if (addonsCache.isEmpty()) return@collect
-                lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
-                refreshVisibleCatalogsPipeline(requestedByUser = true)
+                refreshVisibleCatalogsPipeline(requestedByUser = true, includeUnloaded = true)
             }
         }
     }
@@ -884,10 +874,15 @@ class HomeViewModel @Inject constructor(
         expireSeasonalCatalogs()
         scheduleSeasonalExpiry()
         if (addonsCache.isEmpty()) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastHomeCatalogRefreshAtMs < HOME_CATALOG_REFRESH_TTL_MS) return
-        lastHomeCatalogRefreshAtMs = now
-        refreshVisibleCatalogsPipeline()
+        if (!hasHandledInitialHomeEntry) {
+            hasHandledInitialHomeEntry = true
+            // The first Home entry is already covered by the initial all-row load.
+            if (catalogsLoadInProgress || hasAnyCatalogRows()) return
+        }
+        if (catalogsLoadInProgress) return
+        val hasActiveCatalogLoads = synchronized(activeCatalogLoadJobs) { activeCatalogLoadJobs.any { it.isActive } }
+        if (hasActiveCatalogLoads) return
+        refreshVisibleCatalogsPipeline(includeUnloaded = true)
     }
 
     private suspend fun loadAllCatalogs(addons: List<Addon>, forceReload: Boolean = false) =
@@ -901,29 +896,6 @@ class HomeViewModel @Inject constructor(
 
     internal fun scheduleUpdateCatalogRows() {
         catalogUpdates.trySend(Unit)
-    }
-
-    /**
-     * Called from the UI when a placeholder catalog row becomes visible.
-     */
-    fun requestLazyCatalogLoad(catalogKey: String) {
-        val (addon, catalog) = synchronized(catalogStateLock) { pendingLazyCatalogs.remove(catalogKey) } ?: return
-        loadCatalogPipeline(addon, catalog, catalogLoadGeneration)
-    }
-
-    /** Keep the initial pages loading independently of focus. Visible rows may jump the pending queue. */
-    internal fun startPendingCatalogLoads(generation: Long) {
-        repeat(MAX_CATALOG_LOAD_CONCURRENCY) {
-            viewModelScope.launch {
-                while (generation == catalogLoadGeneration) {
-                    val (addon, catalog) = synchronized(catalogStateLock) {
-                        val iterator = pendingLazyCatalogs.values.iterator()
-                        if (iterator.hasNext()) iterator.next().also { iterator.remove() } else null
-                    } ?: break
-                    loadCatalogPipeline(addon, catalog, generation).join()
-                }
-            }
-        }
     }
 
     private suspend fun updateCatalogRows() = updateCatalogRowsPipeline()

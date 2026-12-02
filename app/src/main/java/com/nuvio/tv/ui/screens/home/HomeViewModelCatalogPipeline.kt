@@ -175,12 +175,9 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true
-    // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
-    lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()
-    synchronized(catalogStateLock) { pendingLazyCatalogs.clear() }
     heroEnrichmentJob?.cancel()
     emptyCatalogPageRequests.clear()
 
@@ -306,12 +303,11 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             return "$catalogName - $typeLabel"
         }
 
-        // Queue the leading shelves first. Grid requests all shelves at the same priority.
+        // Submit configured shelves in display order; the semaphore bounds active requests.
         if (!_uiState.value.layoutPreferencesReady) {
             _uiState.first { it.layoutPreferencesReady }
         }
         if (generation != catalogLoadGeneration) return
-        val isGridLayout = _uiState.value.homeLayout == HomeLayout.GRID
         val loadedKeys = if (revisedAddonUrls.isEmpty()) emptySet() else snapshotCatalogKeys()
         fun alreadyCurrent(entry: Pair<Addon, CatalogDescriptor>): Boolean {
             val (addon, catalog) = entry
@@ -322,19 +318,15 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         val orderedCatalogs = catalogsToLoad.sortedBy { (addon, catalog) ->
             displayOrder[catalogKey(addon.id, catalog.apiType, catalog.id)] ?: Int.MAX_VALUE
         }
-        val (eager, lazy) = orderedCatalogs.withIndex().partition { (index, entry) ->
-            isSeasonalCatalog(entry.first.id, entry.second.id) || isGridLayout ||
-                index < eagerCatalogLoadCount || entry.first.baseUrl in revisedAddonUrls
-        }
-        val eagerHomeCatalogs = eager.map { it.value }.filterNot(::alreadyCurrent)
-        val lazyHomeCatalogs = lazy.map { it.value }.filterNot(::alreadyCurrent)
+        // Start every configured row immediately. The catalog semaphore bounds concurrent requests.
+        val eagerHomeCatalogs = orderedCatalogs.map { it.value }.filterNot(::alreadyCurrent)
 
-        // Build placeholder descriptors for lazy catalogs
+        // Build placeholders for every catalog while its first page is loading.
         synchronized(catalogStateLock) {
             placeholderDescriptors.clear()
         }
 
-        (eagerHomeCatalogs + lazyHomeCatalogs).forEach { (addon, catalog) ->
+        eagerHomeCatalogs.forEach { (addon, catalog) ->
             if (isSeasonalCatalog(addon.id, catalog.id)) return@forEach
             val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
             synchronized(catalogStateLock) {
@@ -353,15 +345,8 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             }
         }
 
-        lazyHomeCatalogs.forEach { (addon, catalog) ->
-            val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
-            synchronized(catalogStateLock) {
-                pendingLazyCatalogs[key] = addon to catalog
-            }
-        }
-
         val eagerCatalogs = eagerHomeCatalogs + heroOnlyCatalogs.filterNot(::alreadyCurrent)
-        pendingCatalogLoads = eagerCatalogs.size + lazyHomeCatalogs.size
+        pendingCatalogLoads = eagerCatalogs.size
         if (pendingCatalogLoads == 0) catalogsLoadInProgress = false
         eagerCatalogs.forEach { (addon, catalog) ->
             loadCatalogPipeline(addon, catalog, generation)
@@ -371,7 +356,6 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         // while catalogs are still loading.
         scheduleUpdateCatalogRows()
 
-        if (lazyHomeCatalogs.isNotEmpty()) startPendingCatalogLoads(generation)
     } catch (e: Exception) {
         catalogsLoadInProgress = false
         _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -1252,18 +1236,38 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
 }
 
 
-internal fun HomeViewModel.refreshVisibleCatalogsPipeline(requestedByUser: Boolean = false, forceReplace: Boolean = false) {
+internal fun HomeViewModel.refreshVisibleCatalogsPipeline(
+    requestedByUser: Boolean = false,
+    forceReplace: Boolean = false,
+    includeUnloaded: Boolean = false
+) {
     val loadedKeys = synchronized(catalogStateLock) { catalogsMap.keys.toSet() }
-    if (loadedKeys.isEmpty()) return
+    if (loadedKeys.isEmpty() && !includeUnloaded) return
+    val selectedHeroKeys = if (includeUnloaded) currentHeroCatalogKeys.toSet() else emptySet()
 
     val toRefresh = addonsCache.flatMap { addon ->
         addon.catalogs
             .filter { catalog ->
-                catalogBelongsToActiveProfile(addon.id, catalog.id) && !catalog.isSearchOnlyCatalog() && catalogKey(
+                val key = catalogKey(
                     addonId = addon.id,
                     type = catalog.apiType,
                     catalogId = catalog.id
-                ) in loadedKeys
+                )
+                val configuredHomeRow = catalog.shouldShowOnHome() && !isCatalogDisabled(
+                    addonBaseUrl = addon.baseUrl,
+                    addonId = addon.id,
+                    type = catalog.apiType,
+                    catalogId = catalog.id,
+                    catalogName = catalog.name
+                )
+                val selectedForHero = key in selectedHeroKeys
+                val shouldRefresh = if (includeUnloaded) {
+                    configuredHomeRow || selectedForHero
+                } else {
+                    key in loadedKeys
+                }
+                catalogBelongsToActiveProfile(addon.id, catalog.id) &&
+                    !catalog.isSearchOnlyCatalog() && shouldRefresh
             }
             .map { catalog -> addon to catalog }
     }

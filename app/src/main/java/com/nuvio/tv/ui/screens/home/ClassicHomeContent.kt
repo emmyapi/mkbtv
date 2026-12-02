@@ -30,8 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -127,8 +125,7 @@ fun ClassicHomeContent(
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     onLoadMoreCatalog: (String, String, String) -> Unit,
-    onSeasonalTail: ((String) -> Unit)? = null,
-    onRequestLazyCatalogLoad: (String) -> Unit = {}
+    onSeasonalTail: ((String) -> Unit)? = null
 ) {
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val density = LocalDensity.current
@@ -348,7 +345,6 @@ fun ClassicHomeContent(
     ) {
         if (target == null || !homeResumed || returnItemIndex >= 0) return@LaunchedEffect
         if (placeholderKey != null) {
-            onRequestLazyCatalogLoad(placeholderKey)
             return@LaunchedEffect
         }
         if (returnRow == null) return@LaunchedEffect
@@ -484,35 +480,6 @@ fun ClassicHomeContent(
             }
         }
         return
-    }
-
-    // Lazy catalog loading: trigger load when rows approach visibility
-    val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
-    val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
-    val leadingSections = rememberUpdatedState(leadingSectionCount)
-    LaunchedEffect(columnListState) {
-        val prefetchAhead = 1
-        snapshotFlow {
-            val info = columnListState.layoutInfo
-            val firstVisible = info.visibleItemsInfo.firstOrNull()?.index ?: -1
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            firstVisible to lastVisible
-        }.collectLatest { (firstVisible, lastVisible) ->
-            if (lastVisible < 0) return@collectLatest
-            // Debounce: restarts on every new emission during rapid scroll.
-            // Only fires when visible indices stabilize for 240ms.
-            delay(240)
-            val rows = latestVisibleHomeRows.value
-            for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAhead)) {
-                val row = rows.getOrNull(idx - leadingSections.value) ?: continue
-                if (row is HomeRow.Catalog && row.row.isLoading &&
-                    row.row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                ) {
-                    val key = row.row.legacyKey()
-                    latestOnRequestLazyCatalogLoad.value(key)
-                }
-            }
-        }
     }
 
     val isVerticalScrollingState = remember(columnListState) {

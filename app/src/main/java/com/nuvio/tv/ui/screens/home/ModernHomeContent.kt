@@ -151,7 +151,6 @@ fun ModernHomeContent(
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0,
-    onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
     blockLeftOnFirstExpandedItem: Boolean = false,
     observeMovieRelease: ((String) -> Flow<MovieRelease?>)? = null,
@@ -560,7 +559,6 @@ fun ModernHomeContent(
             if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
             restoredFromSavedState.value = true
             if (skeleton != null && source == null) {
-                onRequestLazyCatalogLoad(skeleton.catalogKey)
                 return@LaunchedEffect
             }
             if (source == null && uiState.isLoading) return@LaunchedEffect
@@ -1272,9 +1270,6 @@ fun ModernHomeContent(
             val stableTrailerPreviewUrls = remember(trailerPreviewUrls) { trailerPreviewUrls.asStable() }
             val stableTrailerPreviewAudioUrls = remember(trailerPreviewAudioUrls) { trailerPreviewAudioUrls.asStable() }
 
-            val stableOnRequestLazyCatalogLoad = remember(onRequestLazyCatalogLoad) {
-                { catalogKey: String -> onRequestLazyCatalogLoad(catalogKey) }
-            }
             val stableOnItemFocus = remember(onItemFocus) { { item: MetaPreview -> onItemFocus(item) } }
             val stableOnPreloadAdjacentItem = remember(onPreloadAdjacentItem) { { item: MetaPreview -> onPreloadAdjacentItem(item) } }
 
@@ -1300,7 +1295,6 @@ fun ModernHomeContent(
                 onLoadMoreCatalog = onLoadMoreCatalog,
                 onContinueWatchingClick = onContinueWatchingClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
-                onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,
                 onBackdropInteraction = onBackdropInteractionLambda,
                 onItemFocus = stableOnItemFocus,
                 onPreloadAdjacentItem = stableOnPreloadAdjacentItem,

@@ -2,7 +2,7 @@
 import base64
 import hashlib
 import hmac
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from fractions import Fraction
 from functools import lru_cache
 from http.client import HTTPException
@@ -26,6 +26,8 @@ DELIVERY_DOMAINS = ('torbox.app','tb-cdn.cx','tb-cdn.io','tb-cdn.pw','tb-cdn.sh'
 HASH = re.compile(r'^[0-9a-fA-F]{40}$')
 VIDEO = re.compile(r'\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm)$', re.I)
 SAMPLE = re.compile(r'(^|[\W_])(sample|trailer|extras?|featurette)([\W_]|$)', re.I)
+CACHE_CHECK_BATCH_SIZE = 100
+CACHE_CHECK_CONCURRENCY = 4
 
 class Rejected(Exception):
     def __init__(self, status, reason):
@@ -274,6 +276,7 @@ class Guard:
         self.metadata_get = metadata_get
         self.resolved = {}
         self.resolve_lock = threading.Lock()
+        self.cache_check_pool = ThreadPoolExecutor(max_workers=CACHE_CHECK_CONCURRENCY)
         self.file_flights = SingleFlight()
         self.torrent_flights = SingleFlight()
         self.pack_hashes = {}
@@ -343,6 +346,11 @@ class Guard:
             # Large packs can exceed the response limit with a file listing.
             if error.status != 502:
                 raise
+            if len(hashes) > 1:
+                midpoint = len(hashes) // 2
+                result = self.cached_torrents(hashes[:midpoint])
+                result.update(self.cached_torrents(hashes[midpoint:]))
+                return result
             result = self.tb('POST', 'torrents/checkcached?format=object', batch)
         if not isinstance(result, dict):
             raise Rejected(503, 'TorBox cache state is unknown')
@@ -415,14 +423,17 @@ class Guard:
                 if recovered:
                     hashes.append(recovered)
         cached={}
-        for offset in range(0,len(hashes),25):
+        batches = [hashes[offset:offset+CACHE_CHECK_BATCH_SIZE]
+                   for offset in range(0, len(hashes), CACHE_CHECK_BATCH_SIZE)]
+        cache_futures = [self.cache_check_pool.submit(self.cached_torrents, batch) for batch in batches]
+        for future in as_completed(cache_futures):
             try:
-                result = self.cached_torrents(hashes[offset:offset+25])
+                result = future.result()
             except Rejected as error:
                 if error.status != 503:
                     raise
                 incomplete = True
-                break
+                continue
             for key, value in result.items():
                 if (isinstance(key,str) and HASH.fullmatch(key) and isinstance(value,dict)
                         and str(value.get('hash','')).lower()==key.lower() and positive_integer(value.get('size'))):

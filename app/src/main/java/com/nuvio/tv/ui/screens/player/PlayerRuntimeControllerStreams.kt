@@ -40,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Hard ceiling for next-episode stream search to prevent hanging forever. */
 private const val NEXT_EPISODE_HARD_TIMEOUT_MS = 120_000L
 private const val CLOUD_LIBRARY_AUTO_NEXT_TIMEOUT_MS = 65_000L
+private const val SOURCE_STREAMS_REFRESH_TTL_MS = 60_000L
 
 /**
  * Schedules incremental badge matching for source streams in the background.
@@ -200,8 +201,10 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
     val state = _uiState.value
     val hasCachedPayload = state.sourceAllStreams.isNotEmpty() || state.sourceStreamsError != null
 
-    // Fully completed cache hit — nothing to do
-    if (!forceRefresh && requestKey == sourceStreamsCacheRequestKey && hasCachedPayload && sourceStreamsFetchCompleted) {
+    // Avoid repeating a source lookup while it is fresh. Once stale, show old offers during refresh.
+    val completedCacheAgeMs = android.os.SystemClock.elapsedRealtime() - sourceStreamsFetchCompletedAtMs
+    if (!forceRefresh && requestKey == sourceStreamsCacheRequestKey && sourceStreamsFetchCompleted &&
+        completedCacheAgeMs < SOURCE_STREAMS_REFRESH_TTL_MS) {
         return
     }
     // Already loading the same request — don't restart
@@ -329,6 +332,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
             }
         }
         sourceStreamsFetchCompleted = true
+        sourceStreamsFetchCompletedAtMs = android.os.SystemClock.elapsedRealtime()
         _uiState.update { it.copy(isLoadingSourceStreams = false) }
         markRemainingSourceChipsAsError()
     }

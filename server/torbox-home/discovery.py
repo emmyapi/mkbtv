@@ -51,7 +51,7 @@ class ProviderFeeds:
                             continue
                         del self.entries[oldest]
                     future = self.pool.submit(self.read, name, base + path)
-                    self.entries[key] = (now + 180, future)
+                    self.entries[key] = (now + 60, future)
                 pending[name] = self.entries[key][1]
         return pending
 

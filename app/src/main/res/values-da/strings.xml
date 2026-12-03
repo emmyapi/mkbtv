@@ -2736,8 +2736,6 @@
     <string name="segment_sent">TheIntroDB har modtaget dit bidrag til gennemgang.</string>
     <string name="segment_local_saved">Markeringen er gemt lokalt og foretrækkes ved afspilning.</string>
     <string name="segment_local_updated">Den lokale markering er erstattet. TheIntroDB tilbyder ikke en API-funktion til at erstatte det tidligere bidrag.</string>
-    <string name="segment_local_saved">Markeringen er gemt lokalt og foretrækkes ved afspilning.</string>
-    <string name="segment_local_updated">Den lokale markering er erstattet. TheIntroDB tilbyder ikke en API-funktion til at erstatte det tidligere bidrag.</string>
     <string name="segment_unavailable">Denne profil kan ikke sende segmenter via husstandens tjeneste.</string>
     <string name="segment_invalid">Kontrollér tiderne. Segmentet skal vare mindst 5 sekunder. Grænsen er 5 minutter for en intro, 20 for en recap og 30 for rulletekster.</string>
     <string name="segment_conflict">TheIntroDB meldte om konflikt med et eksisterende bidrag. Kontrollér husstandens bidrag, før du sender igen.</string>

@@ -1574,7 +1574,8 @@ private fun PlayerRuntimeController.replacePreparedEpisodeStream(
             val selectedAddon = state.episodeSelectedAddonFilter
             state.copy(
                 episodeAllStreams = updatedStreams,
-                episodeFilteredStreams = updatedStreams.filterByAddon(selectedAddon)
+                episodeFilteredStreams = if (selectedAddon == null) updatedStreams
+                    else updatedStreams.filter { it.addonName == selectedAddon }
             )
         }
     }

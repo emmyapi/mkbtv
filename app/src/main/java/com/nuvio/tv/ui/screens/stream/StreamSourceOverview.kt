@@ -139,7 +139,7 @@ internal fun StreamSourceOverview(
     listModifier: Modifier = Modifier,
     stateAlignment: Alignment = Alignment.Center,
     onListFocusChanged: (Boolean) -> Unit = {},
-    onRowFocusChanged: (index: Int, key: String, focused: Boolean) -> Unit = {}
+    onRowFocusChanged: (index: Int, key: String, focused: Boolean) -> Unit = { _, _, _ -> }
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val listState = rememberLazyListState()
@@ -349,40 +349,37 @@ internal fun StreamSourceOverview(
     }
 
     Column(modifier = modifier) {
-        Box(
+        AnimatedVisibility(
+            visible = showFilters && (availableProviders.isNotEmpty() || visibleSourceChips.isNotEmpty()),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (filterRowHeight != null) Modifier.height(filterRowHeight) else Modifier)
+                .then(if (filterRowHeight != null) Modifier.height(filterRowHeight) else Modifier),
+            enter = fadeIn(animationSpec = tween(240)),
+            exit = fadeOut(animationSpec = tween(180))
         ) {
-            AnimatedVisibility(
-                visible = showFilters && (availableProviders.isNotEmpty() || visibleSourceChips.isNotEmpty()),
-                enter = fadeIn(animationSpec = tween(240)),
-                exit = fadeOut(animationSpec = tween(180))
-            ) {
-                Box(modifier = Modifier.onFocusChanged { filterRowHasFocus = it.hasFocus }) {
-                    AddonFilterChips(
-                        addons = availableProviders,
-                        sourceChips = visibleSourceChips,
-                        selectedAddon = selectedProvider,
-                        isStillFetching = isStillFetching,
-                        onRefresh = {
-                            userMovedFromFirstResult = false
-                            firstResultFocusAssigned = false
-                            onRefresh()
-                        },
-                        onAddonSelected = { provider ->
-                            userMovedFromFirstResult = true
-                            onProviderSelected(provider)
-                        },
-                        externalFocusRequesters = chipFocusRequesters,
-                        externalOrderedNames = orderedProviders,
-                        onUpKey = onFilterRowUp,
-                        onFocusIndexChanged = { index ->
-                            if (index != 1) userMovedFromFirstResult = true
-                        },
-                        chipListState = chipListState
-                    )
-                }
+            Box(modifier = Modifier.onFocusChanged { filterRowHasFocus = it.hasFocus }) {
+                AddonFilterChips(
+                    addons = availableProviders,
+                    sourceChips = visibleSourceChips,
+                    selectedAddon = selectedProvider,
+                    isStillFetching = isStillFetching,
+                    onRefresh = {
+                        userMovedFromFirstResult = false
+                        firstResultFocusAssigned = false
+                        onRefresh()
+                    },
+                    onAddonSelected = { provider ->
+                        userMovedFromFirstResult = true
+                        onProviderSelected(provider)
+                    },
+                    externalFocusRequesters = chipFocusRequesters,
+                    externalOrderedNames = orderedProviders,
+                    onUpKey = onFilterRowUp,
+                    onFocusIndexChanged = { index ->
+                        if (index != 1) userMovedFromFirstResult = true
+                    },
+                    chipListState = chipListState
+                )
             }
         }
 

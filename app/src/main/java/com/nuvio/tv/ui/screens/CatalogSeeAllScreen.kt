@@ -127,12 +127,6 @@ fun CatalogSeeAllScreen(
         else -> homeCatalogRow
     }
 
-    LaunchedEffect(catalogKey, isSearchMode, catalogRow != null) {
-        if (!isSearchMode && serverCatalog == null && catalogRow == null) {
-            viewModel.requestLazyCatalogLoad(catalogKey)
-        }
-    }
-
     val windowKey = catalogRow?.stableKey() ?: catalogKey
     val gridState = androidx.compose.runtime.key(windowKey) { rememberLazyGridState() }
     val restoreFocusRequester = remember(windowKey) { FocusRequester() }

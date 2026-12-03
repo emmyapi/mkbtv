@@ -319,7 +319,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             displayOrder[catalogKey(addon.id, catalog.apiType, catalog.id)] ?: Int.MAX_VALUE
         }
         // Start every configured row immediately. The catalog semaphore bounds concurrent requests.
-        val eagerHomeCatalogs = orderedCatalogs.map { it.value }.filterNot(::alreadyCurrent)
+        val eagerHomeCatalogs = orderedCatalogs.filterNot(::alreadyCurrent)
 
         // Build placeholders for every catalog while its first page is loading.
         synchronized(catalogStateLock) {

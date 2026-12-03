@@ -234,9 +234,10 @@ internal fun ModernHomeRowsList(
     // the same reason isVerticalRowsScrollingState is in ModernHomeContent: rememberLazyListState
     // is saveable-backed and can hand back a new instance, and a derived state still holding the
     // old one would read a layout that has stopped updating.
+    val latestCarouselRows = rememberUpdatedState(carouselRows)
     val needsPlaceholderShimmer by remember(verticalRowListState) {
         derivedStateOf {
-            val rows = latestCarouselRowsForLazy.value.list
+            val rows = latestCarouselRows.value.list
             verticalRowListState.layoutInfo.visibleItemsInfo.any { visibleRow ->
                 rows.getOrNull(visibleRow.index)?.showsPlaceholderShimmer() == true
             }

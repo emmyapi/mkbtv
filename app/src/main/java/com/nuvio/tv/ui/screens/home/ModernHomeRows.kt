@@ -355,13 +355,15 @@ private fun ModernCatalogRowItem(
     val density = LocalDensity.current
     val baseWidthPx = with(density) { cardMetrics.width.roundToPx() }
     val extraWidthPx = with(density) { expandedWidth.roundToPx() } - baseWidthPx
-    val slot = if (canExpand) remember(rowExpansion, posterRowItemKey) { rowExpansion.slotFor(posterRowItemKey) } else null
+    val slot = if (canExpand) remember(rowExpansion, posterRowItemKey, rowListState) {
+        rowExpansion.slotFor(posterRowItemKey, rowListState)
+    } else null
     if (slot != null) {
         DisposableEffect(rowExpansion, slot) { onDispose { rowExpansion.release(slot) } }
     }
 
     fun updateExpansionFocus() {
-        if (slot == null) rowExpansion.clear()
+        if (slot == null) rowExpansion.clear(rowListState)
         else rowExpansion.focus(slot, extraWidthPx, rowListState)
     }
 
@@ -416,7 +418,7 @@ private fun ModernCatalogRowItem(
         onFocusStateChanged = { focused ->
             isCardFocused = focused
             if (focused) {
-                if (effectiveAutoplayEnabled && (!rowExpansion.isOpen || expandedCatalogFocusKey.value == focusKey)) {
+                if (effectiveAutoplayEnabled && (!rowExpansion.isOpenIn(rowListState) || expandedCatalogFocusKey.value == focusKey)) {
                     // Focus can return to the same title before its old media timer is disarmed.
                     onExpandedCatalogFocusKeyChange(null)
                     onBackdropInteraction()
@@ -721,7 +723,7 @@ internal fun ModernRowSection(
                 if (usePinnedKey) firstCardKey else item.key
             }
         }
-        SideEffect { rowExpansion.updateItemKeys(rowItemKeys) }
+        SideEffect { rowExpansion.updateItemKeys(rowItemKeys, rowListState) }
         val horizontalBringIntoViewSpec = rememberPosterBringIntoViewSpec(
             rowStartPadding, rowExpansion, defaultBringIntoViewSpec
         )
@@ -742,7 +744,7 @@ internal fun ModernRowSection(
                     .onFocusChanged {
                         if (!it.hasFocus) {
                             seasonalFocusedKey = null
-                            rowExpansion.clear()
+                            rowExpansion.clear(rowListState)
                         }
                     }
                     .focusRequester(rowFocusRequester)

@@ -25,5 +25,5 @@ internal fun Stream.pickerSource(): String {
 }
 
 internal fun AddonStreams.pickerSources(): List<String> =
-    if (addonName == HOUSEHOLD_ADDON && streams.isNotEmpty()) streams.map { it.pickerSource() }.distinct()
+    if (addonName == HOUSEHOLD_ADDON) streams.map { it.pickerSource() }.distinct()
     else listOf(addonName)

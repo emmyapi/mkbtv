@@ -27,6 +27,8 @@ import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.stream.HouseholdAutoPlay
+import com.nuvio.tv.ui.screens.stream.pickerSource
+import com.nuvio.tv.ui.screens.stream.pickerSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -53,7 +55,7 @@ internal fun PlayerRuntimeController.scheduleSourceBadgeApplication() {
 
     sourceBadgeJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
         val allNewStreams = newAddons.flatMap { addonName ->
-            _uiState.value.sourceAllStreams.filter { it.addonName == addonName }
+            _uiState.value.sourceAllStreams.filter { it.pickerSource() == addonName }
         }
         if (allNewStreams.isEmpty() || !streamBadgePresentation.hasActiveFilters()) {
             sourceBadgedAddonNames = sourceBadgedAddonNames + newAddons.toSet()
@@ -70,7 +72,7 @@ internal fun PlayerRuntimeController.scheduleSourceBadgeApplication() {
                     badgedByKey[s.sourceBadgeMergeKey()] ?: s
                 }
                 val selectedAddon = current.sourceSelectedAddonFilter
-                val fullFiltered = updatedAll.filterByAddon(selectedAddon)
+                val fullFiltered = updatedAll.filterByPickerSource(selectedAddon)
                 sourceFilterFullList = fullFiltered
                 val pageEnd = current.sourceFilteredStreams.size.coerceAtMost(fullFiltered.size)
                     .coerceAtLeast(SOURCE_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -80,7 +82,7 @@ internal fun PlayerRuntimeController.scheduleSourceBadgeApplication() {
                         else fullFiltered.subList(0, pageEnd)
                 )
             }
-            val coveredAddons = chunk.map { it.addonName }.toSet()
+            val coveredAddons = chunk.map { it.pickerSource() }.toSet()
             sourceBadgedAddonNames = sourceBadgedAddonNames + coveredAddons
         }
     }
@@ -258,7 +260,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, installedAddonOrder, preferredServerNames)
                     val allStreams = addonStreams.flatMap { it.streams }
-                    val availableAddons = addonStreams.map { it.addonName }
+                    val availableAddons = addonStreams.flatMap { it.pickerSources() }.distinct()
                     _uiState.update {
                         // On resume, merge fresh results with any previously cached streams
                         val mergedAllStreams = if (isResume && it.sourceAllStreams.isNotEmpty()) {
@@ -278,16 +280,24 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                                 if (existing != null && s.badges.isEmpty()) s.copy(badges = existing.badges) else s
                             }
                         }
+                        val householdPickerSources = addonStreams
+                            .filter { it.addonName == HOUSEHOLD_ADDON }
+                            .flatMap { it.pickerSources() }
+                        val householdProvidersLoaded = householdPickerSources.isNotEmpty() &&
+                            HOUSEHOLD_ADDON !in householdPickerSources
                         val mergedAvailableAddons = if (isResume && it.sourceAvailableAddons.isNotEmpty()) {
-                            (it.sourceAvailableAddons + availableAddons).distinct()
+                            (it.sourceAvailableAddons + availableAddons)
+                                .distinct()
+                                .filterNot { provider -> householdProvidersLoaded && provider == HOUSEHOLD_ADDON }
                         } else {
                             availableAddons
                         }
                         val selectedAddon = it.sourceSelectedAddonFilter
+                            ?.takeIf { provider -> provider in mergedAvailableAddons }
                         val filteredStreams = if (selectedAddon == null) {
                             badgePreserved
                         } else {
-                            badgePreserved.filter { stream -> stream.addonName == selectedAddon }
+                            badgePreserved.filter { stream -> stream.pickerSource() == selectedAddon }
                         }
                         sourceFilterFullList = filteredStreams
                         val paginatedStreams = if (filteredStreams.size > SOURCE_FILTER_PAGE_SIZE) {
@@ -333,7 +343,23 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
         }
         sourceStreamsFetchCompleted = true
         sourceStreamsFetchCompletedAtMs = android.os.SystemClock.elapsedRealtime()
-        _uiState.update { it.copy(isLoadingSourceStreams = false) }
+        _uiState.update { state ->
+            val availableProviders = state.sourceAllStreams.map { it.pickerSource() }.distinct()
+            val selectedProvider = state.sourceSelectedAddonFilter?.takeIf { it in availableProviders }
+            val fullFiltered = state.sourceAllStreams.filter { stream ->
+                selectedProvider == null || stream.pickerSource() == selectedProvider
+            }
+            sourceFilterFullList = fullFiltered
+            val pageEnd = state.sourceFilteredStreams.size.coerceAtMost(fullFiltered.size)
+                .coerceAtLeast(SOURCE_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
+            state.copy(
+                isLoadingSourceStreams = false,
+                sourceSelectedAddonFilter = selectedProvider,
+                sourceAvailableAddons = availableProviders,
+                sourceFilteredStreams = if (pageEnd >= fullFiltered.size) fullFiltered
+                    else fullFiltered.subList(0, pageEnd)
+            )
+        }
         markRemainingSourceChipsAsError()
     }
 }
@@ -394,7 +420,7 @@ private fun PlayerRuntimeController.replacePreparedSourceStream(
             state
         } else {
             val selectedAddon = state.sourceSelectedAddonFilter
-            val fullFiltered = updatedStreams.filterByAddon(selectedAddon)
+            val fullFiltered = updatedStreams.filterByPickerSource(selectedAddon)
             sourceFilterFullList = fullFiltered
             val pageEnd = state.sourceFilteredStreams.size.coerceAtMost(fullFiltered.size)
                 .coerceAtLeast(SOURCE_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -427,7 +453,7 @@ internal fun PlayerRuntimeController.filterSourceStreamsByAddon(addonName: Strin
     val fullFiltered = if (addonName == null) {
         allStreams
     } else {
-        allStreams.filter { it.addonName == addonName }
+        allStreams.filter { it.pickerSource() == addonName }
     }
     sourceFilterFullList = fullFiltered
     val paginatedStreams = if (fullFiltered.size > SOURCE_FILTER_PAGE_SIZE) {
@@ -1573,11 +1599,11 @@ private fun PlayerRuntimeController.replacePreparedFlatStreams(
     ).firstOrNull()?.streams ?: streams
 }
 
-private fun List<Stream>.filterByAddon(addonName: String?): List<Stream> =
+private fun List<Stream>.filterByPickerSource(addonName: String?): List<Stream> =
     if (addonName == null) {
         this
     } else {
-        filter { it.addonName == addonName }
+        filter { it.pickerSource() == addonName }
     }
 
 internal fun PlayerRuntimeController.reloadEpisodeStreams() {

@@ -22,7 +22,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Stable
-internal class PosterExpansionSlot(val key: String) {
+internal class PosterExpansionSlot(
+    val key: String,
+    internal val rowListState: LazyListState?
+) {
     var index: Int = -1
         internal set
     var extraWidthPx by mutableIntStateOf(0)
@@ -41,7 +44,7 @@ internal fun rememberPosterRowExpansion(): PosterRowExpansion {
 internal class PosterRowExpansion(private val scope: CoroutineScope) {
     var isOpen by mutableStateOf(false)
         private set
-    private var itemKeys: List<String> = emptyList()
+    private val itemKeys = mutableMapOf<LazyListState?, List<String>>()
     private var listState: LazyListState? = null
     private var alignment: PosterRowAlignment? = null
     val positionsViewport: Boolean get() = alignment != null
@@ -51,21 +54,23 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
     private val participants = mutableListOf<PosterExpansionSlot>()
 
     // A LazyRow can recycle and recompose an outgoing poster during a quick reversal.
-    fun slotFor(key: String): PosterExpansionSlot =
-        participants.firstOrNull { it.key == key } ?: PosterExpansionSlot(key)
+    fun slotFor(key: String, rowListState: LazyListState? = null): PosterExpansionSlot =
+        participants.firstOrNull { it.key == key && it.rowListState === rowListState }
+            ?: PosterExpansionSlot(key, rowListState)
 
-    fun updateItemKeys(keys: List<String>) {
-        if (itemKeys === keys) return
-        val countChanged = keys.size != itemKeys.size
-        itemKeys = keys
+    fun updateItemKeys(keys: List<String>, rowListState: LazyListState? = null) {
+        val previousKeys = itemKeys[rowListState].orEmpty()
+        if (previousKeys === keys) return
+        val countChanged = keys.size != previousKeys.size
+        itemKeys[rowListState] = keys
         var moved = false
-        for (slot in participants) {
+        for (slot in participants.filter { it.rowListState === rowListState }) {
             if (keys.getOrNull(slot.index) != slot.key) {
                 slot.index = keys.indexOf(slot.key)
                 moved = true
             }
         }
-        val receiver = focused ?: return
+        val receiver = focused?.takeIf { it.rowListState === rowListState } ?: return
         if (keys.getOrNull(receiver.index) != receiver.key) receiver.index = keys.indexOf(receiver.key)
         val viewport = alignment ?: return
         if (!moved && !countChanged) return
@@ -84,15 +89,20 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
         if (focused === slot && focusedExtraPx == width && listState === list) return
         listState = list
         val measured = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == slot.key }?.index
-        slot.index = if (measured != null && itemKeys.getOrNull(measured) == slot.key) measured
-            else itemKeys.indexOf(slot.key)
+        val keys = itemKeys[slot.rowListState].orEmpty()
+        slot.index = if (measured != null && keys.getOrNull(measured) == slot.key) measured
+            else keys.indexOf(slot.key)
         focused = slot
         focusedExtraPx = width
         isOpen = true
         transfer(slot, width)
     }
 
-    fun clear() {
+    fun isOpenIn(rowListState: LazyListState): Boolean =
+        isOpen && focused?.rowListState === rowListState
+
+    fun clear(rowListState: LazyListState? = null) {
+        if (rowListState != null && focused?.rowListState !== rowListState) return
         listState = null
         focused = null
         if (!isOpen) return
@@ -126,7 +136,12 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
         val startPx = donorPixels + (receiver?.extraWidthPx ?: 0)
         if (donors.isEmpty() && startPx == targetPx) return
         alignment = if (receiver != null) listState?.let {
-            PosterRowAlignment.capture(it, receiver, donors, targetPx)
+            PosterRowAlignment.capture(
+                it,
+                receiver,
+                donors.filter { donor -> donor.rowListState === receiver.rowListState },
+                targetPx
+            )
         } else null
         animation = scope.launch {
             animate(0f, 1f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) { fraction, _ ->

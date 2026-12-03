@@ -139,7 +139,7 @@ class PlaybackSegmentsTest {
         return DiscoverSearchApi(profiles, addons, Moshi.Builder().build(), origin)
     }
 
-    private val measurement = requireNotNull(episode.submission(SegmentKind.INTRO, 123, 35_123, duration))
+    private val measurement = requireNotNull(episode.submission(SegmentKind.INTRO, 84_512, 96_876, duration))
 
     @Test fun activeProfileSubmitsOnceThroughTheHouseholdAndRequiresAReceipt() = runBlocking {
         MockWebServer().use { server ->
@@ -156,8 +156,8 @@ class PlaybackSegmentsTest {
             assertEquals("/$token/segment-submit.json", write.path)
             val json = Moshi.Builder().build().adapter(Map::class.java).fromJson(write.body.readUtf8())!!
             assertEquals(setOf("type","segment","tmdb_id","season","episode","start_ms","end_ms","video_duration_ms"), json.keys)
-            assertEquals(123.0, json["start_ms"])
-            assertEquals(35123.0, json["end_ms"])
+            assertEquals(84_512.0, json["start_ms"])
+            assertEquals(96_876.0, json["end_ms"])
 
             server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
             // A replay would consume this receipt and would incorrectly be reported as a successful submission.

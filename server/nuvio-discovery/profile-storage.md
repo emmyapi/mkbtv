@@ -13,7 +13,8 @@ Discovery keeps private data in `data/profiles.sqlite3` below its existing root.
 | Confirmed source | Chosen and played torrent, file, offer and display label per item. A verified explicit pack selection belongs to its series season. The TV resolves playback links when needed. |
 | Player checkpoints | Session, viewing and device IDs, UTC play span, cumulative active milliseconds, position, duration and merged media ranges. A viewing can include several resumed sessions. Its history row reports total active time and the union of media intervals. |
 | `readHistory` | Descending pages of measured viewings and dated manual, TV, cloud and export observations for one film or episode. Unmeasured observations have null active and unique times. Old source timestamps describe observations and can be inferred. |
-| Personal selections | Profile-scoped recent search terms and Continue Watching dismissals the TV supplied. Timestamped removals let another TV clear an old dismissal. Settings, account sessions and TheIntroDB contribution drafts have separate owners. |
+| Personal selections | Profile-scoped recent search terms and Continue Watching dismissals the TV supplied. Timestamped removals let another TV clear an old dismissal. Settings and account sessions have separate owners. |
+| Segment overrides | The latest `intro`, `recap` and `credits` marker for each canonical media item in the shared database. The category key includes the episode for TV. A later marker replaces its local times; playback applies it only when the file duration matches within one second. The table also retains the first TheIntroDB receipt so later local edits cannot create duplicate upstream submissions. |
 
 Scope private profile files and online backups to the service account. Native cards can include private artwork or addon locators from the original client. Deploy the companion Python modules together.
 

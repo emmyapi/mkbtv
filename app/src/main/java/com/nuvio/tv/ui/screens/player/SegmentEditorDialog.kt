@@ -35,6 +35,8 @@ import java.util.Locale
 internal fun SegmentEditorDialog(
     draft: SegmentDraft,
     onChange: (SegmentKind, Long, Long) -> Unit,
+    onPreviewBoundary: (Long) -> Unit,
+    onTest: () -> Unit,
     onSend: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
@@ -60,10 +62,17 @@ internal fun SegmentEditorDialog(
                     }
                 }
             }
-            SegmentTimeRow(R.string.segment_start, draft.startMs, editable) { onChange(draft.kind, it, end) }
-            SegmentTimeRow(R.string.segment_end, end, editable) { onChange(draft.kind, draft.startMs, it) }
+            SegmentTimeRow(R.string.segment_start, draft.startMs, editable) {
+                onChange(draft.kind, it, end)
+                onPreviewBoundary(it)
+            }
+            SegmentTimeRow(R.string.segment_end, end, editable) {
+                onChange(draft.kind, draft.startMs, it)
+                onPreviewBoundary(it)
+            }
             val notice = when (draft.status) {
                 SegmentStatus.SENT -> R.string.segment_sent
+                SegmentStatus.LOCAL_UPDATED -> R.string.segment_local_updated
                 SegmentStatus.UNAVAILABLE -> R.string.segment_unavailable
                 SegmentStatus.LOCKED -> R.string.segment_locked
                 SegmentStatus.REJECTED -> R.string.segment_rejected
@@ -74,9 +83,16 @@ internal fun SegmentEditorDialog(
                 null -> null
             }
             if (notice != null) Text(stringResource(notice), color = NuvioTheme.colors.TextPrimary)
+            if (draft.localSaved && draft.status != SegmentStatus.LOCAL_UPDATED) {
+                Text(stringResource(R.string.segment_local_saved), color = NuvioTheme.colors.TextPrimary)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val validDuration = end - draft.startMs in 5_000L..draft.kind.maximumMs
+                Button(onClick = onTest, enabled = editable && validDuration) {
+                    Text(stringResource(R.string.segment_test))
+                }
                 Button(onClick = onClose, modifier = Modifier.focusRequester(close)) {
-                    val canCancel = !draft.sending && !draft.received && draft.status != SegmentStatus.UNCERTAIN
+                    val canCancel = !draft.sending && !draft.received && !draft.localSaved && draft.status != SegmentStatus.UNCERTAIN
                     Text(stringResource(if (canCancel) R.string.segment_cancel else R.string.segment_close))
                 }
                 if (!draft.received) {

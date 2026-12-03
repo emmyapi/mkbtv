@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.data.remote.api.TheIntroDbApi
 import com.nuvio.tv.data.remote.api.SegmentSubmission
+import com.nuvio.tv.data.remote.api.SegmentOverridesRequest
 import com.nuvio.tv.data.remote.api.AnimeSkipEpisode
 import com.nuvio.tv.data.remote.api.AnimeSkipTimestamp
 import com.nuvio.tv.data.remote.api.IntroDbSegment
@@ -20,6 +21,8 @@ data class SkipInterval(
     val submissions: Int? = null,
     val groupDurationMs: Long? = null
 )
+
+internal data class SegmentSubmitResult(val status: SegmentStatus, val localSaved: Boolean)
 
 internal fun IntroDbSegmentsResponse.toSkipIntervals(movie: Boolean): List<SkipInterval> {
     if (!movie) return listOfNotNull(
@@ -63,8 +66,35 @@ class SkipIntroRepository @Inject constructor(
             EditionSegments()
         }
 
+    internal suspend fun localSegments(profileId: Int, target: SegmentMedia, duration: Long): List<SkipInterval> =
+        discovery.localSegmentOverrides(profileId, SegmentOverridesRequest(
+            type = target.type,
+            imdb = target.imdb,
+            tvdb = target.tvdb,
+            tmdb = target.tmdb,
+            season = target.season,
+            episode = target.episode,
+            duration = duration
+        )).mapNotNull { local ->
+            val type = when (local.segment) {
+                "intro" -> "intro"
+                "recap" -> "recap"
+                "credits" -> if (target.type == "movie") "movie-credits" else "outro"
+                else -> return@mapNotNull null
+            }
+            if (local.start !in 0 until local.end || local.start >= duration) return@mapNotNull null
+            val end = local.end.coerceAtMost(duration)
+            if (end <= local.start) return@mapNotNull null
+            SkipInterval(local.start / 1000.0, end / 1000.0, type,
+                provider = "mkbtv-local", automatic = true)
+        }
+
+    internal suspend fun submit(
+        profileId: Int, body: SegmentSubmission, confirmRetry: Boolean
+    ): SegmentSubmitResult = discovery.submitSegment(profileId, body, confirmRetry)
+
     internal suspend fun submit(profileId: Int, body: SegmentSubmission): SegmentStatus =
-        discovery.submitSegment(profileId, body)
+        discovery.submitSegment(profileId, body, confirmRetry = false).status
 
     internal suspend fun resolveAnimeTarget(id: String, episode: Int): SegmentMedia? {
         val parts = id.split(':')
@@ -128,4 +158,4 @@ internal fun segmentCategory(type: String): String? = when (type.lowercase()) {
     else -> null
 }
 
-enum class SegmentStatus { SENT, UNAVAILABLE, LOCKED, INVALID, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN }
+enum class SegmentStatus { SENT, LOCAL_UPDATED, UNAVAILABLE, LOCKED, INVALID, REJECTED, CONFLICT, RATE_LIMIT, UNCERTAIN }

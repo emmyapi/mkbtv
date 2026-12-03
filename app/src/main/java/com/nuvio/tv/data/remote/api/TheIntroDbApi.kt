@@ -58,7 +58,35 @@ data class SegmentSubmission(
 )
 
 @JsonClass(generateAdapter = true)
-data class SegmentReceipt(val ok: Boolean, val submissions: List<SegmentReceiptRow> = emptyList())
+data class SegmentReceipt(
+    val ok: Boolean,
+    val submissions: List<SegmentReceiptRow> = emptyList(),
+    @Json(name = "local_saved") val localSaved: Boolean = false,
+    @Json(name = "local_updated") val localUpdated: Boolean = false,
+    @Json(name = "api_status") val apiStatus: String? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class SegmentReceiptRow(val id: String)
+
+@JsonClass(generateAdapter = true)
+data class SegmentOverridesRequest(
+    val type: String,
+    @Json(name = "imdb_id") val imdb: String?,
+    @Json(name = "tvdb_id") val tvdb: Int?,
+    @Json(name = "tmdb_id") val tmdb: Int?,
+    val season: Int?,
+    val episode: Int?,
+    @Json(name = "video_duration_ms") val duration: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class SegmentOverrideInterval(
+    val segment: String,
+    @Json(name = "start_ms") val start: Long,
+    @Json(name = "end_ms") val end: Long,
+    @Json(name = "video_duration_ms") val duration: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class SegmentOverridesResponse(val overrides: List<SegmentOverrideInterval> = emptyList())

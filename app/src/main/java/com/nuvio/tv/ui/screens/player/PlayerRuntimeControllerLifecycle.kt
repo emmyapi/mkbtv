@@ -14,6 +14,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     flushPlaybackState: Boolean,
     keepTorrentStream: Boolean = false
 ) {
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive) cancelSegmentPreview()
     playbackMeasurement.interrupt(System.currentTimeMillis(), currentPlaybackPositionMs(), android.os.SystemClock.elapsedRealtime())
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
 

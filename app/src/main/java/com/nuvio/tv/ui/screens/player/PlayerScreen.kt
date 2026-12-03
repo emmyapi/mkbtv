@@ -246,9 +246,11 @@ fun PlayerScreen(
     val skipIntroFocusRequester = remember { FocusRequester() }
     val segmentFocusRequester = remember { FocusRequester() }
     var restoreSegmentFocus by remember { mutableStateOf(false) }
-    val segmentDialogOpen = uiState.segmentDraft?.endMs != null
+    val segmentDialogOpen = uiState.segmentDraft?.endMs != null && !uiState.segmentPreviewActive
     if (segmentDialogOpen) {
         SegmentEditorDialog(requireNotNull(uiState.segmentDraft), viewModel.controller::editSegment,
+            viewModel.controller::previewSegmentBoundary,
+            viewModel.controller::testSegment,
             viewModel.controller::submitSegment) {
             restoreSegmentFocus = true
             viewModel.controller.closeSegmentEditor()
@@ -441,7 +443,11 @@ fun PlayerScreen(
     }
 
     BackHandler {
-        handleBackPress()
+        if (uiState.segmentPreviewActive) {
+            viewModel.controller.cancelSegmentPreview()
+        } else {
+            handleBackPress()
+        }
     }
 
     LaunchedEffect(

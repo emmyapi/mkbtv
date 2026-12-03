@@ -9,6 +9,8 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import com.nuvio.tv.data.mapper.toDomainOrNull
 import com.nuvio.tv.data.remote.api.SegmentReceipt
+import com.nuvio.tv.data.remote.api.SegmentOverridesRequest
+import com.nuvio.tv.data.remote.api.SegmentOverridesResponse
 import com.nuvio.tv.data.remote.api.SegmentSubmission
 import com.nuvio.tv.data.remote.dto.CatalogResponseDto
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
@@ -56,6 +58,7 @@ import retrofit2.http.Headers
 import retrofit2.http.GET
 import retrofit2.http.Body
 import retrofit2.http.POST
+import retrofit2.http.Header
 import retrofit2.http.Url
 
 data class DiscoverSearchRequest(
@@ -82,11 +85,25 @@ internal class DiscoverServiceException(val failure: DiscoverFailure) : IOExcept
 @JsonClass(generateAdapter = true)
 internal data class DiscoverErrorBody(val error: String)
 
+@JsonClass(generateAdapter = true)
+internal data class SegmentErrorBody(
+    val error: String? = null,
+    @Json(name = "local_saved") val localSaved: Boolean = false
+)
+
 private fun ResponseBody?.discoverErrorCode(moshi: Moshi): String? =
     this?.use {
         val source = it.source()
         if (source.request(257)) null else runCatching {
             moshi.adapter(DiscoverErrorBody::class.java).fromJson(source)?.error
+        }.getOrNull()
+    }
+
+private fun ResponseBody?.segmentError(moshi: Moshi): SegmentErrorBody? =
+    this?.use {
+        val source = it.source()
+        if (source.request(2049)) null else runCatching {
+            moshi.adapter(SegmentErrorBody::class.java).fromJson(source)
         }.getOrNull()
     }
 
@@ -235,7 +252,15 @@ internal data class MovieReleaseReply(val releases: Map<String, MovieRelease>, v
 private interface PrivateDiscoverEndpoint {
     @POST
     @Headers("Cache-Control: no-store")
-    suspend fun submitSegment(@Url url: HttpUrl, @Body request: RequestBody): Response<SegmentReceipt>
+    suspend fun submitSegment(
+        @Url url: HttpUrl,
+        @Header("X-MKBTV-Confirm-Retry") confirmRetry: String?,
+        @Body request: RequestBody
+    ): Response<SegmentReceipt>
+
+    @POST
+    @Headers("Cache-Control: no-store")
+    suspend fun segmentOverrides(@Url url: HttpUrl, @Body request: RequestBody): Response<SegmentOverridesResponse>
 
     @GET suspend fun profileManifest(@Url url: HttpUrl): Response<AddonManifestDto>
     @POST suspend fun nativeLibrary(@Url url: HttpUrl, @Body request: RequestBody): Response<ResponseBody>
@@ -423,35 +448,69 @@ class DiscoverSearchApi internal constructor(
             ?: throw IOException("Empty private library response")
     }
 
-    internal suspend fun submitSegment(profile: Int, submission: SegmentSubmission): SegmentStatus {
+    internal suspend fun submitSegment(
+        profile: Int, submission: SegmentSubmission, confirmRetry: Boolean
+    ): SegmentSubmitResult {
         val url = try {
             "${privateProfileBase(profile)}/segment-submit.json".toHttpUrl()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return SegmentStatus.UNAVAILABLE
+            return SegmentSubmitResult(SegmentStatus.UNAVAILABLE, localSaved = false)
         }
         return try {
             val json = moshi.adapter(SegmentSubmission::class.java).toJson(submission)
-            val reply = endpoint.submitSegment(url, json.toRequestBody("application/json".toMediaType()).asOneShot())
-            val error = reply.errorBody().discoverErrorCode(moshi)
+            val reply = endpoint.submitSegment(url, "true".takeIf { confirmRetry },
+                json.toRequestBody("application/json".toMediaType()).asOneShot())
+            val error = reply.errorBody().segmentError(moshi)
             verifyProfile(profile)
             val receipt = reply.body()
-            when {
-                reply.isSuccessful && receipt?.ok == true && receipt.submissions.any { it.id.isNotBlank() } ->
-                    SegmentStatus.SENT
+            val status = when {
+                reply.isSuccessful && receipt?.ok == true &&
+                    (receipt.localUpdated || receipt.apiStatus == "replacement_pending") -> SegmentStatus.LOCAL_UPDATED
+                reply.isSuccessful && receipt?.ok == true -> SegmentStatus.SENT
                 reply.code() == 401 || reply.code() == 404 ||
-                    (reply.code() == 503 && (error == "household_key_unavailable" || error == "catalog_unavailable")) -> SegmentStatus.UNAVAILABLE
+                    (reply.code() == 503 && error?.error?.let {
+                        it == "household_key_unavailable" || it == "catalog_unavailable" || it == "local_store_unavailable"
+                    } == true) -> SegmentStatus.UNAVAILABLE
                 reply.code() == 403 -> SegmentStatus.LOCKED
                 reply.code() == 409 -> SegmentStatus.CONFLICT
                 reply.code() == 429 -> SegmentStatus.RATE_LIMIT
                 reply.code() == 400 || reply.code() == 422 -> SegmentStatus.REJECTED
                 else -> SegmentStatus.UNCERTAIN
             }
+            SegmentSubmitResult(status, localSaved = receipt?.localSaved == true || error?.localSaved == true)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            SegmentStatus.UNCERTAIN
+            SegmentSubmitResult(SegmentStatus.UNCERTAIN, localSaved = false)
+        }
+    }
+
+    internal suspend fun submitSegment(profile: Int, submission: SegmentSubmission): SegmentStatus =
+        submitSegment(profile, submission, confirmRetry = false).status
+
+    internal suspend fun localSegmentOverrides(profile: Int, request: SegmentOverridesRequest): List<com.nuvio.tv.data.remote.api.SegmentOverrideInterval> {
+        val url = try {
+            "${privateProfileBase(profile)}/segment-overrides.json".toHttpUrl()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return try {
+            val json = moshi.adapter(SegmentOverridesRequest::class.java).toJson(request)
+            val response = endpoint.segmentOverrides(url, json.toRequestBody("application/json".toMediaType()).asOneShot())
+            if (!response.isSuccessful) {
+                response.errorBody()?.close()
+                return emptyList()
+            }
+            verifyProfile(profile)
+            response.body()?.overrides.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

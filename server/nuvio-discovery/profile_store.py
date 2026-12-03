@@ -101,6 +101,23 @@ MIGRATIONS = [
            WHERE at>0 AND ((field='watched' AND value='true') OR (field='progress' AND json_extract(value,'$.positionMs')>0))
            ORDER BY field,revision""",
     ],
+    [
+        """CREATE TABLE segment_override (
+            media INTEGER NOT NULL REFERENCES media(id),
+            segment TEXT NOT NULL CHECK(segment IN ('intro','recap','credits')),
+            duration_ms INTEGER NOT NULL,
+            start_ms INTEGER NOT NULL,
+            end_ms INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            api_state TEXT NOT NULL,
+            api_submission_id TEXT,
+            api_started_at INTEGER,
+            api_duration_ms INTEGER,
+            api_start_ms INTEGER,
+            api_end_ms INTEGER,
+            PRIMARY KEY(media,segment)
+        )""",
+    ],
 ]
 
 

@@ -551,6 +551,8 @@ class PlayerRuntimeController(
     internal var backgroundCrashSavedPositionMs: Long = 0L
 
     internal var skipIntervals: List<SkipInterval> = emptyList()
+    internal var localSegmentOverrides: List<SkipInterval> = emptyList()
+    internal val localSegmentOverrideUpdates: MutableMap<String, SkipInterval> = mutableMapOf()
     internal var theIntroDbSegments = EditionSegments()
     internal var skipDetectionChapters: List<PlayerChapter> = emptyList()
     internal var skipIntroEnabled: Boolean = true
@@ -560,6 +562,8 @@ class PlayerRuntimeController(
     internal var segmentFileGeneration = 0L
     internal var segmentLookupJob: Job? = null
     internal var segmentSubmitJob: Job? = null
+    internal var segmentPreviewJob: Job? = null
+    internal var segmentPreviewSession: SegmentPreviewSession? = null
     internal var segmentTarget: com.nuvio.tv.data.repository.SegmentMedia? = null
     internal var segmentFile: SegmentFile? = null
     internal var segmentResumeAfterDialog = false

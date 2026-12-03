@@ -5,7 +5,9 @@ from email.utils import format_datetime, parsedate_to_datetime
 from http.client import HTTPException, HTTPSConnection
 import json
 import re
+import sqlite3
 
+from segment_store import begin_api_submission, record_api_result, upsert_marker
 
 FIELDS = {'type', 'segment', 'imdb_id', 'tvdb_id', 'tmdb_id', 'season', 'episode',
           'start_ms', 'end_ms', 'video_duration_ms'}
@@ -57,9 +59,23 @@ def retry_after(value):
     return None
 
 
-def submit_marker(root, body):
-    if not valid_marker(body):
-        return 400, {'error': 'invalid_marker'}, None
+def _api_state(status, value):
+    if 200 <= status < 300 and isinstance(value, dict) and value.get('ok') is True:
+        return 'sent'
+    if status == 429:
+        return 'rate_limited'
+    if status == 403:
+        return 'locked'
+    if status == 409:
+        return 'conflict'
+    if status in (400, 422):
+        return 'rejected'
+    if status in (401, 404, 503):
+        return 'unavailable'
+    return 'uncertain'
+
+
+def _key(root):
     try:
         with (root / 'theintrodb.key').open('rb') as stream:
             raw = stream.read(4097)
@@ -70,9 +86,12 @@ def submit_marker(root, body):
         if (len(raw) > 4096 or len(parts) != 3 or parts[0] != b'theintrodb' or
                 not all(re.fullmatch(rb'[!-~]+', part) for part in parts[1:])):
             raise ValueError()
+        return key, parts
     except (OSError, ValueError):
-        return 503, {'error': 'household_key_unavailable'}, None
+        return None, None
 
+
+def _submit_upstream(root, body, key, parts):
     unknown = (502, {'error': 'receipt_unknown'}, None)
     payload = {field: value for field, value in body.items() if value is not None}
     try:
@@ -107,3 +126,52 @@ def submit_marker(root, body):
     if not ids:
         return unknown
     return status, {'ok': True, 'submissions': [{'id': ident} for ident in ids]}, None
+
+
+def submit_marker(root, body, *, confirm_retry=False):
+    if not valid_marker(body):
+        return 400, {'error': 'invalid_marker'}, None
+    try:
+        local = upsert_marker(root, body)
+    except (OSError, sqlite3.Error, ValueError):
+        return 503, {'error': 'local_store_unavailable', 'local_saved': False}, None
+
+    try:
+        claimed = begin_api_submission(root, body, confirm_retry=confirm_retry)
+    except (OSError, sqlite3.Error, ValueError):
+        return 503, {'error': 'local_store_unavailable', 'local_saved': True}, None
+    if not claimed['claimed']:
+        state = claimed['state']
+        if state in ('sent', 'replacement_pending'):
+            return 200, {
+                'ok': True,
+                'local_saved': True,
+                'local_updated': bool(local['changed']),
+                'api_status': state,
+                'submissions': ([{'id': claimed['submission_id']}] if claimed['submission_id'] else []),
+            }, None
+        if state == 'submitting':
+            return 503, {'error': 'submission_in_progress', 'local_saved': True}, None
+        if state == 'uncertain':
+            return 502, {'error': 'receipt_unknown', 'local_saved': True}, None
+        return 503, {'error': 'local_store_unavailable', 'local_saved': True}, None
+
+    key, parts = _key(root)
+    if key is None:
+        try:
+            record_api_result(root, body, state='unavailable')
+        except (OSError, sqlite3.Error, ValueError):
+            return 503, {'error': 'local_store_unavailable', 'local_saved': True}, None
+        return 503, {'error': 'household_key_unavailable', 'local_saved': True}, None
+
+    status, value, retry = _submit_upstream(root, body, key, parts)
+    ids = [row['id'] for row in value.get('submissions', []) if isinstance(row, dict)]
+    remote_state = _api_state(status, value)
+    try:
+        record_api_result(root, body, state=remote_state, submission_id=ids[0] if ids else None)
+    except (OSError, sqlite3.Error, ValueError):
+        # The contribution may have been accepted upstream; do not imply that retrying is safe.
+        return 503, {'error': 'local_store_unavailable', 'local_saved': True}, retry
+    if value.get('error'):
+        return status, {**value, 'local_saved': True}, retry
+    return status, {**value, 'local_saved': True, 'local_updated': False, 'api_status': 'sent'}, retry

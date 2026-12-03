@@ -198,6 +198,7 @@ data class PlayerUiState(
     val parentalGuideHasShown: Boolean = false,
     val canMarkSegment: Boolean = false,
     val segmentDraft: SegmentDraft? = null,
+    val segmentPreviewActive: Boolean = false,
     // Skip intro
     val activeSkipInterval: SkipInterval? = null,
     val activeSkipTargetsPostCredits: Boolean = false,

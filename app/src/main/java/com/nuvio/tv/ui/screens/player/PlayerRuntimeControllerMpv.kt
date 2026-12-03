@@ -226,6 +226,7 @@ private fun String.safeMpvTraceHost(): String {
 }
 
 internal fun PlayerRuntimeController.pauseForLifecycle() {
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive) cancelSegmentPreview()
     // Mark we're in background so onPlayerError can defer recovery to onResume.
     isInBackground = true
 

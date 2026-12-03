@@ -503,6 +503,8 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                 segmentLookupJob?.cancel()
                 segmentFile = null
                 skipIntervals = emptyList()
+                localSegmentOverrides = emptyList()
+                localSegmentOverrideUpdates.clear()
                 theIntroDbSegments = EditionSegments()
                 autoSkippedIntervalKeys.clear()
                 _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }

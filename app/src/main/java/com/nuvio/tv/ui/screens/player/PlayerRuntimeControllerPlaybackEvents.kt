@@ -417,7 +417,8 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     val eofNow = view.isEofReached()
                     if (!eofNow) mpvEofSeenClear = true
                     val mpvEofReached = mpvEofSeenClear && eofNow
-                    val naturalEnded = !view.isLiveStreamNow() && (nearEnd || mpvEofReached) && shouldTreatAsNaturalPlaybackCompletion(
+                    val naturalEnded = segmentPreviewSession == null && !_uiState.value.segmentPreviewActive &&
+                        !view.isLiveStreamNow() && (nearEnd || mpvEofReached) && shouldTreatAsNaturalPlaybackCompletion(
                         hasRenderedFirstFrame = firstFrameReady,
                         hasFatalError = !_uiState.value.error.isNullOrBlank(),
                         durationMs = effectiveDuration
@@ -572,6 +573,7 @@ internal fun PlayerRuntimeController.checkExoPlaybackOverrun(
     positionMs: Long,
     durationMs: Long
 ) {
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive) return
     if (durationMs <= 0L || player.isCurrentMediaItemLive) return
     if (player.playbackState == Player.STATE_ENDED) return
     val overrunMs = positionMs - durationMs
@@ -840,6 +842,10 @@ private fun String.reportSafeHost(): String {
 }
 
 internal fun PlayerRuntimeController.saveWatchProgressIfNeeded() {
+    // Testing a range moves playback away from the real watch position. Keep saves suppressed
+    // until the editor closes, including the pause after the preview has finished.
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive ||
+        _uiState.value.segmentDraft?.endMs != null) return
     if (!hasRenderedFirstFrame) return
     // A live stream's position is no point to come back to: resuming there seeks past what the
     // stream holds and nothing plays
@@ -858,6 +864,8 @@ internal fun PlayerRuntimeController.saveWatchProgressIfNeeded() {
 }
 
 internal fun PlayerRuntimeController.saveWatchProgress() {
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive ||
+        _uiState.value.segmentDraft?.endMs != null) return
     if (!hasRenderedFirstFrame) return
     if (_playbackTimeline.value.isLive) return
     val currentPosition = currentPlaybackPositionMs() ?: return
@@ -893,6 +901,10 @@ private fun PlayerRuntimeController.isShortPlaceholderStream(): Boolean {
  * watched or trigger auto-play next.
  */
 internal fun PlayerRuntimeController.handleNaturalPlaybackEnded() {
+    if (segmentPreviewSession != null || _uiState.value.segmentPreviewActive) {
+        _uiState.update { it.copy(playbackEnded = false) }
+        return
+    }
     val position = currentPlaybackPositionMs() ?: 0L
     val duration = getEffectiveDuration(position)
     val hasFatalError = !_uiState.value.error.isNullOrBlank()

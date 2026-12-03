@@ -1061,6 +1061,7 @@ def handler_for(root, history, public_origin=None, releases=None):
                 return self.reply(503, {'error': 'catalog_unavailable'})
             limits = {'discover.json': 4 * 1024**2, 'session.json': 128 * 1024, 'movie-releases.json': 8 * 1024,
                       'more-like-this.json': 256 * 1024, 'segment-submit.json': 2048,
+                      'segment-overrides.json': 2048,
                       'profile-state.json': 1024**2, 'library-facts.json': 16 * 1024, 'native-library.json': 8 * 1024**2}
             if len(parts) != 2 or parts[1] not in limits or profile is None:
                 return self.reply(404, {'error': 'not_found'})
@@ -1083,7 +1084,16 @@ def handler_for(root, history, public_origin=None, releases=None):
                 return self.reply(status, body)
             if resource == 'segment-submit.json':
                 from segment_submit import submit_marker
-                return self.reply(*submit_marker(root, session))
+                confirm_retry = self.headers.get('X-MKBTV-Confirm-Retry', '').lower() == 'true'
+                return self.reply(*submit_marker(root, session, confirm_retry=confirm_retry))
+            if resource == 'segment-overrides.json':
+                from segment_store import local_overrides
+                try:
+                    return self.reply(200, local_overrides(root, session))
+                except ValueError:
+                    return self.reply(400, {'error': 'invalid_query'})
+                except (OSError, sqlite3.Error):
+                    return self.reply(503, {'error': 'catalog_unavailable'})
             if resource == 'profile-state.json':
                 from profile_state import response
                 return self.reply(*response(root, int(profile), session))

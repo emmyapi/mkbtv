@@ -465,10 +465,11 @@ class DiscoverSearchApi internal constructor(
             val error = reply.errorBody().segmentError(moshi)
             verifyProfile(profile)
             val receipt = reply.body()
+            // Only a receipt ID proves that TheIntroDB accepted the contribution.
+            val receipted = reply.isSuccessful && receipt?.ok == true && receipt.submissions.any { it.id.isNotBlank() }
             val status = when {
-                reply.isSuccessful && receipt?.ok == true &&
-                    (receipt.localUpdated || receipt.apiStatus == "replacement_pending") -> SegmentStatus.LOCAL_UPDATED
-                reply.isSuccessful && receipt?.ok == true -> SegmentStatus.SENT
+                receipted && receipt?.localUpdated == true -> SegmentStatus.LOCAL_UPDATED
+                receipted -> SegmentStatus.SENT
                 reply.code() == 401 || reply.code() == 404 ||
                     (reply.code() == 503 && error?.error?.let {
                         it == "household_key_unavailable" || it == "catalog_unavailable" || it == "local_store_unavailable"

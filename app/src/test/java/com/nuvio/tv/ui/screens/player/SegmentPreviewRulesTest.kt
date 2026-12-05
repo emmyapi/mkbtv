@@ -39,6 +39,22 @@ class SegmentPreviewRulesTest {
     }
 
     @Test
+    fun `preview of a segment ending at the file end stops instead of seeking past the end`() {
+        val plan = SegmentPreviewPlan.create(startMs = 80_000, endMs = 90_000, durationMs = 90_000)!!
+
+        assertEquals(SegmentPreviewAction.WAIT, plan.action(SegmentPreviewPhase.BEFORE_SEGMENT, 79_999))
+        assertEquals(SegmentPreviewAction.FINISH, plan.action(SegmentPreviewPhase.BEFORE_SEGMENT, 80_000))
+    }
+
+    @Test
+    fun `tail clipped at the file end finishes before the reported duration`() {
+        val plan = SegmentPreviewPlan.create(startMs = 1_000, endMs = 89_000, durationMs = 90_000)!!
+
+        assertEquals(SegmentPreviewAction.WAIT, plan.action(SegmentPreviewPhase.AFTER_SEGMENT, 88_999))
+        assertEquals(SegmentPreviewAction.FINISH, plan.action(SegmentPreviewPhase.AFTER_SEGMENT, 89_000))
+    }
+
+    @Test
     fun `preview rejects reversed and out of range boundaries`() {
         assertNull(SegmentPreviewPlan.create(startMs = 35_000, endMs = 20_000, durationMs = 90_000))
         assertNull(SegmentPreviewPlan.create(startMs = 0, endMs = 90_001, durationMs = 90_000))

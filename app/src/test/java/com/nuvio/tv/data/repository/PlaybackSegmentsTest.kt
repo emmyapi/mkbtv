@@ -166,6 +166,15 @@ class PlaybackSegmentsTest {
             assertEquals(2, server.requestCount)
             assertEquals(SegmentStatus.SENT, repo.submit(2, measurement))
 
+            // A second marking replaces the local marker and is sent once as a correction.
+            server.enqueue(MockResponse().setBody(
+                """{"ok":true,"submissions":[{"id":"correction"}],"local_saved":true,"local_updated":true,"api_status":"sent"}"""))
+            assertEquals(SegmentSubmitResult(SegmentStatus.LOCAL_UPDATED, localSaved = true),
+                repo.submit(2, measurement, confirmRetry = false))
+            server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":"rate_limited","local_saved":true}"""))
+            assertEquals(SegmentSubmitResult(SegmentStatus.RATE_LIMIT, localSaved = true),
+                repo.submit(2, measurement, confirmRetry = false))
+
             server.enqueue(MockResponse().setBody("""{"ok":true,"submissions":[]}"""))
             assertEquals(SegmentStatus.UNCERTAIN, repo.submit(2, measurement))
             for (reason in listOf("household_key_unavailable", "catalog_unavailable")) {
@@ -212,5 +221,24 @@ class PlaybackSegmentsTest {
                 assertEquals(0, other.requestCount)
             }
         }
+    }
+
+    @Test
+    fun `local marker replaces every external interval of its category and keeps other categories`() {
+        val local = listOf(
+            SkipInterval(61.0, 95.5, "intro", "mkbtv-local", automatic = true),
+            SkipInterval(2500.0, 2600.0, "outro", "mkbtv-local", automatic = true)
+        )
+        val external = listOf(
+            SkipInterval(58.0, 90.0, "intro", "theintrodb"),
+            SkipInterval(60.0, 92.0, "op", "theintrodb"),
+            SkipInterval(0.0, 40.0, "recap", "theintrodb"),
+            SkipInterval(2490.0, 2610.0, "credits", "theintrodb"),
+            SkipInterval(2610.0, 2640.0, "post-credits", "theintrodb")
+        )
+
+        val merged = mergeSegmentSources(local, external)
+
+        assertEquals(local + listOf(external[2], external[4]), merged)
     }
 }

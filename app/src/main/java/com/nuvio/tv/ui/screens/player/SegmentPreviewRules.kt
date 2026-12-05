@@ -31,9 +31,16 @@ internal data class SegmentPreviewPlan(
             if (abs(positionMs - preRollStartMs) <= SEGMENT_PREVIEW_SEEK_TOLERANCE_MS)
                 SegmentPreviewAction.START_PLAYING else SegmentPreviewAction.WAIT
         SegmentPreviewPhase.BEFORE_SEGMENT ->
-            if (positionMs >= startMs) SegmentPreviewAction.SKIP_SEGMENT else SegmentPreviewAction.WAIT
+            // A segment that runs to the end of the file has no tail to play; seeking there would
+            // end playback, so the test stops at the segment start instead.
+            if (positionMs < startMs) SegmentPreviewAction.WAIT
+            else if (endMs >= durationMs) SegmentPreviewAction.FINISH
+            else SegmentPreviewAction.SKIP_SEGMENT
         SegmentPreviewPhase.AFTER_SEGMENT ->
-            if (positionMs >= postRollEndMs) SegmentPreviewAction.FINISH else SegmentPreviewAction.WAIT
+            // Players can end a file slightly before its reported duration, so a tail clipped at the
+            // file end finishes one tolerance early instead of waiting for a position never reached.
+            if (positionMs >= minOf(postRollEndMs, durationMs - SEGMENT_PREVIEW_SEEK_TOLERANCE_MS))
+                SegmentPreviewAction.FINISH else SegmentPreviewAction.WAIT
     }
 
     companion object {

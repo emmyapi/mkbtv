@@ -142,11 +142,11 @@ def submit_marker(root, body, *, confirm_retry=False):
         return 503, {'error': 'local_store_unavailable', 'local_saved': True}, None
     if not claimed['claimed']:
         state = claimed['state']
-        if state in ('sent', 'replacement_pending'):
+        if state == 'sent':
             return 200, {
                 'ok': True,
                 'local_saved': True,
-                'local_updated': bool(local['changed']),
+                'local_updated': False,
                 'api_status': state,
                 'submissions': ([{'id': claimed['submission_id']}] if claimed['submission_id'] else []),
             }, None
@@ -174,4 +174,5 @@ def submit_marker(root, body, *, confirm_retry=False):
         return 503, {'error': 'local_store_unavailable', 'local_saved': True}, retry
     if value.get('error'):
         return status, {**value, 'local_saved': True}, retry
-    return status, {**value, 'local_saved': True, 'local_updated': False, 'api_status': 'sent'}, retry
+    return status, {**value, 'local_saved': True,
+                    'local_updated': claimed['correction'], 'api_status': 'sent'}, retry

@@ -18,6 +18,8 @@ MOVIE = {'type': 'movie', 'segment': 'intro', 'imdb_id': 'tt0123456',
 TV = {'type': 'tv', 'segment': 'credits', 'tvdb_id': 123, 'season': 0, 'episode': 0,
       'start_ms': 1400000, 'end_ms': 1500000, 'video_duration_ms': 1500000}
 RECEIPT_ID = '12345678-9abc-4def-8123-456789abcdef'
+SECOND_ID = '22345678-9abc-4def-8123-456789abcdef'
+RETRY = {'Content-Type': 'application/json', 'X-MKBTV-Confirm-Retry': 'true'}
 
 
 class MarkerTests(unittest.TestCase):
@@ -83,7 +85,9 @@ class SubmissionHTTPTests(unittest.TestCase):
             status, value, headers = self.request(dict(body, tmdb_id=None),
                                                   headers={'Content-Type': 'application/json',
                                                            'Authorization': 'Bearer inbound'})
-            self.assertEqual((status, value), (201, {'ok': True, 'submissions': [{'id': RECEIPT_ID}]}))
+            self.assertEqual((status, value), (201, {'ok': True, 'submissions': [{'id': RECEIPT_ID}],
+                                                     'local_saved': True, 'local_updated': False,
+                                                     'api_status': 'sent'}))
             self.assertEqual(headers['Cache-Control'], 'private, no-store')
             self.https.assert_called_once_with('api.theintrodb.org', timeout=8)
             self.connection.request.assert_called_once()
@@ -92,7 +96,7 @@ class SubmissionHTTPTests(unittest.TestCase):
             self.assertEqual(sent_headers['Authorization'], b'Bearer ' + key.encode())
             self.assertNotIn(TOKEN, str(self.connection.request.call_args))
             self.https.reset_mock()
-        self.assertEqual({p.name for p in self.root.iterdir()}, {'config.json', 'theintrodb.key'})
+        self.assertEqual({p.name for p in self.root.iterdir()}, {'config.json', 'theintrodb.key', 'data'})
 
     def test_no_outbound_request_without_profile_marker_and_key(self):
         self.assertEqual(self.request(path='/unknown/segment-submit.json')[0], 404)
@@ -101,12 +105,12 @@ class SubmissionHTTPTests(unittest.TestCase):
         self.assertEqual(self.request(dict(MOVIE, extra='a' * 2048))[0], 400)
         self.assertEqual(self.request(headers={'Content-Type': 'text/plain'})[0], 400)
         self.key.unlink()
-        self.assertEqual(self.request()[:2], (503, {'error': 'household_key_unavailable'}))
+        self.assertEqual(self.request()[:2], (503, {'error': 'household_key_unavailable', 'local_saved': True}))
         for invalid in ('unconfigured', 'theintrodb::placeholder', 'theintrodb:user_synthetic:',
                         'theintrodb:user_synthetic:two\nlines', 'theintrodb:user_synthetic:has space'):
             with self.subTest(invalid=invalid):
                 self.key.write_text(invalid)
-                self.assertEqual(self.request()[:2], (503, {'error': 'household_key_unavailable'}))
+                self.assertEqual(self.request()[:2], (503, {'error': 'household_key_unavailable', 'local_saved': True}))
         self.https.assert_not_called()
 
     def test_account_rejections_and_rate_limit_forward_only_expected_headers(self):
@@ -133,15 +137,90 @@ class SubmissionHTTPTests(unittest.TestCase):
                 self.upstream.status = status
                 self.upstream.read.return_value = response
                 self.upstream.getheader.return_value = 'https://other.invalid/location'
-                result, value, headers = self.request()
-                self.assertEqual((result, value), (502, {'error': 'receipt_unknown'}))
+                result, value, headers = self.request(headers=RETRY)
+                self.assertEqual((result, value), (502, {'error': 'receipt_unknown', 'local_saved': True}))
                 self.assertNotIn('Location', headers)
                 self.https.assert_called_once_with('api.theintrodb.org', timeout=8)
                 self.connection.request.assert_called_once()
                 self.https.reset_mock()
         self.connection.getresponse.side_effect = TimeoutError()
-        self.assertEqual(self.request()[:2], (502, {'error': 'receipt_unknown'}))
+        self.assertEqual(self.request(headers=RETRY)[:2], (502, {'error': 'receipt_unknown', 'local_saved': True}))
         self.connection.request.assert_called_once()
+        self.connection.request.reset_mock()
+        # Without confirmation an unknown outcome is never sent again.
+        self.assertEqual(self.request()[:2], (502, {'error': 'receipt_unknown', 'local_saved': True}))
+        self.connection.request.assert_not_called()
+
+
+    def accept(self, ident):
+        self.upstream.status = 201
+        self.upstream.read.return_value = json.dumps({'ok': True, 'submissions': [{'id': ident}]}).encode()
+
+    def overrides(self, query):
+        return self.request(query, path=f'/{TOKEN}/segment-overrides.json')[:2]
+
+    def test_second_marking_replaces_local_marker_and_sends_one_correction(self):
+        episode = dict(TV, segment='intro', season=1, episode=1, start_ms=60000, end_ms=95000, video_duration_ms=3300000)
+        query = {key: episode[key] for key in ('type', 'tvdb_id', 'season', 'episode', 'video_duration_ms')}
+        self.accept(RECEIPT_ID)
+        self.assertEqual(self.request(episode)[1]['api_status'], 'sent')
+        self.assertEqual(self.connection.request.call_count, 1)
+
+        # Identical times are never contributed twice.
+        status, value, _ = self.request(episode)
+        self.assertEqual((status, value['submissions'], value['local_updated']), (200, [{'id': RECEIPT_ID}], False))
+        self.assertEqual(self.connection.request.call_count, 1)
+
+        corrected = dict(episode, start_ms=61200, end_ms=95400)
+        self.accept(SECOND_ID)
+        status, value, _ = self.request(corrected)
+        self.assertEqual((status, value['submissions'], value['local_updated'], value['api_status']),
+                         (201, [{'id': SECOND_ID}], True, 'sent'))
+        self.assertEqual(self.connection.request.call_count, 2)
+        self.assertEqual(json.loads(self.connection.request.call_args.args[2]), corrected)
+        self.assertEqual(self.request(corrected)[1]['submissions'], [{'id': SECOND_ID}])
+        self.assertEqual(self.connection.request.call_count, 2)
+
+        # One local marker per category; another category and another episode stay separate.
+        self.accept(RECEIPT_ID)
+        self.request(dict(episode, segment='recap', start_ms=0, end_ms=40000))
+        self.assertEqual(self.overrides(query), (200, {'overrides': [
+            {'segment': 'intro', 'start_ms': 61200, 'end_ms': 95400, 'video_duration_ms': 3300000},
+            {'segment': 'recap', 'start_ms': 0, 'end_ms': 40000, 'video_duration_ms': 3300000}]}))
+        self.assertEqual(self.overrides(dict(query, episode=2)), (200, {'overrides': []}))
+        # Another edition keeps public markers.
+        self.assertEqual(self.overrides(dict(query, video_duration_ms=3302000)), (200, {'overrides': []}))
+        self.assertEqual(len(self.overrides(dict(query, video_duration_ms=3300900))[1]['overrides']), 2)
+
+    def test_local_marker_is_kept_when_the_correction_fails_and_is_sent_on_retry(self):
+        self.accept(RECEIPT_ID)
+        self.request()
+        corrected = dict(MOVIE, end_ms=91000)
+        self.upstream.status = 429
+        self.upstream.getheader.return_value = '60'
+        self.assertEqual(self.request(corrected)[:2], (429, {'error': 'rate_limited', 'local_saved': True}))
+        query = {'type': 'movie', 'imdb_id': MOVIE['imdb_id'], 'video_duration_ms': MOVIE['video_duration_ms']}
+        self.assertEqual(self.overrides(query)[1]['overrides'][0]['end_ms'], 91000)
+        # Returning to the accepted times sends nothing and reports no correction.
+        status, value, _ = self.request(MOVIE)
+        self.assertEqual((status, value['local_updated'], value['submissions']), (200, False, [{'id': RECEIPT_ID}]))
+        self.assertEqual(self.connection.request.call_count, 2)
+        self.accept(SECOND_ID)
+        value = self.request(corrected)[1]
+        self.assertEqual((value['submissions'], value['local_updated']), ([{'id': SECOND_ID}], True))
+        self.assertEqual(self.connection.request.call_count, 3)
+
+    def test_local_marker_is_saved_without_theintrodb_key(self):
+        self.key.unlink()
+        self.request()
+        # The first contribution after a failed send is not a correction.
+        self.key.write_text(FIXTURE_KEY + '\n')
+        self.accept(RECEIPT_ID)
+        self.assertFalse(self.request(dict(MOVIE, end_ms=92000))[1]['local_updated'])
+        self.key.unlink()
+        self.request()
+        query = {'type': 'movie', 'imdb_id': MOVIE['imdb_id'], 'video_duration_ms': MOVIE['video_duration_ms']}
+        self.assertEqual(self.overrides(query)[1]['overrides'][0]['end_ms'], MOVIE['end_ms'])
 
 
 if __name__ == '__main__':

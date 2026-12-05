@@ -41,7 +41,10 @@ def _row(db, body, *, create):
 
 
 def upsert_marker(root, body):
-    """Keep one local marker per title and kind. A later recording replaces its times."""
+    """Keep one local marker per title and kind. A later recording replaces its times.
+
+    A change after an accepted contribution is marked for one replacement contribution upstream.
+    """
     with transaction(root) as db:
         media = _row(db, body, create=True)
         previous = db.execute(
@@ -61,7 +64,7 @@ def upsert_marker(root, body):
             )
         elif changed:
             api_state = previous['api_state']
-            if previous['api_submission_id']:
+            if previous['api_submission_id'] and api_state != 'submitting':
                 api_state = 'replacement_pending'
             db.execute(
                 """UPDATE segment_override SET duration_ms=?,start_ms=?,end_ms=?,updated_at=?,api_state=?
@@ -77,7 +80,11 @@ def upsert_marker(root, body):
 
 
 def begin_api_submission(root, body, *, confirm_retry=False):
-    """Claim the first upstream send; never create a second contribution for a local key."""
+    """Claim one upstream send for the current local times.
+
+    TheIntroDB cannot edit an earlier contribution, so a changed local marker is sent once as a new
+    contribution. Identical times are never sent twice, and an unknown outcome needs confirmation.
+    """
     with transaction(root) as db:
         media = _row(db, body, create=False)
         if media is None:
@@ -87,29 +94,29 @@ def begin_api_submission(root, body, *, confirm_retry=False):
         ).fetchone()
         if not row:
             return dict(claimed=False, state='missing', submission_id=None)
-        if row['api_submission_id']:
-            current = (row['duration_ms'], row['start_ms'], row['end_ms'])
-            submitted = (row['api_duration_ms'], row['api_start_ms'], row['api_end_ms'])
-            state = 'sent' if current == submitted else 'replacement_pending'
-            db.execute('UPDATE segment_override SET api_state=? WHERE media=? AND segment=?',
-                       (state, media, body['segment']))
-            return dict(claimed=False, state=state, submission_id=row['api_submission_id'])
-        if row['api_state'] == 'submitting':
+        state = row['api_state']
+        if state == 'submitting':
             started_at = row['api_started_at']
             if started_at is not None and time.time_ns() // 1_000_000 - started_at < STALE_SUBMISSION_MS:
                 return dict(claimed=False, state='submitting', submission_id=None)
             db.execute('UPDATE segment_override SET api_state=\'uncertain\',api_started_at=NULL WHERE media=? AND segment=?',
                        (media, body['segment']))
-            row = dict(row)
-            row['api_state'] = 'uncertain'
-        if row['api_state'] == 'uncertain' and not confirm_retry:
+            state = 'uncertain'
+        if state == 'uncertain' and not confirm_retry:
             return dict(claimed=False, state='uncertain', submission_id=None)
+        current = (row['duration_ms'], row['start_ms'], row['end_ms'])
+        submitted = (row['api_duration_ms'], row['api_start_ms'], row['api_end_ms'])
+        if row['api_submission_id'] and current == submitted:
+            db.execute('UPDATE segment_override SET api_state=\'sent\' WHERE media=? AND segment=?',
+                       (media, body['segment']))
+            return dict(claimed=False, state='sent', submission_id=row['api_submission_id'])
         db.execute(
-            """UPDATE segment_override SET api_state='submitting',api_started_at=?,api_start_ms=?,api_end_ms=?
+            """UPDATE segment_override SET api_state='submitting',api_started_at=?
                WHERE media=? AND segment=?""",
-            (time.time_ns() // 1_000_000, body['start_ms'], body['end_ms'], media, body['segment']),
+            (time.time_ns() // 1_000_000, media, body['segment']),
         )
-        return dict(claimed=True, state='submitting', submission_id=None)
+        return dict(claimed=True, state='submitting', submission_id=None,
+                    correction=bool(row['api_submission_id']))
 
 
 def record_api_result(root, body, *, state, submission_id=None):

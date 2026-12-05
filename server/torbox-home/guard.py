@@ -28,10 +28,20 @@ VIDEO = re.compile(r'\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm)$', re.I)
 SAMPLE = re.compile(r'(^|[\W_])(sample|trailer|extras?|featurette)([\W_]|$)', re.I)
 CACHE_CHECK_BATCH_SIZE = 100
 CACHE_CHECK_CONCURRENCY = 4
+# TorBox account CDN selection. `auto` lets TorBox choose; other values are the
+# lowercase `region` codes from the public speedtest list (BunnyCDN is `hare`,
+# Cloudflare is `erth`). The fallback set is used while that list is unreachable.
+CDN_AUTO = 'auto'
+CDN_REGION = re.compile(r'[a-z]{4}')
+CDN_FALLBACK_REGIONS = frozenset((
+    'wnam','enam','cnam','snam','ecan','latm','apac','soce','indi','japn',
+    'weur','neur','ceur','seur','nord','slav','safr','meas','hare','erth'))
+CDN_REGIONS_TTL = 600
+CDN_BODY_LIMIT = 1024
 
 class Rejected(Exception):
-    def __init__(self, status, reason):
-        self.status, self.reason = status, reason
+    def __init__(self, status, reason, extra=None):
+        self.status, self.reason, self.extra = status, reason, extra or {}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -56,6 +66,20 @@ def request(method, url, headers=None, body=None, timeout=35):
             'The video is no longer cached' if not_cached else 'Upstream refused the request') from None
     except (OSError, HTTPException, ValueError):
         raise Rejected(503, 'Upstream unavailable') from None
+
+def cdn_to_torbox(selection):
+    """TorBox `cdn_selection` value written for an accepted selection."""
+    return selection
+
+
+def cdn_from_torbox(value):
+    """Selection for a stored `cdn_selection`, or None when it is not recognised."""
+    if value is None or value == '':
+        return CDN_AUTO
+    if isinstance(value, str) and (value.strip().lower() == CDN_AUTO or CDN_REGION.fullmatch(value.strip().lower())):
+        return value.strip().lower()
+    return None
+
 
 def base_name(name):
     return PurePosixPath(str(name).replace('\\', '/')).name.casefold()
@@ -280,6 +304,8 @@ class Guard:
         self.file_flights = SingleFlight()
         self.torrent_flights = SingleFlight()
         self.pack_hashes = {}
+        self.cdn_lock = threading.Lock()
+        self.cdn_regions = (0.0, None)
 
     def tb(self, method, path, data=None, multipart=False, timeout=None):
         headers = {'Authorization':'Bearer '+self.torbox}
@@ -524,6 +550,52 @@ class Guard:
             raise Rejected(409,'The video is no longer cached')
         return torrent_id, torrent
 
+    def allowed_cdn_regions(self):
+        expires, regions = self.cdn_regions
+        if regions and expires > time.monotonic():
+            return regions
+        try:
+            rows = self.request('GET', TB + 'speedtest?test_length=short', timeout=6)
+            rows = rows.get('data') if isinstance(rows, dict) and rows.get('success') is True else None
+            live = frozenset(row['region'] for row in rows or []
+                             if isinstance(row, dict) and isinstance(row.get('region'), str)
+                             and CDN_REGION.fullmatch(row['region']))
+        except Rejected:
+            live = frozenset()
+        if not live:
+            return CDN_FALLBACK_REGIONS
+        self.cdn_regions = (time.monotonic() + CDN_REGIONS_TTL, live)
+        return live
+
+    def cdn_state(self):
+        data = self.tb('GET', 'user/me?settings=true', timeout=10)
+        settings = data.get('settings') if isinstance(data, dict) else None
+        if not isinstance(settings, dict):
+            raise Rejected(503, 'TorBox settings are unavailable')
+        raw = settings.get('cdn_selection')
+        return {'selection': cdn_from_torbox(raw), 'torbox_value': raw if raw is None or isinstance(raw, str) else None,
+                'allowed': [CDN_AUTO, *sorted(self.allowed_cdn_regions())]}
+
+    def set_cdn(self, selection):
+        if not isinstance(selection, str) or not (selection == CDN_AUTO or selection in self.allowed_cdn_regions()):
+            raise Rejected(400, 'Unsupported CDN selection')
+        with self.cdn_lock:
+            try:
+                self.tb('PUT', 'user/settings/editsettings', {'cdn_selection': cdn_to_torbox(selection)}, timeout=10)
+            except Rejected:
+                raise Rejected(502, 'TorBox rejected the CDN change') from None
+            with self.resolve_lock:
+                # Links resolved before the change point at the previous CDN.
+                self.resolved.clear()
+            try:
+                state = self.cdn_state()
+            except Rejected:
+                raise Rejected(502, 'TorBox did not confirm the CDN change') from None
+            if state['selection'] != selection:
+                raise Rejected(502, 'TorBox did not confirm the CDN change',
+                               {'selection': state['selection'], 'torbox_value': state['torbox_value']})
+            return state
+
     def resolve(self, token):
         wanted = self.verify(token)
         selection = (wanted['h'], base_name(wanted['f']), wanted.get('s'), wanted.get('e'))
@@ -553,18 +625,24 @@ class Guard:
         return link
 
 
-def serve(guard, host, port):
+def make_server(guard, host, port):
     class Handler(BaseHTTPRequestHandler):
+        timeout=30  # A client cannot hold a worker by withholding a declared body.
         def log_message(self,*args):pass  # URL paths contain bearer capabilities.
         def do_HEAD(self):self.handle_request(head=True)
         def do_GET(self):self.handle_request(head=False)
-        def handle_request(self,head):
+        def do_POST(self):self.handle_request(head=False,post=True)
+        def handle_request(self,head,post=False):
             try:
                 path=urllib.parse.urlsplit(self.path).path
-                if path=='/health':return self.send_json({'ok':True},head=head)
+                if path=='/health' and not post:return self.send_json({'ok':True},head=head)
                 prefix='/'+guard.access+'/'
                 if not path.startswith(prefix):raise Rejected(404,'Not found')
                 path=path[len(prefix):]
+                if path=='cdn':
+                    if post:return self.send_json(guard.set_cdn(self.read_selection()))
+                    return self.send_json(guard.cdn_state(),head=head)
+                if post:raise Rejected(405,'Method not allowed')
                 if path=='manifest.json':
                     return self.send_json({'id':'local.mkb.torboxhome','version':'1.1.0','name':'TorBox Home',
                         'description':'Torrentio, Comet and MediaFusion with verified TorBox cache.',
@@ -580,15 +658,31 @@ def serve(guard, host, port):
                     return self.send_json(guard.streams(match[1], urllib.parse.unquote(match[2]),
                                                        query.get('pack', [None])[0]), head=head)
                 raise Rejected(404,'Not found')
-            except Rejected as error:self.send_json({'error':error.reason},error.status,head=head)
+            except Rejected as error:self.send_json({**error.extra,'error':error.reason},error.status,head=head)
             except Exception:self.send_json({'error':'Playback unavailable'},503,head=head)
+        def read_selection(self):
+            if self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
+                raise Rejected(415,'Send a JSON body')
+            try:length=int(self.headers.get('Content-Length',''))
+            except ValueError:raise Rejected(411,'Content-Length is required') from None
+            if length<0 or length>CDN_BODY_LIMIT:raise Rejected(413,'Request body too large')
+            try:body=json.loads(self.rfile.read(length))
+            except ValueError:raise Rejected(400,'Invalid JSON body') from None
+            if not isinstance(body,dict) or set(body)!={'selection'}:
+                raise Rejected(400,'Send exactly one selection')
+            return body['selection']
         def send_json(self,value,status=200,head=False):
             body=json.dumps(value,ensure_ascii=False).encode()
             self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8')
             self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)))
+            if status>=400 and self.command=='POST':self.send_header('Connection','close')
             self.end_headers()
             if not head:self.wfile.write(body)
-    with ThreadingHTTPServer((host, port), Handler) as server:
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def serve(guard, host, port):
+    with make_server(guard, host, port) as server:
         server.serve_forever()
 
 

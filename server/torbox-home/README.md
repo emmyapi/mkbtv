@@ -48,6 +48,15 @@ On a Linux host reachable from the TV, install Python 3.10 or newer. The guard u
 
 5. In mkbtv's addon manager install `<GUARD_BASE_URL>/<GUARD_ACCESS_KEY>/manifest.json`. Use TorBox Home as the playback addon and keep the raw AIOStreams profile on the server. The Android client recognizes the name `TorBox Home` and the manifest ID `local.mkb.torboxhome`. Keep access on your trusted LAN. Private manifest URLs and signed playback URLs grant access to anyone who has them.
 
+## TorBox CDN
+
+mkbtv's **Settings → Playback → TorBox CDN** reads and changes the TorBox account's CDN through two endpoints under the private access prefix. Both use the account key on the server; the TV never receives it.
+
+- `GET <GUARD_BASE_URL>/<GUARD_ACCESS_KEY>/cdn` returns `{"selection": "weur", "torbox_value": "weur", "allowed": ["auto", ...]}`. `selection` is `auto` or a lowercase region code from TorBox's public speed test list, or `null` when TorBox stores a value the guard does not recognise; `torbox_value` is TorBox's stored value.
+- `POST` to the same URL with `Content-Type: application/json` and the body `{"selection": "hare"}` sends only `{"cdn_selection": ...}` to TorBox, reads the setting back and returns the same object as `GET`. `allowed` lists `auto` and the regions in the current speed test list (`hare` is BunnyCDN, `erth` is Cloudflare); while that list is unreachable the guard accepts TorBox's documented regions.
+
+Errors are `{"error": "..."}` with status 400 (unsupported value or malformed body), 411, 413 (body over 1 KB), 415 (not JSON) or 502 (TorBox refused or did not confirm the change; a mismatched read-back adds `selection` and `torbox_value`). After TorBox accepts a change the guard forgets its 30-second link cache, so the next playback request gets a link from the new CDN. `cdn_to_torbox` and `cdn_from_torbox` in `guard.py` hold the value mapping; `auto` is sent as the string `auto`.
+
 ## Tests
 
 Run the offline suite from this directory. It uses synthetic TorBox responses and a temporary loopback HTTP server.

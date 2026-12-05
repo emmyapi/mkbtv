@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl
@@ -149,6 +150,27 @@ internal class HouseholdVisit {
     }
 }
 
+/** Remembers which profile and visit has had its first household check answered. */
+internal class HouseholdVisitCheck(private val currentVisit: () -> String?) {
+    private val answered = MutableStateFlow<String?>(null)
+
+    private fun key(profileId: Int, session: String?) = session?.let { "$profileId/$it" }
+
+    /** A backgrounded app has no visit, so nothing waits for one. */
+    fun isPending(profileId: Int): Boolean {
+        val key = key(profileId, currentVisit()) ?: return false
+        return answered.value != key
+    }
+
+    fun answer(profileId: Int, session: String) {
+        answered.value = key(profileId, session)
+    }
+
+    suspend fun await(profileId: Int) {
+        answered.first { !isPending(profileId) }
+    }
+}
+
 @Singleton
 class HouseholdRecommendations @Inject constructor(
     private val profiles: ProfileDataStore,
@@ -180,13 +202,40 @@ class HouseholdRecommendations @Inject constructor(
     private val _rowRevisions = MutableStateFlow<Map<Int, Long>>(emptyMap())
     internal val rowRevisions = _rowRevisions.asStateFlow()
     private val homeEntries = MutableStateFlow(0L)
-    internal fun onHomeEntry() { homeEntries.update { it + 1 } }
+    private val acceptedConfigVersions = MutableStateFlow<Map<Int, Long>>(emptyMap())
+
+    /** The newest manifest version this app accepted for [profileId]'s household addon. */
+    internal fun acceptedConfigVersion(profileId: Int): Long? = acceptedConfigVersions.value[profileId]
 
     internal val visit = HouseholdVisit()
+    /** The profile whose household addon the current visit is checking. */
+    @Volatile private var visitProfile: Int? = null
+    private val visitCheck = HouseholdVisitCheck { visit.id }
+
+    /**
+     * True while this visit's first check for [profileId] is outstanding. The server publishes
+     * a new Home lineup for each visit, so rows fetched before it answers are already stale.
+     */
+    internal fun isVisitCheckPending(profileId: Int): Boolean = visitCheck.isPending(profileId)
+
+    /** Suspends until [isVisitCheckPending] is false for [profileId]. Callers bound the wait. */
+    internal suspend fun awaitVisitCheck(profileId: Int) = visitCheck.await(profileId)
+
+    internal fun onHomeEntry() {
+        // The first check of a visit is already asking for the newest lineup. Restarting it
+        // would discard that answer and queue a second request behind the server's rebuild.
+        val profile = visitProfile
+        if (profile != null && isVisitCheckPending(profile)) return
+        homeEntries.update { it + 1 }
+    }
+
+    /** Begins (or keeps) the foreground visit synchronously, before Home can resume. */
+    fun beginVisit(): String = visit.foreground()
 
     suspend fun observeVisit() {
         val session = visit.foreground()
         profiles.activeProfileId.distinctUntilChanged().collectLatest { profileId ->
+            visitProfile = profileId
             addons.getInstalledAddons().map { installed ->
                 installed.firstNotNullOfOrNull { addon ->
                     if (!addon.enabled) return@firstNotNullOfOrNull null
@@ -198,6 +247,7 @@ class HouseholdRecommendations @Inject constructor(
             }.distinctUntilChanged().collectLatest { scope ->
                 if (scope == null) {
                     _seasonalHistory.value = null
+                    visitCheck.answer(profileId, session)
                     return@collectLatest
                 }
                 val series = if (scope.seriesIds.isEmpty()) flowOf(emptyList()) else {
@@ -223,13 +273,14 @@ class HouseholdRecommendations @Inject constructor(
                     HouseholdSession(session, recent, watched, unwatched, started, completedPlayback = playback, homeVisit = visitNumber)
                 }.distinctUntilChanged().flowOn(Dispatchers.Default)
                 combine(inputs, homeEntries) { input, _ -> input }.collectLatest { input ->
-                    refresh(profileId, scope.url, input)
+                    refresh(profileId, scope.url, input) { visitCheck.answer(profileId, session) }
                 }
             }
         }
     }
 
-    private suspend fun refresh(profileId: Int, url: HttpUrl, input: HouseholdSession) {
+    /** [answered] marks the first outcome Home waits for; retries continue in the background. */
+    private suspend fun refresh(profileId: Int, url: HttpUrl, input: HouseholdSession, answered: () -> Unit) {
         var retryMs = 5_000L
         while (true) {
             try {
@@ -245,7 +296,12 @@ class HouseholdRecommendations @Inject constructor(
                     manifest.rowRevision?.let { revision ->
                         _rowRevisions.update { it + (profileId to maxOf(it[profileId] ?: 0L, revision)) }
                     }
-                    addons.acceptHouseholdManifest(manifest.toDomain(base))
+                    val accepted = manifest.toDomain(base)
+                    accepted.configVersion?.let { version ->
+                        acceptedConfigVersions.update { it + (profileId to maxOf(it[profileId] ?: 0L, version)) }
+                    }
+                    addons.acceptHouseholdManifest(accepted)
+                    answered()
                     val boundary = manifest.seasonalValidUntil ?: return
                     _successfulChecks.update { it + 1 }
                     // Also notice daytime pool imports, even when this profile currently has no row.
@@ -254,12 +310,15 @@ class HouseholdRecommendations @Inject constructor(
                     continue
                 }
                 response.errorBody()?.close()
+                answered()
                 if (response.code() !in 500..599 && response.code() != 429) return
             } catch (_: IOException) {
                 // Retry while the same visit, profile, addon and watch input are active.
             } catch (_: com.squareup.moshi.JsonDataException) {
+                answered()
                 return
             }
+            answered()
             delay(retryMs)
             retryMs = (retryMs * 2).coerceAtMost(300_000L)
         }

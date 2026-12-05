@@ -100,7 +100,7 @@ TMDB and Simkl supply recommendations for individual watched titles. A close mat
 
 For You aims to put about one recent release in every five suggestions, including near the front. On a full row that works out to about 12 of 60 titles, with about two among the first ten. The mix can vary with the strength of the matches and which titles are available. A film's earliest known release or a series' first air date determines its age. Worldwide catalog results can also confirm that the premiere fell inside the two-year window. A new season does not change a series' premiere date. Uncertain dates do not earn a recency boost.
 
-A new foreground visit or a film or episode completed through playback can publish a new lineup. Manual watched edits update the profile and affect eligibility at the next rotation. For a full row, the target is 30 new cards and 30 eligible returning cards. More can change when upgrading an older lineup or when earlier selections lose eligibility. The first ten are all new to the previous lineup, and the other arrivals are spread through the row. Returning cards keep their relative order when the rewatch limit allows. The last 30 rotations help balance genres and smaller interests among the first ten and farther down the row. Recent repeat appearances reduce a candidate's priority. With a smaller pool, suitable cards can stay longer. A repeated request, opening title details, or a nightly refresh does not spend another rotation. Multiple completions received together trigger one update.
+A new foreground visit or a film or episode completed through playback marks the lineup due. The hourly `rotate-home` pass publishes the new lineup, so a TV's startup request returns the current one at once. Manual watched edits update the profile and affect eligibility at the next rotation. For a full row, the target is 30 new cards and 30 eligible returning cards. More can change when upgrading an older lineup or when earlier selections lose eligibility. The first ten are all new to the previous lineup, and the other arrivals are spread through the row. Returning cards keep their relative order when the rewatch limit allows. The last 30 rotations help balance genres and smaller interests among the first ten and farther down the row. Recent repeat appearances reduce a candidate's priority. With a smaller pool, suitable cards can stay longer. A repeated request, opening title details, or a nightly refresh does not spend another rotation. Multiple completions received together trigger one update.
 
 Up to one in ten visible cards can be a rewatch, rounded down using the actual number of titles. At most one can appear in the first ten. Previously watched films become eligible after 180 days. Whole series can appear as discoveries. Episode history alone cannot establish that a series has been finished, so watched series stay out of the rewatch pool. **Because You Watched** and the genre rows continue to use recent viewing.
 
@@ -159,6 +159,7 @@ MKBTV_STATE_DIR=/path/to/mkbtv-state
 
 0 1 * * * "$PY" "$SERVER/media-catalog/imdb_index.py"
 0 2 * * * "$PY" "$SERVER/media-catalog/feeds.py"
+17 * * * * "$PY" "$SERVER/nuvio-discovery/discovery.py" rotate-home
 0 4 * * * "$PY" "$SERVER/nuvio-discovery/discovery.py" refresh
 ```
 

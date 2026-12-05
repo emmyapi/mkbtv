@@ -53,7 +53,8 @@ private data class HomePosterOptionsTarget(
     val addonBaseUrl: String
 )
 
-private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
+// Covers the household visit check (HOUSEHOLD_VISIT_CHECK_WAIT_MS) and the first row pages.
+private const val HOME_STABLE_GATE_TIMEOUT_MS = 12_000L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -144,6 +145,7 @@ fun HomeScreen(
 
     LaunchedEffect(
         uiState.isLoading,
+        uiState.catalogsSettled,
         hasCatalogContent,
         hasCollectionContent,
         hasHeroContent,
@@ -154,11 +156,13 @@ fun HomeScreen(
         if (uiState.installedAddonsCount > 0) {
             catalogLoadingStarted = true
         }
-        // Wait until catalog loading has completed with content AND the CW
-        // pipeline has completed its first emission.
+        // Wait until every first page (including this visit's household lineup) has
+        // arrived AND the CW pipeline has completed its first emission, so Home opens
+        // with its final rows instead of replacing them after the loading screen.
         if (!homeStableGateReleased &&
             catalogLoadingStarted &&
             !uiState.isLoading &&
+            uiState.catalogsSettled &&
             initialCwResolved &&
             modernPresentationReady &&
             // When addons are installed, require at least one catalog row.

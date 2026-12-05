@@ -1377,6 +1377,8 @@ open class MainActivity : ComponentActivity() {
         super.onStart()
         profileSyncJob = lifecycleScope.launch { householdProfileSync.observeForeground() }
         librarySyncJob = lifecycleScope.launch { householdLibrarySync.observeForeground() }
+        // Start the visit before Home resumes, so Home defers rows that this visit republishes.
+        householdRecommendations.beginVisit()
         recommendationsJob = lifecycleScope.launch { householdRecommendations.observeVisit() }
         startupSyncService.startPeriodicSurfacePulls()
         androidTvChannelSyncService.onForegroundChanged(true)

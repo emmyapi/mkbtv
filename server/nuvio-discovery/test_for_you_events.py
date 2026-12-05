@@ -90,6 +90,10 @@ class ForYouEventTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             discovery.refresh(self.root, self.history)
 
+    def hourly(self):
+        with redirect_stdout(StringIO()):
+            discovery.refresh(self.root, self.history, scheduled=True)
+
     def start_server(self):
         self.server = discovery.ThreadingHTTPServer(('127.0.0.1', 0), discovery.handler_for(self.root, self.history))
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
@@ -182,6 +186,9 @@ class ForYouEventTests(unittest.TestCase):
         self.assertEqual(self.row('popular-now'), popular)
 
         event = dict(device='family-tv', sequence=4, type='series', id='tt55', at=self.now - 1000)
+        self.assertEqual(send(watched=[mark], event=event)['rowRevision'], first['rowRevision'])
+        self.assertEqual(self.row(), old)  # Playback marks the lineup due; the hourly pass rotates it.
+        self.hourly()
         played = send(watched=[mark], event=event)
         rotated = self.row()
         self.assert_full_rotation(old, rotated)
@@ -194,28 +201,29 @@ class ForYouEventTests(unittest.TestCase):
         self.stop_server()
         self.start_server()
         self.assertEqual(send(event=event)['rowRevision'], played['rowRevision'])
+        send('next-visit', event=event, visit_sequence=2)
+        self.hourly()
         reopened = send('next-visit', event=event, visit_sequence=2)
         self.assertEqual(reopened['rowRevision'], played['rowRevision'] + 1)
         self.assert_full_rotation(rotated, self.row())
         # The durable device sequence is sufficient even with a UUID outside the legacy ledger.
         self.assertEqual(send('stale-uuid', event=event)['rowRevision'], reopened['rowRevision'])
 
-    def test_pending_generation_retries_with_its_own_history(self):
+    def test_failed_hourly_rotation_stays_due(self):
         def send(**fields):
             return self.request('session.json', dict(session='tv', homeEvents=1, **fields))
 
-        send(watched=[])
+        first = send(watched=[])
+        cached = self.row()
         event = dict(device='tv', sequence=1, type='series', id='tt55', at=self.now - 2000)
-        manual = dict(type='movie', id='tt77', at=self.now - 1000)
+        self.assertEqual(send(watched=[], completedPlayback=event)['rowRevision'], first['rowRevision'])
         with patch.object(discovery, 'build_profile', side_effect=discovery.DiscoveryError('UPSTREAM_UNAVAILABLE')):
-            pending = send(watched=[], completedPlayback=event)
-            self.assertIn('householdRetryAfterMs', pending)
-            cached = self.row()
-        recovered = send(watched=[manual], completedPlayback=event)
-        self.assertNotIn('householdRetryAfterMs', recovered)
+            with self.assertRaises(discovery.DiscoveryError):
+                self.hourly()
         self.assertEqual(self.row(), cached)
+        self.hourly()
         self.assertEqual(self.row('because-watched'), ['tt955'])
-        self.assertEqual(send(watched=[manual], completedPlayback=event)['rowRevision'], recovered['rowRevision'])
+        self.assertEqual(send(watched=[], completedPlayback=event)['rowRevision'], first['rowRevision'] + 1)
 
     def test_two_completed_episodes_and_duplicate_delivery_from_two_devices(self):
         self.post('one')

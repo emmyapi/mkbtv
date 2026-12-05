@@ -19,6 +19,23 @@ class HouseholdRecommendationsTest {
         org.junit.Assert.assertNotEquals(initial, restored.foreground())
     }
 
+    @Test fun eachVisitWaitsForItsOwnFirstCheck() {
+        val visit = HouseholdVisit()
+        val check = HouseholdVisitCheck { visit.id }
+        org.junit.Assert.assertFalse("no foreground visit", check.isPending(1))
+        val first = visit.foreground()
+        org.junit.Assert.assertTrue(check.isPending(1))
+        check.answer(2, first)
+        org.junit.Assert.assertTrue("another profile's answer", check.isPending(1))
+        check.answer(1, first)
+        org.junit.Assert.assertFalse(check.isPending(1))
+        org.junit.Assert.assertTrue("only the latest answer counts", check.isPending(2))
+        visit.background(changingConfiguration = false, openingExternalPlayer = false)
+        org.junit.Assert.assertFalse("backgrounded", check.isPending(1))
+        visit.foreground()
+        org.junit.Assert.assertTrue("returning to the app is a new visit", check.isPending(1))
+    }
+
     private val origin = "http://192.0.2.10:8387/"
     private val token = "A".repeat(43)
     private val addonId = "dk.mkb.nuvio.discovery.p3"

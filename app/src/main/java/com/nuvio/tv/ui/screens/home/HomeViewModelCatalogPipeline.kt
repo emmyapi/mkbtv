@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
 import com.nuvio.tv.core.util.filterReleasedItems
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 private data class CatalogUpdateResult(
@@ -134,15 +135,29 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
             installed.enabledAddons() + servers
         }
             .distinctUntilChanged()
-            .collectLatest { addons ->
+            .collectLatest { incoming ->
                 val previous = addonsCache
+                val revisions = changedCatalogRevisions(previous, incoming)
+                // Home keeps the household lineup it opened with until the app is started
+                // again. A newer lineup published hourly must not replace rows on screen.
+                val pinned = revisions.filterTo(mutableSetOf()) { hasLoadedHouseholdRows(it) }
+                val addons = if (pinned.isEmpty()) incoming else incoming.map { addon ->
+                    if (addon.baseUrl in pinned) previous.first { it.baseUrl == addon.baseUrl } else addon
+                }
                 addonsCache = addons
                 expireSeasonalCatalogs()
                 scheduleSeasonalExpiry()
-                val revisions = changedCatalogRevisions(previous, addons)
-                loadAllCatalogsPipeline(addons, revisedAddonUrls = revisions)
+                if (pinned.isNotEmpty() && pinned == revisions) return@collectLatest
+                loadAllCatalogsPipeline(addons, revisedAddonUrls = revisions - pinned)
             }
     }
+}
+
+internal fun HomeViewModel.hasLoadedHouseholdRows(baseUrl: String): Boolean {
+    val profile = profileManager.activeProfileId.value
+    val addon = addonsCache.firstOrNull { it.baseUrl == baseUrl } ?: return false
+    if (addon.id != "dk.mkb.nuvio.discovery.p$profile") return false
+    return addon.catalogs.any { catalog -> readCatalogRow(catalogKey(addon.id, catalog.apiType, catalog.id)) != null }
 }
 
 /** A content revision can refresh just that addon's rows while other loaded rows stay usable. */
@@ -217,7 +232,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     try {
         if (addons.isEmpty()) {
             catalogsLoadInProgress = false
-            _uiState.update { it.copy(isLoading = false, error = appContext.getString(R.string.home_empty_no_sources_title)) }
+            _uiState.update { it.copy(isLoading = false, catalogsSettled = true, error = appContext.getString(R.string.home_empty_no_sources_title)) }
             return
         }
 
@@ -234,7 +249,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
         if (isCatalogOrderEmpty() && !hasHeroSelections) {
             catalogsLoadInProgress = false
-            _uiState.update { it.copy(isLoading = false, error = appContext.getString(R.string.home_error_no_catalog_addons)) }
+            _uiState.update { it.copy(isLoading = false, catalogsSettled = true, error = appContext.getString(R.string.home_error_no_catalog_addons)) }
             return
         }
 
@@ -279,7 +294,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             if (hasCatalogOrderEntries()) {
                 scheduleUpdateCatalogRows()
             } else {
-                _uiState.update { it.copy(isLoading = false, error = appContext.getString(R.string.home_error_no_catalog_addons)) }
+                _uiState.update { it.copy(isLoading = false, catalogsSettled = true, error = appContext.getString(R.string.home_error_no_catalog_addons)) }
             }
             return
         }
@@ -348,9 +363,12 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         val eagerCatalogs = eagerHomeCatalogs + heroOnlyCatalogs.filterNot(::alreadyCurrent)
         pendingCatalogLoads = eagerCatalogs.size
         if (pendingCatalogLoads == 0) catalogsLoadInProgress = false
-        eagerCatalogs.forEach { (addon, catalog) ->
+        // Household rows wait for this visit's server check; every other row starts now.
+        val (householdCatalogs, otherCatalogs) = eagerCatalogs.partition { (addon, _) -> awaitsHouseholdVisit(addon) }
+        otherCatalogs.forEach { (addon, catalog) ->
             loadCatalogPipeline(addon, catalog, generation)
         }
+        if (householdCatalogs.isNotEmpty()) loadAfterHouseholdVisitCheck(householdCatalogs, generation)
 
         // Immediately schedule an update so placeholder rows appear in the UI
         // while catalogs are still loading.
@@ -358,8 +376,44 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
     } catch (e: Exception) {
         catalogsLoadInProgress = false
-        _uiState.update { it.copy(isLoading = false, error = e.message) }
+        _uiState.update { it.copy(isLoading = false, catalogsSettled = true, error = e.message) }
     }
+}
+
+/** Upper bound on how long household rows wait for the visit's lineup before using the cached one. */
+internal const val HOUSEHOLD_VISIT_CHECK_WAIT_MS = 8_000L
+
+/**
+ * Each new visit asks Discovery to publish a new household lineup. Rows fetched with the
+ * manifest cached on the device would be replaced as soon as that answer arrives.
+ */
+internal fun HomeViewModel.awaitsHouseholdVisit(addon: Addon): Boolean {
+    val profile = profileManager.activeProfileId.value
+    return addon.id == "dk.mkb.nuvio.discovery.p$profile" && householdRecommendations.isVisitCheckPending(profile)
+}
+
+internal fun HomeViewModel.loadAfterHouseholdVisitCheck(
+    catalogs: List<Pair<Addon, CatalogDescriptor>>,
+    generation: Long
+) {
+    val profile = profileManager.activeProfileId.value
+    val requested = catalogs.first().first
+    val job = viewModelScope.launch {
+        val answered = withTimeoutOrNull(HOUSEHOLD_VISIT_CHECK_WAIT_MS) {
+            householdRecommendations.awaitVisitCheck(profile)
+        } != null
+        if (generation != catalogLoadGeneration) return@launch
+        val current = addonsCache.firstOrNull { it.id == requested.id && it.baseUrl == requested.baseUrl }
+        val accepted = householdRecommendations.acceptedConfigVersion(profile)
+        // The accepted manifest reaches addonsCache through the installed-addons flow, which
+        // starts a new load generation for exactly these rows. Do not fetch the old lineup.
+        if (accepted != null && (current?.configVersion ?: -1L) < accepted) return@launch
+        Log.d(HomeViewModel.TAG, "Loading household rows answered=$answered configVersion=${current?.configVersion}")
+        catalogs.forEach { (addon, catalog) ->
+            loadCatalogPipeline(current ?: addon, catalog, generation)
+        }
+    }
+    registerCatalogLoadJob(job)
 }
 
 /**
@@ -947,6 +1001,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             gridItems = if (state.gridItems == nextGridItems) state.gridItems else nextGridItems,
             homeRows = if (state.homeRows == computedHomeRows) state.homeRows else computedHomeRows,
             isLoading = false,
+            catalogsSettled = !catalogsLoadInProgress,
             error = if (hasContent) null else state.error
         )
     }
@@ -1261,6 +1316,8 @@ internal fun HomeViewModel.refreshVisibleCatalogsPipeline(
                     catalogName = catalog.name
                 )
                 val selectedForHero = key in selectedHeroKeys
+                // A pending visit check publishes these rows anew; its manifest reloads them.
+                if (awaitsHouseholdVisit(addon)) return@filter false
                 val shouldRefresh = if (includeUnloaded) {
                     configuredHomeRow || selectedForHero
                 } else {

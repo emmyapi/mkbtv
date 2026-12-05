@@ -18,6 +18,8 @@ data class HomeUiState(
     val continueWatchingItems: List<ContinueWatchingItem> = emptyList(),
     val upcomingItems: List<ContinueWatchingItem> = emptyList(),
     val isLoading: Boolean = true,
+    /** False while first pages of the current catalog load are still outstanding. */
+    val catalogsSettled: Boolean = false,
     val layoutPreferencesReady: Boolean = false,
     val error: String? = null,
     val selectedItemId: String? = null,

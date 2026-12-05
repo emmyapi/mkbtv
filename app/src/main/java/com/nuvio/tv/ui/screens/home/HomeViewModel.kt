@@ -826,9 +826,6 @@ class HomeViewModel @Inject constructor(
 
     private fun observeInstalledAddons() = observeInstalledAddonsPipeline()
 
-    /** The initial catalog pass already fetches every Home row; later Home entries refresh them. */
-    private var hasHandledInitialHomeEntry = false
-
     /**
      * Row the user currently has focus on, reported by the Home content as it changes. Kept out
      * of [focusState] on purpose: that one is passed down to the Home composables, and emitting
@@ -849,12 +846,6 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Called when Home comes back to the foreground. The first entry relies on the initial
-     * catalog pass, which starts every Home row; subsequent entries immediately refresh every
-     * configured Home row, including rows that have not yet been reached by vertical scrolling.
-     * Fresh results merge into existing rows so their current cards remain visible.
-     */
-    /**
      * The user pressed refresh in addon settings. Home is still on the back stack, so its
      * catalogs are re-requested right away rather than waiting for the interval or for the
      * user to come back. The same merge rules apply, so a row is never rebuilt under focus.
@@ -873,16 +864,8 @@ class HomeViewModel @Inject constructor(
         releaseSeasonalFocus(liveFocusedRowKey, returningToHome = true)
         expireSeasonalCatalogs()
         scheduleSeasonalExpiry()
-        if (addonsCache.isEmpty()) return
-        if (!hasHandledInitialHomeEntry) {
-            hasHandledInitialHomeEntry = true
-            // The first Home entry is already covered by the initial all-row load.
-            if (catalogsLoadInProgress || hasAnyCatalogRows()) return
-        }
-        if (catalogsLoadInProgress) return
-        val hasActiveCatalogLoads = synchronized(activeCatalogLoadJobs) { activeCatalogLoadJobs.any { it.isActive } }
-        if (hasActiveCatalogLoads) return
-        refreshVisibleCatalogsPipeline(includeUnloaded = true)
+        // Rows load once, behind the startup screen. Returning to Home keeps them, so
+        // cards never change under the remote; the next app start loads current rows.
     }
 
     private suspend fun loadAllCatalogs(addons: List<Addon>, forceReload: Boolean = false) =

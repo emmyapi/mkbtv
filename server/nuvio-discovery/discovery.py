@@ -74,7 +74,8 @@ def atomic_json(path, value):
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix='.new-')
     try:
         with os.fdopen(fd, 'w') as stream:
-            json.dump(value, stream, ensure_ascii=False, separators=(',', ':'))
+            # json.dumps uses the C encoder; json.dump streams through the slow Python one.
+            stream.write(json.dumps(value, ensure_ascii=False, separators=(',', ':')))
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -634,19 +635,18 @@ def home_feedback(previous, session, document):
             mark = [change['at'], value]
             if key not in marks or (mark[0], not value) > (marks[key][0], not marks[key][1]):
                 marks[key] = mark
+    pending = list(activity.get('pending_playback', []))
     if played and event.get('id'):
         # The player checkpoint can arrive before the separate watch-history write.
-        # An offline completion and a later explicit undo can also arrive together.
-        at, watched = marks.get(event['type'] + '/' + event['id'], (0, True))
-        if watched or at < event['at']:
-            document['watched'].append({'content_type': event['type'], 'content_id': event['id'],
-                                        'watched_at': event['at']})
+        # Keep it until the next rotation, which may be the hourly scheduled pass.
+        pending.append({key: event[key] for key in ('type', 'id', 'at')})
+    activity['pending_playback'] = pending[-32:]
     started = sorted(set(session.get('seasonalInProgress', activity.get('started', []))))
     activity.update(completed=completed, marks=marks, started=started)
     return activity, played
 
 
-def update_profile(root, document, previous, session, excluded):
+def update_profile(root, document, previous, session, excluded, scheduled=False):
     from for_you import LINEUP_VERSION, publish
     exported_count = len(document['watched'])
     from profile_history import session_observations
@@ -673,13 +673,23 @@ def update_profile(root, document, previous, session, excluded):
             if new_visit:
                 known_visits[device] = visit_number['sequence']
             activity['visits'] = known_visits
-        rotate = played or new_visit or 'home_activity' not in previous
+        # A visit or completed playback only marks the lineup due. The hourly scheduled pass
+        # rebuilds it, so the TV's startup request returns the current lineup immediately.
+        due = bool(previous.get('home_rotation_due') or played or new_visit)
+        rotate = 'home_activity' not in previous or (scheduled and due)
         if rotate:
             activity['generation'] = previous.get('revision', 0) + 1
+            for event in activity.pop('pending_playback', []):
+                # An offline completion and a later explicit undo can also arrive together.
+                at, watched = activity['marks'].get(event['type'] + '/' + event['id'], (0, True))
+                if watched or at < event['at']:
+                    document['watched'].append({'content_type': event['type'], 'content_id': event['id'],
+                                                'watched_at': event['at']})
         if not rotate and previous.get('rows'):
             if not pending and taste.get('version') == LINEUP_VERSION:
                 updates = dict(home_activity=activity, live_watched=live, client_snapshot=snapshot,
-                               exported_count=exported_count, source_capture=document['capture_finished_at'])
+                               exported_count=exported_count, source_capture=document['capture_finished_at'],
+                               home_rotation_due=due)
                 return previous if all(previous.get(k) == v for k, v in updates.items()) else dict(previous, **updates)
             # Retry a failed generation with the history it actually published.
             from for_you import history_document
@@ -750,7 +760,7 @@ def update_profile(root, document, previous, session, excluded):
         data.pop('recommendations_pending', None)
     data['for_you_unwatched'] = unwatched
     if enhanced:
-        data.update(home_activity=activity, home_published_marks=published_marks)
+        data.update(home_activity=activity, home_published_marks=published_marks, home_rotation_due=due and not rotate)
     publish(root, document, previous, data, session, excluded, signature, seasonal_progress, home_rotation=rotate)
     changed = rotate or data['rows'] != previous.get('rows') or history_changed
     data.update(live_watched=live, client_snapshot=snapshot, history_signature=signature, session=session_id,
@@ -761,7 +771,7 @@ def update_profile(root, document, previous, session, excluded):
     return data
 
 
-def refresh(root, history, requested_profile=None, session=None):
+def refresh(root, history, requested_profile=None, session=None, scheduled=False):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / '.refresh.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -781,12 +791,16 @@ def refresh(root, history, requested_profile=None, session=None):
                 continue
             document = recommendation_document(root, profile)
             old = previous.get(str(profile), {})
-            data = update_profile(root, document, old, session, config.get('excluded_seed_ids', {}).get(str(profile), []))
+            data = update_profile(root, document, old, session, config.get('excluded_seed_ids', {}).get(str(profile), []),
+                                  scheduled=scheduled)
             if data is old and requested_profile is not None:
                 return manifest(data)
             built[str(profile)] = data
             config['tokens'].setdefault(str(profile), secrets.token_urlsafe(32))
             summaries.append({'profile': profile, **data['summary']})
+        if scheduled and all(built[str(p)] is previous.get(str(p)) for p in profiles):
+            print(json.dumps({'refreshed': []}))
+            return
         # Prepare every profile before one atomic publication. Failed fetches leave all prior rows.
         with (root / '.publication.lock').open('a') as publication:
             fcntl.flock(publication, fcntl.LOCK_EX)
@@ -1192,7 +1206,7 @@ def serve(root, history=HISTORY):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['refresh', 'serve', 'refresh-seasonal', 'seasonal-preview',
+    parser.add_argument('action', choices=['refresh', 'rotate-home', 'serve', 'refresh-seasonal', 'seasonal-preview',
                                            'refresh-for-you', 'for-you-preview'])
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--history', type=Path, default=HISTORY)
@@ -1205,6 +1219,9 @@ def main():
     try:
         if args.action == 'refresh':
             refresh(args.root, args.history)
+        elif args.action == 'rotate-home':
+            # Hourly: rebuild Home lineups that a visit or completed playback marked due.
+            refresh(args.root, args.history, scheduled=True)
         elif args.action == 'serve':
             serve(args.root, args.history)
         elif args.action == 'refresh-for-you':

@@ -110,6 +110,7 @@ internal fun PlaybackSettingsPanel(
                 onValueChange = { size -> onUpdate { setSubtitleSize(size) } }
             )
         }
+        TorBoxCdnSettingsCard()
         AudioSettingsDialogs(openDialog, settings, onUpdate, onDismiss = { openDialog = null })
         SubtitleSettingsDialogs(openDialog, settings, onUpdate, onDismiss = { openDialog = null })
     }

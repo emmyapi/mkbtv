@@ -87,12 +87,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(reader.call_count, 2)
 
     def test_later_cache_batch_failure_preserves_only_already_verified_offers(self):
-        self.fake.raw.extend(dict(self.fake.raw[0], infoHash=format(i, '040x')) for i in range(25))
-        with patch.object(self.g, 'cached_torrents', side_effect=[
-            self.fake.cache, guard.Rejected(503, 'unavailable')
-        ]) as checks:
+        # One more offer than a full batch gives two batches; they run concurrently,
+        # so the failing batch is chosen by content rather than by call order.
+        self.fake.raw.extend(dict(self.fake.raw[0], infoHash=format(i, '040x'))
+                             for i in range(guard.CACHE_CHECK_BATCH_SIZE))
+        def check(hashes):
+            if HASH in hashes:
+                return self.fake.cache
+            raise guard.Rejected(503, 'unavailable')
+        with patch.object(self.g, 'cached_torrents', side_effect=check) as checks:
             rows = self.g.streams('series', 'tt123:1:1')['streams']
         self.assertEqual(checks.call_count, 2)
+        self.assertEqual(sorted(len(call.args[0]) for call in checks.call_args_list),
+                         [1, guard.CACHE_CHECK_BATCH_SIZE])
         row, = rows
         self.assertEqual(self.g.verify(row['url'].rsplit('/', 1)[1])['h'], HASH)
 

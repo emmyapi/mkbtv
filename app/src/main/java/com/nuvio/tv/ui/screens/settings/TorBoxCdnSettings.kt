@@ -122,7 +122,8 @@ private fun TorBoxCdnDialog(
         suppressFirstKeyUp = false
     ) {
         TorBoxCdnStatus(state)
-        Box(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+        // The list yields height to the buttons below it, which otherwise fall off a 1080p TV screen.
+        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 360.dp)) {
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),

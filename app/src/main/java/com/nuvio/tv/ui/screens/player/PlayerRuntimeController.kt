@@ -110,6 +110,7 @@ class PlayerRuntimeController(
     internal val party: com.nuvio.tv.core.party.PartyRepository,
     internal val profileId: Int,
     internal val householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync,
+    internal val torBoxCdnClient: com.nuvio.tv.core.torbox.TorBoxCdnClient,
     savedStateHandle: SavedStateHandle,
     internal val scope: CoroutineScope
 ) {
@@ -453,6 +454,9 @@ class PlayerRuntimeController(
     internal var partyRateNudge: Float? = null
     internal var partyPreviousKey: String? = null
     internal var hidePlayerEngineSwitchInfoJob: Job? = null
+    internal var torBoxCdnJob: Job? = null
+    internal var hideTorBoxCdnStatusJob: Job? = null
+    internal var torBoxCdnStoppedByUser = false
     internal var hideSubtitleDelayOverlayJob: Job? = null
     internal var subtitleAutoSyncLoadJob: Job? = null
     internal var automaticSubtitleSyncJob: Job? = null // AutoSync hook

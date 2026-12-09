@@ -103,6 +103,7 @@ class PlayerViewModel @Inject constructor(
     partyRepository: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     householdProfileSync: com.nuvio.tv.core.sync.HouseholdProfileSync,
+    torBoxCdnClient: com.nuvio.tv.core.torbox.TorBoxCdnClient,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -115,6 +116,7 @@ class PlayerViewModel @Inject constructor(
     internal val controller = PlayerRuntimeController(
         context = context,
         householdProfileSync = householdProfileSync,
+        torBoxCdnClient = torBoxCdnClient,
         watchProgressRepository = watchProgressRepository,
         metaRepository = metaRepository,
         streamRepository = streamRepository,
@@ -160,6 +162,7 @@ class PlayerViewModel @Inject constructor(
 
     init {
         controller.bindParty()
+        controller.bindTorBoxCdn()
     }
 
     val party: com.nuvio.tv.core.party.PartyRepository

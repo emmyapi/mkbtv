@@ -140,6 +140,27 @@ class TorBoxCdnTest {
         assertNull(mapOf("erth" to TorBoxCdnMeasurement.Failed).fastestRegion())
     }
 
+    @Test fun nearbyKeepsEuropeAndTheGlobalCdnsInTorBoxOrder() {
+        val url = "https://nexus.x.tb-cdn.st/dld/100MB.bin".toHttpUrl()
+        val all = listOf("wnam", "weur", "apac", "hare", "nord", "japn", "erth", "neur", "ceur", "zafr")
+            .map { TorBoxCdnServer(it, it, url, closest = false) }
+        assertEquals(listOf("weur", "hare", "nord", "erth", "neur", "ceur"), all.nearby().map { it.region })
+    }
+
+    @Test fun clientListsOnlyNearbyServers() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"success":true,"data":[
+                {"region":"wnam","url":"https://a.wnam.tb-cdn.st/dld/100MB.bin"},
+                {"region":"weur","url":"https://a.weur.tb-cdn.st/dld/100MB.bin"},
+                {"region":"japn","url":"https://a.japn.tb-cdn.st/dld/100MB.bin"}]}"""))
+            server.enqueue(MockResponse().setBody("""{"success":true,"data":[
+                {"region":"wnam","url":"https://a.wnam.tb-cdn.st/dld/100MB.bin"}]}"""))
+            val client = TorBoxCdnClient(OkHttpClient(), server.url("/speedtest"))
+            assertEquals(listOf("weur"), client.servers().map { it.region })
+            assertThrows(TorBoxCdnException::class.java) { kotlinx.coroutines.runBlocking { client.servers() } }
+        }
+    }
+
     @Test fun clientPostsOnlyTheSelectionAndSurfacesGuardErrors() = runTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"selection":"erth","torbox_value":"erth","allowed":["auto","erth"]}"""))

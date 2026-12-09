@@ -66,6 +66,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.outlined.Flag
@@ -1775,6 +1776,20 @@ fun PlayerScreen(
             )
         }
 
+        AnimatedVisibility(
+            visible = uiState.torBoxCdnStatus != null && uiState.error == null,
+            enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+            exit = fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .zIndex(2.36f)
+        ) {
+            PlayerEngineSwitchIndicator(
+                title = stringResource(R.string.torbox_cdn_title),
+                message = uiState.torBoxCdnStatus.orEmpty()
+            )
+        }
+
         // Seek-only overlay (progress bar + time) when controls are hidden
         AnimatedVisibility(
             visible = uiState.showSubtitleDelayOverlay &&
@@ -3089,6 +3104,19 @@ private fun PlayerControlsOverlay(
                         onDownKey = onHideControls,
                         onFocused = onResetHideTimer
                     )
+
+                    if (uiState.canTestTorBoxCdn() && !isLivePlayback && !viewModel.controller.isPartyControlLocked) {
+                        ControlButton(
+                            icon = Icons.Default.NetworkCheck,
+                            contentDescription = stringResource(
+                                if (uiState.torBoxCdnTesting) R.string.torbox_cdn_stop_test else R.string.torbox_cdn_player_test
+                            ),
+                            onClick = { viewModel.controller.testTorBoxCdn() },
+                            upFocusRequester = progressUpTarget,
+                            onDownKey = onHideControls,
+                            onFocused = onResetHideTimer
+                        )
+                    }
 
                     if (uiState.chapters.isNotEmpty() && !isLivePlayback) {
                         ControlButton(

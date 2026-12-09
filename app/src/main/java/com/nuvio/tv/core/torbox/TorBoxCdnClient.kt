@@ -54,7 +54,7 @@ class TorBoxCdnClient internal constructor(
         val request = Request.Builder().url(speedtestUrl).header("Accept", "application/json").build()
         val servers = execute(http, request, timeoutMs = 10_000) { response ->
             if (!response.isSuccessful) throw TorBoxCdnException("HTTP ${response.code}")
-            parseTorBoxSpeedtest(response.body.string())
+            parseTorBoxSpeedtest(response.body.string()).nearby()
         }
         if (servers.isEmpty()) throw TorBoxCdnException("Empty speed test list")
         return servers

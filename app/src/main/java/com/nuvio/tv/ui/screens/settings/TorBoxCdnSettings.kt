@@ -45,6 +45,8 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import android.content.Context
+import androidx.annotation.StringRes
 import com.nuvio.tv.R
 import com.nuvio.tv.core.torbox.TORBOX_CDN_AUTO
 import com.nuvio.tv.core.torbox.TorBoxCdnMeasurement
@@ -264,27 +266,33 @@ private fun torBoxCdnDetail(closest: Boolean, result: TorBoxCdnMeasurement?, tes
 internal fun torBoxCdnLabel(selection: String?, torboxValue: String?): String = when {
     selection == TORBOX_CDN_AUTO -> stringResource(R.string.torbox_cdn_auto)
     selection == null -> stringResource(R.string.torbox_cdn_unknown, torboxValue.orEmpty())
-    else -> when (TorBoxCdnRegion.of(selection)) {
-        TorBoxCdnRegion.WNAM -> stringResource(R.string.torbox_cdn_region_wnam)
-        TorBoxCdnRegion.ENAM -> stringResource(R.string.torbox_cdn_region_enam)
-        TorBoxCdnRegion.CNAM -> stringResource(R.string.torbox_cdn_region_cnam)
-        TorBoxCdnRegion.SNAM -> stringResource(R.string.torbox_cdn_region_snam)
-        TorBoxCdnRegion.ECAN -> stringResource(R.string.torbox_cdn_region_ecan)
-        TorBoxCdnRegion.LATM -> stringResource(R.string.torbox_cdn_region_latm)
-        TorBoxCdnRegion.APAC -> stringResource(R.string.torbox_cdn_region_apac)
-        TorBoxCdnRegion.SOCE -> stringResource(R.string.torbox_cdn_region_soce)
-        TorBoxCdnRegion.INDI -> stringResource(R.string.torbox_cdn_region_indi)
-        TorBoxCdnRegion.JAPN -> stringResource(R.string.torbox_cdn_region_japn)
-        TorBoxCdnRegion.WEUR -> stringResource(R.string.torbox_cdn_region_weur)
-        TorBoxCdnRegion.NEUR -> stringResource(R.string.torbox_cdn_region_neur)
-        TorBoxCdnRegion.CEUR -> stringResource(R.string.torbox_cdn_region_ceur)
-        TorBoxCdnRegion.SEUR -> stringResource(R.string.torbox_cdn_region_seur)
-        TorBoxCdnRegion.NORD -> stringResource(R.string.torbox_cdn_region_nord)
-        TorBoxCdnRegion.SLAV -> stringResource(R.string.torbox_cdn_region_slav)
-        TorBoxCdnRegion.SAFR -> stringResource(R.string.torbox_cdn_region_safr)
-        TorBoxCdnRegion.MEAS -> stringResource(R.string.torbox_cdn_region_meas)
-        TorBoxCdnRegion.HARE -> stringResource(R.string.torbox_cdn_region_hare)
-        TorBoxCdnRegion.ERTH -> stringResource(R.string.torbox_cdn_region_erth)
-        null -> selection.uppercase(Locale.ROOT)
-    }
+    else -> TorBoxCdnRegion.of(selection)?.let { stringResource(it.labelRes()) } ?: selection.uppercase(Locale.ROOT)
+}
+
+/** Region name outside Compose, e.g. for the player's speed test. */
+internal fun Context.torBoxCdnRegionLabel(region: String): String =
+    TorBoxCdnRegion.of(region)?.let { getString(it.labelRes()) } ?: region.uppercase(Locale.ROOT)
+
+@StringRes
+internal fun TorBoxCdnRegion.labelRes(): Int = when (this) {
+    TorBoxCdnRegion.WNAM -> R.string.torbox_cdn_region_wnam
+    TorBoxCdnRegion.ENAM -> R.string.torbox_cdn_region_enam
+    TorBoxCdnRegion.CNAM -> R.string.torbox_cdn_region_cnam
+    TorBoxCdnRegion.SNAM -> R.string.torbox_cdn_region_snam
+    TorBoxCdnRegion.ECAN -> R.string.torbox_cdn_region_ecan
+    TorBoxCdnRegion.LATM -> R.string.torbox_cdn_region_latm
+    TorBoxCdnRegion.APAC -> R.string.torbox_cdn_region_apac
+    TorBoxCdnRegion.SOCE -> R.string.torbox_cdn_region_soce
+    TorBoxCdnRegion.INDI -> R.string.torbox_cdn_region_indi
+    TorBoxCdnRegion.JAPN -> R.string.torbox_cdn_region_japn
+    TorBoxCdnRegion.WEUR -> R.string.torbox_cdn_region_weur
+    TorBoxCdnRegion.NEUR -> R.string.torbox_cdn_region_neur
+    TorBoxCdnRegion.CEUR -> R.string.torbox_cdn_region_ceur
+    TorBoxCdnRegion.SEUR -> R.string.torbox_cdn_region_seur
+    TorBoxCdnRegion.NORD -> R.string.torbox_cdn_region_nord
+    TorBoxCdnRegion.SLAV -> R.string.torbox_cdn_region_slav
+    TorBoxCdnRegion.SAFR -> R.string.torbox_cdn_region_safr
+    TorBoxCdnRegion.MEAS -> R.string.torbox_cdn_region_meas
+    TorBoxCdnRegion.HARE -> R.string.torbox_cdn_region_hare
+    TorBoxCdnRegion.ERTH -> R.string.torbox_cdn_region_erth
 }

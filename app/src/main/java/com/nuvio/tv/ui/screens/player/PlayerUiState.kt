@@ -216,6 +216,10 @@ data class PlayerUiState(
     val streamSourceIndicatorText: String = "",
     val showPlayerEngineSwitchInfo: Boolean = false,
     val playerEngineSwitchInfoText: String = "",
+    /** Installed TorBox Home base URL; its `play/` links can move to another CDN on reload. */
+    val torBoxGuardBase: String? = null,
+    val torBoxCdnTesting: Boolean = false,
+    val torBoxCdnStatus: String? = null,
     // Frame rate matching
     val detectedFrameRateRaw: Float = 0f,
     val detectedFrameRateSource: FrameRateSource? = null,

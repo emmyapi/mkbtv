@@ -21,6 +21,13 @@
     <string name="torbox_cdn_state_failed">Kunne ikke hente det aktuelle CDN: %1$s</string>
     <string name="torbox_cdn_list_failed">Kunne ikke hente TorBox\' serverliste.</string>
     <string name="torbox_cdn_playback_active">Stop afspilningen, før du kører hastighedstesten.</string>
+    <string name="torbox_cdn_player_test">Test TorBox-CDN</string>
+    <string name="torbox_cdn_player_starting">Sætter afspilningen på pause under CDN-testen…</string>
+    <string name="torbox_cdn_player_testing">Tester %1$s (%2$d af %3$d)…</string>
+    <string name="torbox_cdn_player_switched">Skiftede til %1$s · %2$s Mbit/s</string>
+    <string name="torbox_cdn_player_kept">%1$s er allerede hurtigst · %2$s Mbit/s</string>
+    <string name="torbox_cdn_player_no_answer">Ingen server svarede. CDN\'et er uændret.</string>
+    <string name="torbox_cdn_player_stopped">Hastighedstesten blev stoppet. CDN\'et er uændret.</string>
     <string name="torbox_cdn_region_wnam">Vestlige Nordamerika (Los Angeles)</string>
     <string name="torbox_cdn_region_enam">Østlige Nordamerika (New York)</string>
     <string name="torbox_cdn_region_cnam">Centrale Nordamerika (Chicago)</string>

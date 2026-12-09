@@ -21,6 +21,13 @@
     <string name="torbox_cdn_state_failed">Could not read the current CDN: %1$s</string>
     <string name="torbox_cdn_list_failed">Could not load TorBox\'s server list.</string>
     <string name="torbox_cdn_playback_active">Stop playback before running the speed test.</string>
+    <string name="torbox_cdn_player_test">Test TorBox CDN</string>
+    <string name="torbox_cdn_player_starting">Pausing playback for the CDN speed test…</string>
+    <string name="torbox_cdn_player_testing">Testing %1$s (%2$d of %3$d)…</string>
+    <string name="torbox_cdn_player_switched">Switched to %1$s · %2$s Mbit/s</string>
+    <string name="torbox_cdn_player_kept">%1$s is already the fastest · %2$s Mbit/s</string>
+    <string name="torbox_cdn_player_no_answer">No server answered. The CDN is unchanged.</string>
+    <string name="torbox_cdn_player_stopped">Speed test stopped. The CDN is unchanged.</string>
     <string name="torbox_cdn_region_wnam">West North America (Los Angeles)</string>
     <string name="torbox_cdn_region_enam">East North America (New York)</string>
     <string name="torbox_cdn_region_cnam">Central North America (Chicago)</string>

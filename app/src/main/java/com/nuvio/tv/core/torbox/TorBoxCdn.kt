@@ -50,6 +50,14 @@ internal data class TorBoxCdnBudget(
     val maxDurationMs: Long = 4_500L
 )
 
+/**
+ * Regions worth testing from the household in Denmark: Europe plus TorBox's two global CDNs
+ * (BunnyCDN and Cloudflare). Servers on other continents are always slower here.
+ */
+internal val NEARBY_TORBOX_CDN_REGIONS = setOf("weur", "neur", "ceur", "seur", "nord", "slav", "hare", "erth")
+
+internal fun List<TorBoxCdnServer>.nearby(): List<TorBoxCdnServer> = filter { it.region in NEARBY_TORBOX_CDN_REGIONS }
+
 internal fun List<Addon>.torBoxHomeBase(): HttpUrl? {
     val addon = singleOrNull { it.enabled && it.id == TORBOX_HOME_ADDON_ID && it.displayName == HOUSEHOLD_ADDON }
         ?: return null

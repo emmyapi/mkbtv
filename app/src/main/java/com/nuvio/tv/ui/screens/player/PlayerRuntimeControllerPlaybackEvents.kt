@@ -1923,6 +1923,7 @@ fun PlayerRuntimeController.onEvent(
             dismissPartyPanel()
         }
         PlayerEvent.OnReloadSourceStreams -> {
+            requestSourceHouseholdRefresh()
             loadSourceStreams(forceRefresh = true)
         }
         is PlayerEvent.OnSourceAddonFilterSelected -> {

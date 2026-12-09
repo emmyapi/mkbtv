@@ -298,40 +298,30 @@ internal fun AddonFilterChips(
     val addonFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val focusRequesters = externalFocusRequesters ?: remember(orderedNames) {
         buildList {
-            if (hasRefresh) add(refreshFocusRequester)
             add(allFocusRequester)
             orderedNames.forEach { addon ->
                 add(addonFocusRequesters.getOrPut(addon) { FocusRequester() })
             }
+            if (hasRefresh) add(refreshFocusRequester)
         }
     }
+    // Order: All, the addon filters, then refresh at the right end.
+    val refreshIndex = if (hasRefresh) orderedNames.size + 1 else -1
 
     var chipRowHasFocus by remember { mutableStateOf(false) }
     var refreshHasFocus by remember { mutableStateOf(false) }
     var focusedChipIndex by remember { mutableStateOf(
-        if (hasRefresh) {
-            if (selectedAddon == null) 1 else (orderedNames.indexOf(selectedAddon) + 2).coerceAtLeast(1)
-        } else {
-            if (selectedAddon == null) 0 else (orderedNames.indexOf(selectedAddon) + 1).coerceAtLeast(0)
-        }
+        if (selectedAddon == null) 0 else (orderedNames.indexOf(selectedAddon) + 1).coerceAtLeast(0)
     ) }
     LaunchedEffect(selectedAddon, orderedNames) {
-        if (refreshHasFocus || focusedChipIndex == 0) return@LaunchedEffect
-        val maxIndex = if (hasRefresh) orderedNames.size + 1 else orderedNames.size
+        if (refreshHasFocus) return@LaunchedEffect
+        val maxIndex = orderedNames.size
         if (focusedChipIndex > maxIndex) {
-            focusedChipIndex = maxIndex.coerceAtLeast(if (hasRefresh) 1 else 0)
+            focusedChipIndex = maxIndex
         }
-        val currentAddonAtFocus = if (hasRefresh) {
-            if (focusedChipIndex == 1) null else orderedNames.getOrNull(focusedChipIndex - 2)
-        } else {
-            if (focusedChipIndex == 0) null else orderedNames.getOrNull(focusedChipIndex - 1)
-        }
+        val currentAddonAtFocus = if (focusedChipIndex == 0) null else orderedNames.getOrNull(focusedChipIndex - 1)
         if (currentAddonAtFocus == selectedAddon) return@LaunchedEffect
-        val idx = if (hasRefresh) {
-            if (selectedAddon == null) 1 else (orderedNames.indexOf(selectedAddon) + 2).coerceAtLeast(1)
-        } else {
-            if (selectedAddon == null) 0 else (orderedNames.indexOf(selectedAddon) + 1).coerceAtLeast(0)
-        }
+        val idx = if (selectedAddon == null) 0 else (orderedNames.indexOf(selectedAddon) + 1).coerceAtLeast(0)
         focusedChipIndex = idx.coerceIn(0, maxIndex)
         // When orderedNames changed (new addon arrived) and chip row has focus,
         // move actual focus to the correct chip so highlight doesn't stick on the wrong one.
@@ -344,21 +334,17 @@ internal fun AddonFilterChips(
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     fun moveFocusTo(targetIndex: Int) {
         focusedChipIndex = targetIndex
-        if (hasRefresh && targetIndex == 0) {
+        if (targetIndex == refreshIndex) {
             refreshHasFocus = true
             scope.coroutineLaunch {
                 withFrameNanos {}
-                chipListState.focusChip(0, focusRequesters)
+                chipListState.focusChip(refreshIndex, focusRequesters)
             }
             return
         }
 
         refreshHasFocus = false
-        val selectedFilter = if (hasRefresh) {
-            if (targetIndex == 1) null else orderedNames.getOrNull(targetIndex - 2)
-        } else {
-            if (targetIndex == 0) null else orderedNames.getOrNull(targetIndex - 1)
-        }
+        val selectedFilter = if (targetIndex == 0) null else orderedNames.getOrNull(targetIndex - 1)
         onAddonSelected(selectedFilter)
         scope.coroutineLaunch {
             withFrameNanos {}
@@ -380,8 +366,7 @@ internal fun AddonFilterChips(
     // When the selected addon is removed, switch filter to the last available addon
     LaunchedEffect(selectedAddon, orderedNames) {
         if (selectedAddon != null && selectedAddon !in orderedNames) {
-            val lastIndex = if (hasRefresh) orderedNames.size + 1 else orderedNames.size
-            moveFocusTo(lastIndex.coerceAtLeast(if (hasRefresh) 1 else 0))
+            moveFocusTo(orderedNames.size)
         }
     }
 
@@ -436,28 +421,9 @@ internal fun AddonFilterChips(
                 }
             }
     ) {
-        if (onRefresh != null) {
-            item {
-                RefreshFilterChip(
-                    onClick = onRefresh,
-                    isLoading = isStillFetching,
-                    onFocusChanged = { isFocused ->
-                        refreshHasFocus = isFocused
-                        if (isFocused) {
-                            focusedChipIndex = 0
-                            onFocusIndexChanged(0)
-                        }
-                    },
-                    modifier = Modifier
-                        .focusRequester(focusRequesters[0])
-                        .focusProperties { canFocus = focusedChipIndex == 0 }
-                )
-            }
-        }
-
         item {
             val isAllSelected = selectedAddon == null && !refreshHasFocus
-            val allChipIndex = if (hasRefresh) 1 else 0
+            val allChipIndex = 0
             SourceStatusFilterChip(
                 name = stringResource(R.string.stream_filter_all),
                 isSelected = isAllSelected,
@@ -480,7 +446,7 @@ internal fun AddonFilterChips(
             val addon = orderedNames[i]
             val chipStatus = chipMap[addon]?.status ?: SourceChipStatus.SUCCESS
             val isSelectable = addon in addons && chipStatus == SourceChipStatus.SUCCESS
-            val requesterIdx = if (hasRefresh) i + 2 else i + 1
+            val requesterIdx = i + 1
             SourceStatusFilterChip(
                 name = addon,
                 isSelected = selectedAddon == addon,
@@ -497,6 +463,25 @@ internal fun AddonFilterChips(
                         }
                     }
             )
+        }
+
+        if (onRefresh != null) {
+            item {
+                RefreshFilterChip(
+                    onClick = onRefresh,
+                    isLoading = isStillFetching,
+                    onFocusChanged = { isFocused ->
+                        refreshHasFocus = isFocused
+                        if (isFocused) {
+                            focusedChipIndex = refreshIndex
+                            onFocusIndexChanged(refreshIndex)
+                        }
+                    },
+                    modifier = Modifier
+                        .focusRequester(focusRequesters[refreshIndex])
+                        .focusProperties { canFocus = focusedChipIndex == refreshIndex }
+                )
+            }
         }
     }
 }

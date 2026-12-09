@@ -174,6 +174,11 @@ private data class SourceStreamsRequest(
     val episode: Int?
 )
 
+/** The user's refresh in the sources panel: TorBox Home skips its source cache for this title once. */
+internal fun PlayerRuntimeController.requestSourceHouseholdRefresh() {
+    currentSourceStreamsRequest()?.let { streamRepository.requestHouseholdRefresh(it.type, it.videoId) }
+}
+
 private fun PlayerRuntimeController.currentSourceStreamsRequest(): SourceStreamsRequest? =
     if (contentType in listOf("series", "tv") && currentSeason != null && currentEpisode != null) {
         SourceStreamsRequest(
@@ -1622,6 +1627,7 @@ internal fun PlayerRuntimeController.reloadEpisodeStreams() {
     ).firstOrNull { it != null }
 
     if (targetVideo != null) {
+        contentType?.takeIf { it.isNotBlank() }?.let { streamRepository.requestHouseholdRefresh(it, targetVideo.id) }
         loadStreamsForEpisode(video = targetVideo, forceRefresh = true)
     }
 }

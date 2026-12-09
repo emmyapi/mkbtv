@@ -203,11 +203,12 @@ private fun EpisodeStreamsView(
         // Remove stale entries for addons that no longer exist
         addonFocusRequesters.keys.retainAll(orderedAddonNames.toSet())
         buildList {
-            add(refreshFocusRequester)
             add(allFocusRequester)
             orderedAddonNames.forEach { addon ->
                 add(addonFocusRequesters.getOrPut(addon) { FocusRequester() })
             }
+            // The refresh chip sits to the right of the filters.
+            add(refreshFocusRequester)
         }
     }
 
@@ -301,7 +302,7 @@ private fun EpisodeStreamsView(
     fun onAddonFilterSelectedGuarded(addon: String?) {
         userMovedFromFirstResult = true
         val targetRequester = if (addon == null) {
-            chipFocusRequesters.getOrNull(1)
+            chipFocusRequesters.getOrNull(0)
         } else {
             addonFocusRequesters[addon]
         }
@@ -334,8 +335,8 @@ private fun EpisodeStreamsView(
                     if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
                         event.key == androidx.compose.ui.input.key.Key.DirectionDown
                     ) {
-                        val activeIdx = if (uiState.episodeSelectedAddonFilter == null) 1
-                            else (orderedAddonNames.indexOf(uiState.episodeSelectedAddonFilter) + 2).coerceAtLeast(1)
+                        val activeIdx = if (uiState.episodeSelectedAddonFilter == null) 0
+                            else (orderedAddonNames.indexOf(uiState.episodeSelectedAddonFilter) + 1).coerceAtLeast(0)
                         requestChipFocus(activeIdx)
                         true
                     } else false
@@ -505,8 +506,8 @@ private fun EpisodeStreamsView(
                             }
                         },
                         onUpKey = if (index == 0 && chipFocusRequesters.isNotEmpty()) {{
-                            val idx = if (uiState.episodeSelectedAddonFilter == null) 1
-                                      else orderedAddonNames.indexOf(uiState.episodeSelectedAddonFilter) + 2
+                            val idx = if (uiState.episodeSelectedAddonFilter == null) 0
+                                      else orderedAddonNames.indexOf(uiState.episodeSelectedAddonFilter) + 1
                             requestChipFocus(idx)
                         }} else null
                     )

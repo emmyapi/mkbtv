@@ -170,16 +170,16 @@ class Tests(unittest.TestCase):
         pack = hints['nuvioTorrentId']
         self.fake.raw.clear()
         self.assertEqual(self.g.streams('series','tt999:1:2', pack)['streams'], [])
-        selected, = self.g.streams('series','tt123:1:2', pack)['streams']
+        selected, = self.g.streams('series','tt123:1:2', pack, refresh=True)['streams']
         next_hints = selected['behaviorHints']
         self.assertEqual(next_hints['nuvioTorrentId'], pack)
         self.assertNotEqual(next_hints['nuvioFileId'], hints['nuvioFileId'])
         self.assertEqual(next_hints['filename'], second)
         self.assertEqual(self.g.verify(selected['url'].split('/play/')[1])['e'], 2)
         self.fake.cache[HASH]['files'].append({'name': second.replace('REMUX','OTHER'), 'size': 300})
-        self.assertEqual(self.g.streams('series','tt123:1:2', pack)['streams'], [])
+        self.assertEqual(self.g.streams('series','tt123:1:2', pack, refresh=True)['streams'], [])
         self.fake.cache.clear()
-        self.assertEqual(self.g.streams('series','tt123:1:2', pack)['streams'], [])
+        self.assertEqual(self.g.streams('series','tt123:1:2', pack, refresh=True)['streams'], [])
         self.assertFalse(any('createtorrent' in url for _,url,_ in self.fake.calls))
 
     def test_verified_title_aliases_share_the_same_torrent_identity(self):
@@ -484,6 +484,30 @@ class Tests(unittest.TestCase):
     def set_files(self, *sizes, filename=NAME):
         self.fake.cache[HASH]['files'] = [{'name': filename, 'size': n} for n in sizes]
 
+    def test_complete_source_list_is_reused_for_a_day_until_refreshed(self):
+        first = self.g.streams('movie', 'tt123')
+        calls = len(self.fake.calls)
+        self.assertIs(self.g.streams('movie', 'tt123'), first)
+        self.assertEqual(len(self.fake.calls), calls)
+        token = first['streams'][0]['url'].split('/play/')[1]
+        self.assertGreater(self.g.verify(token)['t'], time.time() + guard.STREAMS_TTL)
+        self.fake.cache.clear()
+        self.assertEqual(self.g.streams('movie', 'tt123', refresh=True)['streams'], [])
+        self.assertGreater(len(self.fake.calls), calls)
+        # An empty refresh is not kept, so the next request looks up again.
+        calls = len(self.fake.calls)
+        self.g.streams('movie', 'tt123')
+        self.assertGreater(len(self.fake.calls), calls)
+
+    def test_expired_source_list_is_looked_up_again(self):
+        self.g.streams('movie', 'tt123')
+        key = ('movie', 'tt123', None)
+        expires, result = self.g.stream_results[key]
+        self.g.stream_results[key] = (time.monotonic() - 1, result)
+        calls = len(self.fake.calls)
+        self.g.streams('movie', 'tt123')
+        self.assertGreater(len(self.fake.calls), calls)
+
     def test_movie_boundary_uses_decimal_bits_and_individual_cached_file(self):
         filename = 'Movie.2160p.REMUX.mkv'
         self.fake.raw[0].update(description='🗣️ 🇬🇧\n🎥 BluRay REMUX ⏱️ 2h:0m:0s\n📦 110 GB / 200 GB 📊 99 Mbps')
@@ -502,7 +526,7 @@ class Tests(unittest.TestCase):
         self.assertIn('60.00 GB', row['description'])
         self.assertIn('100 min', row['description'])
         self.set_files(at_limit + 1, filename=filename)
-        self.assertEqual(self.g.streams('movie', 'tt123')['streams'], [])
+        self.assertEqual(self.g.streams('movie', 'tt123', refresh=True)['streams'], [])
         self.assertTrue(any('list_files=true' in url for _,url,_ in self.fake.calls))
 
     def test_series_runtime_uses_exact_show_season_and_episode(self):

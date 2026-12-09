@@ -37,6 +37,11 @@ CDN_FALLBACK_REGIONS = frozenset((
     'wnam','enam','cnam','snam','ecan','latm','apac','soce','indi','japn',
     'weur','neur','ceur','seur','nord','slav','safr','meas','hare','erth'))
 CDN_REGIONS_TTL = 600
+# A complete source list is reused for a day; playback still checks the cache atomically, and
+# the client's refresh (`?refresh=1`) replaces the entry. Links outlive the list by six hours.
+STREAMS_TTL = 24 * 3600
+STREAMS_MAX_ENTRIES = 128
+TOKEN_TTL = STREAMS_TTL + 6 * 3600
 CDN_BODY_LIMIT = 1024
 
 class Rejected(Exception):
@@ -305,6 +310,8 @@ class Guard:
         self.torrent_flights = SingleFlight()
         self.pack_hashes = {}
         self.cdn_lock = threading.Lock()
+        self.stream_results = {}
+        self.stream_lock = threading.Lock()
         self.cdn_regions = (0.0, None)
 
     def tb(self, method, path, data=None, multipart=False, timeout=None):
@@ -382,7 +389,27 @@ class Guard:
             raise Rejected(503, 'TorBox cache state is unknown')
         return result
 
-    def streams(self, kind, item, preferred_pack=None):
+    def streams(self, kind, item, preferred_pack=None, refresh=False):
+        """Source list for one title, served from a day-long cache unless the client refreshes."""
+        key = (kind, item, preferred_pack)
+        if not refresh:
+            with self.stream_lock:
+                hit = self.stream_results.get(key)
+                if hit and hit[0] > time.monotonic():
+                    return hit[1]
+        result, complete = self.lookup_streams(kind, item, preferred_pack)
+        with self.stream_lock:
+            self.stream_results.pop(key, None)
+            # A partial list would hide sources for a day, so only complete lists are kept.
+            if complete and result['streams']:
+                now = time.monotonic()
+                self.stream_results = {k: v for k, v in self.stream_results.items() if v[0] > now}
+                while len(self.stream_results) >= STREAMS_MAX_ENTRIES:
+                    self.stream_results.pop(next(iter(self.stream_results)))
+                self.stream_results[key] = (now + STREAMS_TTL, result)
+        return result
+
+    def lookup_streams(self, kind, item, preferred_pack=None):
         if kind not in ('movie','series') or not re.fullmatch(r'(tt\d+|tmdb:\d+)(:\d+:\d+)?',item):
             raise Rejected(400,'Unsupported title identifier')
         season=episode=None
@@ -496,7 +523,7 @@ class Guard:
                 bitrate = Fraction(size * 8, runtime)
                 if bitrate > self.max_mbps * 1_000_000:
                     continue
-            token=self.sign({'h':hash_,'f':filename,'s':season,'e':episode,'p':stream['source'],'t':int(time.time())+21600})
+            token=self.sign({'h':hash_,'f':filename,'s':season,'e':episode,'p':stream['source'],'t':int(time.time())+TOKEN_TTL})
             description = card_description(stream.get('description',''), size, runtime)
             source_id = hashlib.sha256(('\0'.join((stream['source'], *key))).encode()).hexdigest()
             hints = {'filename': filename, 'nuvioSourceId': source_id,
@@ -526,7 +553,7 @@ class Guard:
         if not ranked and incomplete:
             raise Rejected(503, 'Source lookup is temporarily unavailable')
         ranked.sort(key=lambda entry: (-entry[0], quality_order(entry[1])))
-        return {'streams': [row for _, row in ranked]}
+        return {'streams': [row for _, row in ranked]}, not incomplete
 
     def cached_torrent(self, info_hash):
         created=self.tb('POST','torrents/createtorrent',{
@@ -656,7 +683,8 @@ def make_server(guard, host, port):
                 if match:
                     query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=12)
                     return self.send_json(guard.streams(match[1], urllib.parse.unquote(match[2]),
-                                                       query.get('pack', [None])[0]), head=head)
+                                                       query.get('pack', [None])[0],
+                                                       refresh=query.get('refresh', [None])[0] == '1'), head=head)
                 raise Rejected(404,'Not found')
             except Rejected as error:self.send_json({**error.extra,'error':error.reason},error.status,head=head)
             except Exception:self.send_json({'error':'Playback unavailable'},503,head=head)

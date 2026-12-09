@@ -708,6 +708,12 @@ class StreamRepositoryImpl @Inject constructor(
         videoId: String
     ): NetworkResult<List<Stream>> = fetchAddonStreams(addon, type, videoId, profileManager.activeProfileId.value)
 
+    private val householdRefreshRequests: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    override fun requestHouseholdRefresh(type: String, videoId: String) {
+        householdRefreshRequests.add("$type/$videoId")
+    }
+
     private suspend fun fetchAddonStreams(addon: Addon, type: String, videoId: String, profileId: Int): NetworkResult<List<Stream>> {
         val household = addon.enabled && addon.id == "local.mkb.torboxhome" && addon.displayName == HOUSEHOLD_ADDON &&
             addon.baseUrl.toHttpUrlOrNull()?.isHouseholdGuardBase() == true
@@ -719,7 +725,12 @@ class StreamRepositoryImpl @Inject constructor(
         val encodedType = encodePathSegment(type)
         val encodedVideoId = encodePathSegment(videoId)
         val pack = history?.seasonPack?.torrentId?.takeIf { type == "series" && it.matches(Regex("[0-9a-f]{64}")) }
-        val suffix = if (pack == null) baseQuery else baseQuery + (if (baseQuery.isEmpty()) "?" else "&") + "pack=$pack"
+        val householdParams = buildList {
+            if (pack != null) add("pack=$pack")
+            if (household && householdRefreshRequests.remove("$type/$videoId")) add("refresh=1")
+        }
+        val suffix = if (householdParams.isEmpty()) baseQuery
+            else baseQuery + (if (baseQuery.isEmpty()) "?" else "&") + householdParams.joinToString("&")
         val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$suffix"
 
         // Display info comes from the installed addon the caller already holds. Calling

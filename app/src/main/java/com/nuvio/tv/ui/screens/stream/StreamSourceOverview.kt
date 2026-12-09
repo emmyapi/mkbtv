@@ -164,11 +164,12 @@ internal fun StreamSourceOverview(
     val chipFocusRequesters = remember(orderedProviders) {
         providerFocusRequesters.keys.retainAll(orderedProviders.toSet())
         buildList {
-            add(refreshFocusRequester)
             add(allFocusRequester)
             orderedProviders.forEach { provider ->
                 add(providerFocusRequesters.getOrPut(provider) { FocusRequester() })
             }
+            // The refresh chip sits to the right of the filters.
+            add(refreshFocusRequester)
         }
     }
     val streamKeys = remember(streams) {
@@ -209,9 +210,9 @@ internal fun StreamSourceOverview(
     }
 
     fun filterIndex(provider: String?): Int = when {
-        provider == null -> 1
-        provider in orderedProviders -> orderedProviders.indexOf(provider) + 2
-        else -> 1
+        provider == null -> 0
+        provider in orderedProviders -> orderedProviders.indexOf(provider) + 1
+        else -> 0
     }
 
     SideEffect {
@@ -376,7 +377,7 @@ internal fun StreamSourceOverview(
                     externalOrderedNames = orderedProviders,
                     onUpKey = onFilterRowUp,
                     onFocusIndexChanged = { index ->
-                        if (index != 1) userMovedFromFirstResult = true
+                        if (index != 0) userMovedFromFirstResult = true
                     },
                     chipListState = chipListState
                 )

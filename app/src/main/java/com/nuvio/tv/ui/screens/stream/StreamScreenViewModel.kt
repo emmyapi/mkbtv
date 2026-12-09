@@ -362,6 +362,7 @@ class StreamScreenViewModel @Inject constructor(
                         filteredStreams = emptyList()
                     )
                 }
+                streamRepository.requestHouseholdRefresh(contentType, videoId)
                 loadStreams(forceRefresh = true)
             }
             StreamScreenEvent.OnRetry -> {

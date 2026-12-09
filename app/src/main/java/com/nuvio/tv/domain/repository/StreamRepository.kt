@@ -56,4 +56,10 @@ interface StreamRepository {
         type: String,
         videoId: String
     ): NetworkResult<List<Stream>>
+
+    /**
+     * Asks TorBox Home to skip its day-long source cache on the next lookup of this title.
+     * Only a user's refresh calls this; automatic reloads keep using the cache.
+     */
+    fun requestHouseholdRefresh(type: String, videoId: String) {}
 }

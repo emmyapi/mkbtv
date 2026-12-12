@@ -1,139 +1,130 @@
 package com.nuvio.tv.ui.screens.player
 
-import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.CharacterStyle
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.LanguageFeatureSpan
 import androidx.media3.common.util.UnstableApi
-import com.nuvio.tv.data.local.SubtitleStyleSettings
-import java.lang.ref.WeakReference
 
 /**
- * Makes every subtitle follow the profile's subtitle style instead of the track's own design.
+ * Makes text subtitles follow the profile's subtitle style instead of the track's own design.
  *
- * The subtitle view drops all embedded colours, fonts, backgrounds and sizes of text tracks
- * (`setApplyEmbeddedStyles(false)`). Media3 keeps only [LanguageFeatureSpan]s through that step, so
- * italics are carried as [PreservedItalicSpan]. Image subtitles (PGS, VobSub, DVB) are recoloured:
- * their light fill takes the profile's text colour and their dark edge its outline colour.
+ * The subtitle view drops every embedded colour, font, background and size
+ * (`setApplyEmbeddedStyles(false)`) and keeps only [LanguageFeatureSpan]s. The track's bold, italics,
+ * underline and strike-through are therefore carried as such spans, and the cue's own place on screen
+ * is left alone. ASS drawing commands, which only libass can draw, are removed so they do not show as
+ * text. Image subtitles are handled by [SubtitleBitmapRestyle].
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal object SubtitleTrackStyle {
 
-    fun apply(cue: Cue, style: SubtitleStyleSettings?): Cue {
-        val bitmap = cue.bitmap
-        if (bitmap != null) {
-            if (style == null) return cue
-            val recoloured = SubtitleBitmapRecolor.recolor(bitmap, style)
-            return if (recoloured === bitmap) cue else cue.buildUpon().setBitmap(recoloured).build()
+    /** Subtitle text size at 100 %; the profile's size percentage scales it. */
+    const val BASE_TEXT_SIZE_SP = 24f
+
+    /** Returns [cue] ready for the subtitle view, or null when it only held ASS drawings. */
+    fun prepareText(cue: Cue): Cue? {
+        if (cue.bitmap != null) return cue
+        val text = cue.text ?: return cue
+        val drawings = AssDrawingFilter.drawingLineRanges(text)
+        val withoutDrawings = if (drawings.isEmpty()) {
+            cue
+        } else {
+            val remaining = removeRanges(text, drawings)
+            if (remaining.isBlank()) return null
+            cue.buildUpon().setText(remaining).build()
         }
-        return preserveItalics(cue)
+        return preserveTextStyles(withoutDrawings)
     }
 
-    fun preserveItalics(cue: Cue): Cue {
+    /** Replaces the track's bold, italic, underline and strike-through spans with kept copies. */
+    fun preserveTextStyles(cue: Cue): Cue {
         val text = cue.text as? Spanned ?: return cue
-        val styleSpans = text.getSpans(0, text.length, StyleSpan::class.java)
-        val italicSpans = styleSpans.filter {
-            it !is PreservedItalicSpan && (it.style == Typeface.ITALIC || it.style == Typeface.BOLD_ITALIC)
+        var copy: SpannableString? = null
+        for (span in text.getSpans(0, text.length, CharacterStyle::class.java)) {
+            if (span is LanguageFeatureSpan) continue
+            val kept = keptCopyOf(span) ?: continue
+            val target = copy ?: SpannableString(text).also { copy = it }
+            val start = target.getSpanStart(span)
+            val end = target.getSpanEnd(span)
+            val flags = target.getSpanFlags(span)
+            target.removeSpan(span)
+            if (start in 0 until end) target.setSpan(kept, start, end, flags)
         }
-        if (italicSpans.isEmpty()) return cue
-        val copy = SpannableString(text)
-        for (span in italicSpans) {
-            val start = copy.getSpanStart(span)
-            val end = copy.getSpanEnd(span)
-            val flags = copy.getSpanFlags(span)
-            copy.removeSpan(span)
-            if (start in 0 until end) copy.setSpan(PreservedItalicSpan(), start, end, flags)
+        return copy?.let { cue.buildUpon().setText(it).build() } ?: cue
+    }
+
+    private fun keptCopyOf(span: CharacterStyle): Any? = when (span) {
+        is StyleSpan -> if (span.style != Typeface.NORMAL) PreservedStyleSpan(span.style) else null
+        is UnderlineSpan -> PreservedUnderlineSpan()
+        is StrikethroughSpan -> PreservedStrikethroughSpan()
+        else -> null
+    }
+
+    private fun removeRanges(text: CharSequence, ranges: List<IntRange>): CharSequence {
+        if (text is Spanned) {
+            val builder = SpannableStringBuilder(text)
+            for (range in ranges.asReversed()) builder.delete(range.first, range.last + 1)
+            return builder
         }
-        return cue.buildUpon().setText(copy).build()
+        val builder = StringBuilder(text)
+        for (range in ranges.asReversed()) builder.delete(range.first, range.last + 1)
+        return builder.toString()
     }
 }
 
-/** Italics that survive Media3's removal of embedded styles. */
+/** Track styles that survive Media3's removal of embedded styles. */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal class PreservedItalicSpan : StyleSpan(Typeface.ITALIC), LanguageFeatureSpan
+internal class PreservedStyleSpan(style: Int) : StyleSpan(style), LanguageFeatureSpan
 
-internal object SubtitleBitmapRecolor {
+@androidx.annotation.OptIn(UnstableApi::class)
+internal class PreservedUnderlineSpan : UnderlineSpan(), LanguageFeatureSpan
 
-    // A cue is delivered again whenever the visible cue list changes; two entries cover that
-    // without holding on to full-screen DVB images.
-    private const val CACHE_SIZE = 2
+@androidx.annotation.OptIn(UnstableApi::class)
+internal class PreservedStrikethroughSpan : StrikethroughSpan(), LanguageFeatureSpan
 
-    // Faint anti-aliasing pixels do not decide the fill and edge brightness.
-    private const val MIN_ALPHA_FOR_RANGE = 64
+/**
+ * Finds ASS vector drawings (`{\p1}m 0 0 l 100 0 100 100`) in cue text. Media3 removes the override
+ * tags but keeps the drawing commands, which would otherwise show as a line of letters and numbers.
+ */
+internal object AssDrawingFilter {
 
-    // Below this brightness spread the image has one tone, which becomes the text colour.
-    private const val MIN_LUMA_SPREAD = 24
+    private val drawing = Regex("m(?:[ \\t]+(?:[mnlbspc]|-?\\d+(?:\\.\\d+)?))+")
+    private val number = Regex("-?\\d+(?:\\.\\d+)?")
 
-    private class Entry(
-        val source: WeakReference<Bitmap>,
-        val textColor: Int,
-        val outlineColor: Int,
-        val keepOutline: Boolean,
-        val result: Bitmap
-    )
+    // "m 10 20 l 30 40" is the shortest drawing that is more than a moved pen.
+    private const val MIN_NUMBERS = 4
 
-    private val recent = ArrayDeque<Entry>()
-
-    /** Returns [source] recoloured for [style]. The same image is converted once per style. */
-    @Synchronized
-    fun recolor(source: Bitmap, style: SubtitleStyleSettings): Bitmap {
-        val textColor = style.textColor
-        val outlineColor = style.outlineColor
-        val keepOutline = style.outlineEnabled
-        recent.firstOrNull {
-            it.source.get() === source && it.textColor == textColor &&
-                it.outlineColor == outlineColor && it.keepOutline == keepOutline
-        }?.let { return it.result }
-
-        val width = source.width
-        val height = source.height
-        if (width <= 0 || height <= 0) return source
-        val pixels = IntArray(width * height)
-        source.getPixels(pixels, 0, width, 0, 0, width, height)
-        recolorPixels(pixels, textColor, outlineColor, keepOutline)
-        val result = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-
-        if (recent.size >= CACHE_SIZE) recent.removeFirst()
-        recent.addLast(Entry(WeakReference(source), textColor, outlineColor, keepOutline, result))
-        return result
+    fun isDrawing(line: CharSequence): Boolean {
+        val trimmed = line.toString().trim()
+        return drawing.matches(trimmed) && number.findAll(trimmed).count() >= MIN_NUMBERS
     }
 
-    /**
-     * Recolours unpremultiplied ARGB [pixels] in place. Each visible pixel's brightness, relative to
-     * the darkest and lightest pixels of the image, mixes [outlineColor] (darkest) into [textColor]
-     * (lightest), so anti-aliased edges stay smooth. Without [keepOutline] the dark edge fades out.
-     */
-    fun recolorPixels(pixels: IntArray, textColor: Int, outlineColor: Int, keepOutline: Boolean) {
-        var minLuma = 255
-        var maxLuma = 0
-        for (pixel in pixels) {
-            if ((pixel ushr 24) < MIN_ALPHA_FOR_RANGE) continue
-            val luma = luma(pixel)
-            if (luma < minLuma) minLuma = luma
-            if (luma > maxLuma) maxLuma = luma
+    /** Ranges of whole drawing lines in [text], each with one line break next to it. */
+    fun drawingLineRanges(text: CharSequence): List<IntRange> {
+        if ('m' !in text) return emptyList()
+        val ranges = ArrayList<IntRange>(0)
+        val length = text.length
+        var lineStart = 0
+        while (true) {
+            var lineEnd = lineStart
+            while (lineEnd < length && text[lineEnd] != '\n') lineEnd++
+            if (isDrawing(text.subSequence(lineStart, lineEnd))) {
+                val previousRemoved = ranges.lastOrNull()?.let { it.last + 1 == lineStart } == true
+                ranges += when {
+                    lineEnd < length -> lineStart until lineEnd + 1
+                    lineStart > 0 && !previousRemoved -> lineStart - 1 until lineEnd
+                    else -> lineStart until lineEnd
+                }
+            }
+            if (lineEnd >= length) break
+            lineStart = lineEnd + 1
         }
-        val spread = maxLuma - minLuma
-        val singleTone = spread < MIN_LUMA_SPREAD
-
-        for (index in pixels.indices) {
-            val pixel = pixels[index]
-            val alpha = pixel ushr 24
-            if (alpha == 0) continue
-            val weight = if (singleTone) 255 else ((luma(pixel) - minLuma) * 255 / spread).coerceIn(0, 255)
-            val red = mix(outlineColor shr 16 and 0xFF, textColor shr 16 and 0xFF, weight)
-            val green = mix(outlineColor shr 8 and 0xFF, textColor shr 8 and 0xFF, weight)
-            val blue = mix(outlineColor and 0xFF, textColor and 0xFF, weight)
-            var outAlpha = alpha * mix(outlineColor ushr 24, textColor ushr 24, weight) / 255
-            if (!keepOutline) outAlpha = outAlpha * weight / 255
-            pixels[index] = (outAlpha shl 24) or (red shl 16) or (green shl 8) or blue
-        }
+        return ranges
     }
-
-    private fun luma(pixel: Int): Int =
-        ((pixel shr 16 and 0xFF) * 299 + (pixel shr 8 and 0xFF) * 587 + (pixel and 0xFF) * 114) / 1000
-
-    private fun mix(from: Int, to: Int, weight: Int): Int = from + (to - from) * weight / 255
 }

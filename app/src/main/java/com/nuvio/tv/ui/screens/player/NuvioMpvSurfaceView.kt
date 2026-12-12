@@ -443,11 +443,8 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
                 (normalizedOffset * (MPV_SUB_POS_AT_BOTTOM - MPV_SUB_POS_AT_TOP))
             val subMarginY = (MPV_SUB_MARGIN_Y_MIN +
                 (normalizedOffset * (MPV_SUB_MARGIN_Y_MAX - MPV_SUB_MARGIN_Y_MIN))).toInt()
-            val outlineSize = when {
-                !style.outlineEnabled -> 0.0
-                isAssOrSsaSubtitleSelectedNow() -> style.outlineWidth.coerceIn(1, 6).toDouble()
-                else -> 1.0
-            }
+            // ASS tracks take the same outline: sub-ass-override=force scales it to their resolution.
+            val outlineSize = if (style.outlineEnabled) 1.0 else 0.0
             val backgroundAlpha = (style.backgroundColor ushr 24) and 0xFF
             val borderStyle = if (backgroundAlpha > 0) "background-box" else "outline-and-shadow"
             // In background-box mode, sub-shadow-offset controls the box padding/margin
@@ -494,7 +491,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     }
 
     internal fun subtitleTextMetrics(style: SubtitleStyleSettings): SubtitleTextMetrics? {
-        if (!initialized || width <= 0 || height <= 0 || isAssOrSsaSubtitleSelectedNow()) return null
+        if (!initialized || width <= 0 || height <= 0) return null
         val fontSize = mpv.getPropertyDouble("sub-font-size") ?: return null
         val unitPx = height / MPV_SUBTITLE_REFERENCE_HEIGHT
         val textSizePx = (fontSize * subtitleScale(style)).toFloat() * unitPx
@@ -512,32 +509,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     }
 
     private fun subtitleScale(style: SubtitleStyleSettings): Double = (style.size / 100.0).coerceIn(0.5, 3.0)
-
-    private fun isAssOrSsaSubtitleSelectedNow(): Boolean {
-        if (!initialized) return false
-        val trackCount = mpv.getPropertyInt("track-list/count") ?: return false
-        if (trackCount <= 0) return false
-
-        val selectedSubtitleId = mpv.getPropertyString("sid")?.toIntOrNull()
-            ?: mpv.getPropertyInt("current-tracks/sub/id")
-
-        for (i in 0 until trackCount) {
-            val type = mpv.getPropertyString("track-list/$i/type")?.lowercase(Locale.US) ?: continue
-            if (type != "sub") continue
-
-            val isSelectedByFlag = mpv.getPropertyBoolean("track-list/$i/selected") == true
-            val trackId = mpv.getPropertyInt("track-list/$i/id")
-            val isSelected = isSelectedByFlag || (selectedSubtitleId != null && trackId == selectedSubtitleId)
-            if (!isSelected) continue
-
-            val codec = mpv.getPropertyString("track-list/$i/codec")
-                ?.trim()
-                ?.lowercase(Locale.US)
-                ?: return false
-            return codec.contains("ass") || codec.contains("ssa")
-        }
-        return false
-    }
 
     fun selectAudioTrackById(trackId: Int): Boolean {
         if (!initialized) return false
@@ -749,9 +720,9 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.setOptionString("gpu-context", "android")
         mpv.setOptionString("opengl-es", "yes")
         mpv.setOptionString("user-agent", PlayerMediaSourceFactory.DEFAULT_USER_AGENT)
-        // Strip every track's own styling and tags, including SRT <font> and ASS overrides, so the
-        // profile's subtitle style always applies.
-        mpv.setOptionString("sub-ass-override", "strip")
+        // Every track takes the profile's font, size, colours and outline (the sub-* options), while
+        // its bold, italics and placement stay. "strip" would also drop italics and placement.
+        mpv.setOptionString("sub-ass-override", "force")
         mpv.setOptionString("sub-codepage", "auto:utf-8")
         mpv.setOptionString("sub-font", "Roboto")
         mpv.setOptionString("sub-use-margins", "yes")

@@ -266,7 +266,7 @@ internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
     val signature = activeCueSignature(active, stripSdh)
     if (signature == lastSidecarCueSignature) return
     lastSidecarCueSignature = signature
-    val sanitized = active.map { SubtitleTrackStyle.preserveItalics(SubtitleMojibakeSanitizer.sanitizeCue(it)) }
+    val sanitized = active.mapNotNull { SubtitleTrackStyle.prepareText(SubtitleMojibakeSanitizer.sanitizeCue(it)) }
     val filtered = if (stripSdh) SubtitleSdhFilter.filterCues(sanitized) else sanitized
     val merged = PlayerSubtitleUtils.mergeOverlappingCues(filtered)
     val currentKey = activeSidecarSubtitleKey ?: return

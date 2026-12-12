@@ -67,4 +67,21 @@ class SubtitleSdhFilterTest {
         assertFalse(SubtitleSdhFilter.isSpeakerLabel("The One Who Knocks Twice", textFollows = true))
         assertFalse(SubtitleSdhFilter.isSpeakerLabel("10", textFollows = true))
     }
+
+    @Test
+    fun filteredTextRemembersWhereEachCharacterCameFrom() {
+        val original = "[MUSIC] Hello\r\n(sighs)\r\n- JOHN: Bye"
+        val filtered = SubtitleSdhFilter.filter(original)!!
+        assertEquals("Hello\n- Bye", filtered.text)
+        assertEquals(listOf(8, 9, 10, 11, 12, 22, 24, 25, 32, 33, 34), filtered.origins.toList())
+        // A style over "JOHN: Bye" ends up on "Bye".
+        assertEquals(8, SubtitleSdhFilter.firstAtOrAfter(filtered.origins, original.indexOf("JOHN")))
+        assertEquals(11, SubtitleSdhFilter.firstAtOrAfter(filtered.origins, original.length))
+    }
+
+    @Test
+    fun unchangedTextKeepsEveryOrigin() {
+        val filtered = SubtitleSdhFilter.filter("Hi there")!!
+        assertEquals((0 until 8).toList(), filtered.origins.toList())
+    }
 }

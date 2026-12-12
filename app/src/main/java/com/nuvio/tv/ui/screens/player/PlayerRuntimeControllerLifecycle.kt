@@ -114,6 +114,7 @@ internal fun PlayerRuntimeController.releasePlayer(
         runCatching { player.release() }
     }
     _exoPlayer = null
+    SubtitleBitmapRestyle.clear()
     activeAssVideoEffect = null
     _loadControl = null
     currentBitrateAwareLoadControl = null

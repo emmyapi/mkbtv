@@ -931,6 +931,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     if (pv != null) pv.videoBoundsFraction(videoAspectRatio) else null
                 },
                 subtitleStyleProvider = { _uiState.value.effectiveSubtitleStyle },
+                subtitleViewportProvider = { style ->
+                    exoSubtitleViewRef?.get()?.let { SubtitleViewport.of(it, style) }
+                },
                 gainAudioProcessor = gainAudioProcessor,
                 nightModeAudioProcessor = nightModeAudioProcessor,
                 downmixEnabled = effectiveDownmixEnabled,
@@ -1450,6 +1453,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                     override fun onTracksChanged(tracks: Tracks) {
                         updateAvailableTracks(tracks)
+                        SubtitleBitmapRestyle.onTracksChanged(tracks)
                     }
 
                     override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -2183,6 +2187,7 @@ private class SubtitleOffsetRenderersFactory(
     private val isSidecarAddonSubtitleActiveProvider: () -> Boolean = { false },
     private val videoBoundsFractionProvider: () -> RectF?,
     private val subtitleStyleProvider: () -> SubtitleStyleSettings?,
+    private val subtitleViewportProvider: (SubtitleStyleSettings) -> SubtitleViewport?,
     private val gainAudioProcessor: GainAudioProcessor,
     private val nightModeAudioProcessor: NightModeAudioProcessor,
     private val downmixEnabled: Boolean,
@@ -2335,7 +2340,8 @@ private class SubtitleOffsetRenderersFactory(
             isBuiltInSubtitleProvider = isBuiltInSubtitleProvider,
             isSidecarAddonSubtitleActiveProvider = isSidecarAddonSubtitleActiveProvider,
             videoBoundsFractionProvider = videoBoundsFractionProvider,
-            subtitleStyleProvider = subtitleStyleProvider
+            subtitleStyleProvider = subtitleStyleProvider,
+            subtitleViewportProvider = subtitleViewportProvider
         )
         val startIndex = out.size
         super.buildTextRenderers(context, normalizingOutput, outputLooper, extensionRendererMode, out)
@@ -2390,7 +2396,8 @@ private class CueNormalizingTextOutput(
     private val isBuiltInSubtitleProvider: () -> Boolean,
     private val isSidecarAddonSubtitleActiveProvider: () -> Boolean,
     private val videoBoundsFractionProvider: () -> RectF?,
-    private val subtitleStyleProvider: () -> SubtitleStyleSettings?
+    private val subtitleStyleProvider: () -> SubtitleStyleSettings?,
+    private val subtitleViewportProvider: (SubtitleStyleSettings) -> SubtitleViewport?
 ) : TextOutput {
 
     override fun onCues(cueGroup: CueGroup) {
@@ -2402,26 +2409,7 @@ private class CueNormalizingTextOutput(
             delegate.onCues(cueGroup)
             return
         }
-        var modifiedList: ArrayList<Cue>? = null
-        val count = cues.size
-        for (i in 0 until count) {
-            val original = cues[i]
-            val processed = processCue(original)
-            if (processed !== original) {
-                if (modifiedList == null) {
-                    modifiedList = ArrayList(count)
-                    for (j in 0 until i) {
-                        modifiedList.add(cues[j])
-                    }
-                }
-                modifiedList.add(processed)
-            } else {
-                modifiedList?.add(original)
-            }
-        }
-        val processedCues = modifiedList ?: cues
-        val mergedCues = PlayerSubtitleUtils.mergeOverlappingCues(processedCues)
-        delegate.onCues(CueGroup(mergedCues, cueGroup.presentationTimeUs))
+        delegate.onCues(CueGroup(processCues(cues), cueGroup.presentationTimeUs))
     }
 
     @Deprecated("Uses the deprecated Media3 callback for text outputs.")
@@ -2433,6 +2421,10 @@ private class CueNormalizingTextOutput(
             delegate.onCues(cues)
             return
         }
+        delegate.onCues(processCues(cues))
+    }
+
+    private fun processCues(cues: List<Cue>): List<Cue> {
         var modifiedList: ArrayList<Cue>? = null
         val count = cues.size
         for (i in 0 until count) {
@@ -2445,19 +2437,18 @@ private class CueNormalizingTextOutput(
                         modifiedList.add(cues[j])
                     }
                 }
-                modifiedList.add(processed)
+                if (processed != null) modifiedList.add(processed)
             } else {
                 modifiedList?.add(original)
             }
         }
-        val processedCues = modifiedList ?: cues
-        val mergedCues = PlayerSubtitleUtils.mergeOverlappingCues(processedCues)
-        delegate.onCues(mergedCues)
+        return PlayerSubtitleUtils.mergeOverlappingCues(modifiedList ?: cues)
     }
 
-    private fun processCue(cue: Cue): Cue {
+    /** Returns null for a cue with nothing to show. */
+    private fun processCue(cue: Cue): Cue? {
         var processed = SubtitleMojibakeSanitizer.sanitizeCue(cue)
-        processed = SubtitleTrackStyle.apply(processed, subtitleStyleProvider())
+        processed = SubtitleTrackStyle.prepareText(processed) ?: return null
         processed = PlayerSubtitleRtlFix.fixCueText(processed, isBuiltInSubtitleProvider())
         if (shouldNormalizeCuePositionProvider()) {
             processed = PlayerSubtitleUtils.normalizeBottomCuePosition(processed)
@@ -2470,6 +2461,11 @@ private class CueNormalizingTextOutput(
                 if (!isIdentity) {
                     processed = remapBitmapCueToVideoBounds(processed, bounds)
                 }
+            }
+            // After the mapping above, so the cue's shares are of the subtitle view's drawing area.
+            val style = subtitleStyleProvider()
+            if (style != null) {
+                processed = SubtitleBitmapRestyle.restyle(processed, style, subtitleViewportProvider(style))
             }
         }
         return processed

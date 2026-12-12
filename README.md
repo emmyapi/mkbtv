@@ -14,7 +14,7 @@ Home loads the first page of every enabled shelf once, behind the startup screen
 
 Home uses the Modern layout. Under **Settings → Focused poster**, choose **Narrow** to keep the portrait width or **Wide** to start opening a poster as soon as it receives focus, including when entering from the side menu or another row. Moving left or right transfers the extra width to the next poster and blends in its wide artwork. A sliver of the previous poster stays visible until the end of the row. Trailer playback has its own timing.
 
-**Settings** keeps account and profile management, focused poster width, everyday playback controls, content sources and app information together. **Content sources** opens the installed addons and any saved media servers. Existing provider connections continue to supply playback links and subtitles.
+**Settings** keeps account and profile management, focused poster width, everyday playback controls, content sources and app information together. **Content sources** opens the installed addons and any saved media servers. Existing provider connections continue to supply playback links and subtitles. Text subtitles converted from image subtitles often show song notes as `j“`; mkbtv shows them as ♪ when one starts or ends a line and the subtitle has no other quotation marks, so words such as "Jake" and quoted names stay unchanged.
 
 ## Build for Android TV
 

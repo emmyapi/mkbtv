@@ -6,7 +6,8 @@ import androidx.media3.common.text.Cue
 
 /**
  * Sanitizes common character encoding artifacts where UTF-8 subtitle text was interpreted as
- * Windows-1252 or ISO-8859-1 text (for example, `â™ª` instead of `♪`).
+ * Windows-1252 or ISO-8859-1 text (for example, `â™ª` instead of `♪`), then restores music
+ * notes that OCR read as `j“` ([SubtitleOcrMusicNoteRepair]).
  */
 internal object SubtitleMojibakeSanitizer {
 
@@ -42,7 +43,10 @@ internal object SubtitleMojibakeSanitizer {
         return cue.buildUpon().setText(sanitized).build()
     }
 
-    fun sanitize(text: CharSequence): CharSequence {
+    fun sanitize(text: CharSequence): CharSequence =
+        SubtitleOcrMusicNoteRepair.repair(replaceMojibake(text))
+
+    private fun replaceMojibake(text: CharSequence): CharSequence {
         if (!hasPotentialMojibake(text)) return text
 
         if (text is Spanned) {

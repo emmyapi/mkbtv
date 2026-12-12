@@ -44,6 +44,20 @@ class SubtitleOcrMusicNoteRepairTest {
     }
 
     @Test
+    fun leavesWordsEndingInJUnchanged() {
+        val unchanged = listOf(
+            "Han er en lakaj",
+            "Han er en lakaj“",
+            "„Du er en lakaj“",
+            "„Hej“, sagde han.",
+            "Nej“ og atter nej“",
+            "Vi ses i maj“\ntil sommer",
+        )
+        unchanged.forEach { assertEquals(it, repair(it)) }
+        assertEquals("♪ min lakaj, hej hej ♪", repair("j“ min lakaj, hej hej j“"))
+    }
+
+    @Test
     fun leavesQuotedLettersUnchanged() {
         val unchanged = listOf(
             "Han hedder „Agent J“",

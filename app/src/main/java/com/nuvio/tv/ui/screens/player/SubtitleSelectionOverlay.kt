@@ -100,7 +100,6 @@ internal fun SubtitleSelectionOverlay(
     installedSubtitleAddonOrder: List<String>,
     isLoadingAddons: Boolean,
     useLibass: Boolean = false,
-    isUsingMpv: Boolean = false,
     onInternalTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (Subtitle) -> Unit,
     onDisableSubtitles: () -> Unit,
@@ -259,14 +258,13 @@ internal fun SubtitleSelectionOverlay(
     }
     val isStyleDisabledByLibass = remember(
         useLibass,
-        isUsingMpv,
         subtitleOptions,
         selectedOptionId,
         sessionInternalTracks,
         sessionSelectedInternalIndex,
         sessionSelectedAddonSubtitle
     ) {
-        if (!useLibass && !isUsingMpv) return@remember false
+        if (!useLibass) return@remember false
         val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
         val isAss = when (selectedOption?.kind) {
             SubtitleOptionKind.INTERNAL -> {
@@ -287,7 +285,7 @@ internal fun SubtitleSelectionOverlay(
                     addonUrl.contains(".ass") || addonUrl.contains(".ssa")
             }
         }
-        isAss && (isUsingMpv || useLibass)
+        isAss
     }
 
     fun requestLanguageFocus(targetKey: String?) {

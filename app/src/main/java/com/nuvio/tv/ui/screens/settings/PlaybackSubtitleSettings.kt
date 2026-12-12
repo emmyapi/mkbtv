@@ -182,36 +182,6 @@ internal fun PlaybackSubtitlesSection(
             enabled = enabled
         )
     }
-
-    SettingsSectionLabel(text = stringResource(R.string.sub_advanced_section))
-    SettingsToggleRow(
-        title = stringResource(R.string.sub_libass),
-        subtitle = stringResource(R.string.sub_libass_sub),
-        checked = settings.useLibass,
-        onToggle = { onUpdate { setUseLibass(!settings.useLibass) } },
-        enabled = enabled
-    )
-    if (settings.useLibass) {
-        SettingsActionRow(
-            title = stringResource(R.string.sub_libass_render_mode),
-            subtitle = if (settings.effectiveTunnelingEnabled)
-                stringResource(R.string.sub_libass_render_mode_tunneled_sub)
-            else
-                stringResource(R.string.sub_libass_render_mode_sub),
-            value = if (settings.effectiveTunnelingEnabled)
-                libassRenderModeLabel(LibassRenderMode.OVERLAY)
-            else
-                libassRenderModeLabel(settings.libassRenderMode),
-            onClick = { onOpenDialog(PlaybackDialog.LIBASS_RENDER_MODE) },
-            enabled = !settings.effectiveTunnelingEnabled
-        )
-        SettingsActionRow(
-            title = stringResource(R.string.sub_libass_render_scale),
-            subtitle = stringResource(R.string.sub_libass_render_scale_sub),
-            value = settings.libassRenderScale.label,
-            onClick = { onOpenDialog(PlaybackDialog.LIBASS_RENDER_SCALE) }
-        )
-    }
 }
 
 @Composable

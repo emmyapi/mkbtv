@@ -749,8 +749,9 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.setOptionString("gpu-context", "android")
         mpv.setOptionString("opengl-es", "yes")
         mpv.setOptionString("user-agent", PlayerMediaSourceFactory.DEFAULT_USER_AGENT)
-        // Preserve native ASS/SSA styling behavior on MPV.
-        mpv.setOptionString("sub-ass-override", "no")
+        // Strip every track's own styling and tags, including SRT <font> and ASS overrides, so the
+        // profile's subtitle style always applies.
+        mpv.setOptionString("sub-ass-override", "strip")
         mpv.setOptionString("sub-codepage", "auto:utf-8")
         mpv.setOptionString("sub-font", "Roboto")
         mpv.setOptionString("sub-use-margins", "yes")

@@ -393,6 +393,36 @@ class Tests(unittest.TestCase):
             self.assertEqual(self.g.resolve(token), self.fake.link)
             self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 2)
 
+    def test_throttled_verified_link_keeps_the_file_and_adds_no_calls(self):
+        clock = [100.0]
+        token = self.token()
+        with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
+            self.g.resolve(token)
+            clock[0] += guard.LINK_TTL + 1
+            throttled = guard.Rejected(503, 'Upstream refused the request')
+            throttled.upstream_status, throttled.transient = 429, True
+            self.fake.failure = throttled
+            with self.assertRaises(guard.Rejected) as caught:
+                self.g.resolve(token)
+            self.assertEqual(caught.exception.upstream_status, 429)
+            self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+            self.assertEqual(len(self.g.verified), 1)
+
+    def test_only_throttling_and_outages_are_transient(self):
+        def refused(code, body=b'{}'):
+            return urllib.error.HTTPError(guard.TB + 'torrents/requestdl', code, 'x', {}, io.BytesIO(body))
+        cases = [(429, b'{}', True), (503, b'{}', True), (404, b'{}', False),
+                 (409, b'{}', False), (429, b'{"error":"DOWNLOAD_NOT_CACHED"}', False)]
+        for code, body, transient in cases:
+            with patch('guard.request_once', side_effect=[refused(code, body), refused(code, body)]):
+                with self.assertRaises(guard.Rejected) as caught:
+                    guard.request('GET', guard.TB + 'x', sleep=lambda _: None)
+            self.assertEqual(caught.exception.transient, transient, (code, body))
+        with patch('guard.request_once', side_effect=OSError('down')):
+            with self.assertRaises(guard.Rejected) as caught:
+                guard.request('GET', guard.TB + 'x')
+        self.assertTrue(caught.exception.transient)
+
     def test_verified_file_does_not_hide_an_uncached_torrent(self):
         clock = [100.0]
         token = self.token()

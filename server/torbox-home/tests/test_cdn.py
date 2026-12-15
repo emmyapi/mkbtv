@@ -194,6 +194,10 @@ class CdnHttpTests(unittest.TestCase):
             token = self.g.sign({'h': 'a' * 40, 'f': 'Show.S01E01.mkv', 's': 1, 'e': 1, 't': int(time.time()) + 60})
             self.call('GET', '/access/play/' + token)
             self.call('GET', '/access/cdn')
+            # The handler logs after its response has reached the client.
+            deadline = time.monotonic() + 2
+            while stream.getvalue().count('"request"') < 2 and time.monotonic() < deadline:
+                time.sleep(0.01)
         lines = [json.loads(line) for line in stream.getvalue().splitlines()]
         requests = [line for line in lines if line['event'] == 'request']
         self.assertEqual([(line['route'], type(line['status'])) for line in requests], [('play', int), ('cdn', int)])

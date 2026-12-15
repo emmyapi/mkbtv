@@ -50,9 +50,9 @@ On a Linux host reachable from the TV, install Python 3.10 or newer. The guard u
 
 ## Reconnects and logs
 
-A playback request reuses the TorBox link for the same file for 10 minutes; a link still answered after 21 minutes when this was measured. The torrent and file that passed the cache-only creation and identity checks are kept for 6 hours, so a later link for that file needs one TorBox call instead of three. A failing link request drops that entry and repeats the full checks, and a torrent TorBox reports as uncached is never offered. When TorBox answers 429 or 5xx with a `Retry-After` of at most 3 seconds, the guard waits and retries once.
+A playback request reuses the TorBox link for the same file for 10 minutes; a link still answered after 21 minutes when this was measured. The torrent and file that passed the cache-only creation and identity checks are kept for 6 hours, so a later link for that file needs one TorBox call instead of three. A link request TorBox refuses drops that entry and repeats the full checks; while TorBox throttles (429), answers 502–504 or cannot be reached, the entry stays and the request fails without further calls. A torrent TorBox reports as uncached is never offered. When TorBox answers 429 or 5xx with a `Retry-After` of at most 3 seconds, the guard waits and retries once.
 
-mkbtv remembers the delivery link a play URL redirected to and reconnects to the CDN directly. Any failure on that link sends the same request through TorBox Home again.
+mkbtv remembers the delivery link a play URL redirected to and reconnects to the CDN directly. Any failure on that link sends the same request through TorBox Home again, and so does the next reconnect after a TorBox CDN body stalled for 8 seconds or delivered under 3 Mbit/s.
 
 The guard writes one JSON line per request and TorBox call to standard error, for example `{"event":"request","route":"play","status":302,"ms":41}` and `{"event":"torbox","endpoint":"torrents/requestdl","ok":true,"ms":380}`. `resolve` lines name whether a link came from the link cache, the verified file or the full checks. Lines never contain URLs, tokens, keys or hashes. With Docker, read them with `docker logs <guard container>`.
 

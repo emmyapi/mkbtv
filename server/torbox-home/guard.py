@@ -83,6 +83,7 @@ class Rejected(Exception):
     def __init__(self, status, reason, extra=None):
         self.status, self.reason, self.extra = status, reason, extra or {}
         self.upstream_status = None
+        self.transient = False  # TorBox throttled or was unreachable; the request itself may be fine.
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -102,7 +103,9 @@ def request(method, url, headers=None, body=None, timeout=35, sleep=time.sleep):
                     continue
             raise_rejected(url, error)
         except (OSError, HTTPException, ValueError):
-            raise Rejected(503, 'Upstream unavailable') from None
+            unavailable = Rejected(503, 'Upstream unavailable')
+            unavailable.transient = True
+            raise unavailable from None
 
 def request_once(method, url, headers, body, timeout):
     req = urllib.request.Request(url, data=body, method=method,
@@ -122,6 +125,7 @@ def raise_rejected(url, error):
     rejected = Rejected(409 if not_cached else 503,
         'The video is no longer cached' if not_cached else 'Upstream refused the request')
     rejected.upstream_status = error.code
+    rejected.transient = not not_cached and error.code in RETRY_STATUSES
     raise rejected from None
 
 def cdn_to_torbox(selection):
@@ -706,10 +710,13 @@ class Guard:
             try:
                 link = self.download_link(verified[1], verified[2])
             except Rejected as error:
+                log_event('verified_link_failed', status=error.status, upstream=error.upstream_status)
+                # While TorBox throttles or is unreachable, the full checks would only add calls.
+                if error.transient:
+                    raise
                 # The verified item may be gone or changed; repeat the full cache-only checks.
                 with self.resolve_lock:
                     self.verified.pop(selection, None)
-                log_event('verified_link_failed', status=error.status, upstream=error.upstream_status)
             else:
                 self.remember_link(selection, link)
                 log_event('resolve', source='verified', ms=round((time.monotonic() - now) * 1000))
@@ -753,6 +760,7 @@ def make_server(guard, host, port):
         def do_POST(self):self.handle_request(head=False,post=True)
         def handle_request(self,head,post=False):
             self.route=None
+            self.sent_status=None  # A kept-alive connection reuses this handler.
             started=time.monotonic()
             try:
                 self.dispatch(head,post)

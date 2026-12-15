@@ -15,6 +15,16 @@ gradle.beforeProject { project ->
             jniLibs.pickFirsts.clear()
             jniLibs.pickFirsts.addAll(targetPickFirsts)
             jniLibs.excludes.addAll(['**/arm64-v8a/**', '**/x86/**', '**/x86_64/**'])
+            if (System.getenv('MKBTV_SHRINK') == '1') {
+                // Opt-in: shrink code and resources with the release rules to save storage on the TV.
+                def debug = android.buildTypes.getByName('debug')
+                debug.minifyEnabled = true
+                debug.shrinkResources = true
+                debug.proguardFiles(
+                    android.getDefaultProguardFile('proguard-android-optimize.txt'),
+                    project.file('proguard-rules.pro')
+                )
+            }
         }
     }
 }

@@ -7,9 +7,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -21,7 +23,9 @@ private const val TAG = "StreamConnection"
  * A TorBox Home play URL answers with a redirect to the account's CDN. Every reconnect during
  * playback used to repeat that lookup, which costs TorBox API calls and took up to 20 s while
  * TorBox was slow. The delivery link is remembered per play URL and used directly until it fails;
- * any failure forgets it and the request goes through TorBox Home again in the same call.
+ * any failure forgets it and the request goes through TorBox Home again in the same call. A body
+ * that stalls or trickles is also forgotten ([ThroughputWatchdogDataSource]), so the reconnect asks
+ * TorBox Home for a fresh link instead of returning to the same CDN node.
  */
 internal object TorBoxDeliveryRedirects {
     // TorBox Help Center, article 13181686 (official delivery domains), as in TorBox Home.
@@ -67,6 +71,12 @@ internal object TorBoxDeliveryRedirects {
         entries.remove(original)
     }
 
+    /** Forgets by a player URI, written the way OkHttp writes the request URL used as the key. */
+    fun forgetPlayerUri(uri: String) {
+        val key = uri.toHttpUrlOrNull()?.toString() ?: uri
+        if (entries.remove(key) != null) Log.w(TAG, "Forgot the remembered TorBox link after a stalled body")
+    }
+
     /** A CDN change makes every remembered link point at the previous CDN. */
     fun clear() {
         entries.clear()
@@ -102,11 +112,12 @@ internal object TorBoxDeliveryRedirects {
 }
 
 /**
- * Fails a response body read that receives nothing for a few seconds.
+ * Fails a TorBox delivery body read that receives nothing for a few seconds.
  *
  * The client's read timeout (15 s) also covers waiting for response headers, which TorBox Home
- * and addon resolvers can legitimately need. Once the body is flowing, a CDN connection that stops
- * delivering is dead, and Media3 reopens at the same byte position while keeping its buffer.
+ * and addon resolvers can legitimately need. Once a TorBox CDN body is flowing, a connection that
+ * stops delivering is dead, and Media3 reopens at the same byte position while keeping its buffer.
+ * Other servers, such as a LAN media server that pauses, keep the client's own timeout.
  */
 internal object StreamBodyStallTimeout {
     const val BODY_STALL_TIMEOUT_MS = 8_000L
@@ -115,7 +126,9 @@ internal object StreamBodyStallTimeout {
     internal var timeoutMs = BODY_STALL_TIMEOUT_MS
 
     fun apply(response: Response): Response {
-        if (!response.isSuccessful || isLoopbackHost(response.request.url.host)) return response
+        if (!response.isSuccessful || !TorBoxDeliveryRedirects.isDeliveryHost(response.request.url.host)) {
+            return response
+        }
         try {
             response.body?.source()?.timeout()?.timeout(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: IllegalStateException) {
@@ -123,19 +136,18 @@ internal object StreamBodyStallTimeout {
         }
         return response
     }
-
-    private fun isLoopbackHost(host: String): Boolean =
-        host == "localhost" || host == "::1" || host == "[::1]" || host.startsWith("127.")
 }
 
 /** The connection delivered too little data while the player was waiting for it. */
 internal class SlowConnectionException(message: String) : IOException(message)
 
 /**
- * Turns a connection that still trickles data, but far too slowly to play, into an error, so
- * Media3 reopens it at the same position instead of draining its buffer through it.
+ * Turns a TorBox CDN connection that still trickles data, but far too slowly to play, into an
+ * error, so Media3 reopens it at the same position instead of draining its buffer through it.
+ * Either kind of stall also drops the remembered delivery link for the stream.
  *
  * Only time spent blocked in [read] counts: a reader that is not asking for data is not starving.
+ * Other servers are passed through unchanged.
  */
 @OptIn(UnstableApi::class)
 internal class ThroughputWatchdogDataSource(
@@ -145,6 +157,8 @@ internal class ThroughputWatchdogDataSource(
 
     private var blockedNs = 0L
     private var bytes = 0L
+    private var watching = false
+    private var playerUri: String? = null
 
     override fun supportsByteBufferRead(): Boolean =
         upstream is androidx.media3.common.ByteBufferDataReader && upstream.supportsByteBufferRead()
@@ -152,21 +166,38 @@ internal class ThroughputWatchdogDataSource(
     override fun open(dataSpec: DataSpec): Long {
         blockedNs = 0L
         bytes = 0L
-        return upstream.open(dataSpec)
+        val opened = upstream.open(dataSpec)
+        playerUri = dataSpec.uri.toString()
+        watching = upstream.uri?.host?.let(TorBoxDeliveryRedirects::isDeliveryHost) == true
+        return opened
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (!watching) return upstream.read(buffer, offset, length)
         val started = nanoTime()
-        val read = upstream.read(buffer, offset, length)
+        val read = guarded { upstream.read(buffer, offset, length) }
         record(started, read)
         return read
     }
 
     override fun read(buffer: java.nio.ByteBuffer, length: Int): Int {
+        val reader = upstream as androidx.media3.common.ByteBufferDataReader
+        if (!watching) return reader.read(buffer, length)
         val started = nanoTime()
-        val read = (upstream as androidx.media3.common.ByteBufferDataReader).read(buffer, length)
+        val read = guarded { reader.read(buffer, length) }
         record(started, read)
         return read
+    }
+
+    private inline fun guarded(read: () -> Int): Int = try {
+        read()
+    } catch (e: IOException) {
+        if (e is InterruptedIOException || e.cause is InterruptedIOException) forgetLink()
+        throw e
+    }
+
+    private fun forgetLink() {
+        playerUri?.let(TorBoxDeliveryRedirects::forgetPlayerUri)
     }
 
     private fun record(startedNs: Long, read: Int) {
@@ -180,6 +211,7 @@ internal class ThroughputWatchdogDataSource(
             val message = "Connection delivered %.1f Mbit/s while the player waited; reconnecting"
                 .format(bitsPerSecond / 1_000_000.0)
             Log.w(TAG, message)
+            forgetLink()
             throw SlowConnectionException(message)
         }
     }

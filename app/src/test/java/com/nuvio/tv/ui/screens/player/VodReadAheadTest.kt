@@ -1,13 +1,16 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicLong
 
@@ -38,6 +41,7 @@ class VodReadAheadTest {
         aheadBytes = aheadBytes,
         playheadBytes = { 0L },
         playerReadPosition = AtomicLong(0L),
+        contentLength = AtomicLong(-1L),
     )
 
     @Test
@@ -59,8 +63,30 @@ class VodReadAheadTest {
     }
 
     @Test
-    fun windowIsThreeQuartersOfTheCacheUpToTheCap() {
-        assertEquals(240 * mb, VodReadAhead.aheadBytesFor(320 * mb))
+    fun windowAndRetainedPartLeaveRoomBelowTheCap() {
+        assertEquals(200 * mb, VodReadAhead.aheadBytesFor(300 * mb))
+        assertEquals(50 * mb, VodReadAhead.retainBehindBytesFor(300 * mb))
         assertEquals(VodReadAhead.MAX_AHEAD_BYTES, VodReadAhead.aheadBytesFor(64_000 * mb))
+        for (cap in listOf(64 * mb, 317 * mb, 2_048 * mb, 64_000 * mb)) {
+            // The trim runs in steps of up to half the retained part.
+            val retained = VodReadAhead.retainBehindBytesFor(cap)
+            assertTrue(VodReadAhead.aheadBytesFor(cap) + retained + retained / 2 < cap)
+        }
+    }
+
+    @Test
+    fun playersOpenToTheEndReportsTheFileSize() {
+        val upstream = mockk<DataSource>(relaxed = true) {
+            every { open(any()) } returns 900L
+        }
+        val position = AtomicLong(-1L)
+        val length = AtomicLong(-1L)
+        val source = ReadPositionTrackingDataSource(upstream, position, length)
+        val uri = mockk<Uri>(relaxed = true)
+        source.open(DataSpec.Builder().setUri(uri).setPosition(100L).setLength(50L).build())
+        assertEquals(-1L, length.get())
+        source.open(DataSpec.Builder().setUri(uri).setPosition(100L).setLength(C.LENGTH_UNSET.toLong()).build())
+        assertEquals(1_000L, length.get())
+        assertEquals(100L, position.get())
     }
 }

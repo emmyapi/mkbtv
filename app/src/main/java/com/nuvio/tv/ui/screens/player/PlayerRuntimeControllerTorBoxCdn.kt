@@ -26,10 +26,25 @@ internal const val TORBOX_LONG_STALL_MS = 5_000L
 internal const val TORBOX_STALL_WINDOW_MS = 10L * 60L * 1000L
 /** At most one automatic switch in this period, so two bad networks cannot flap. */
 internal const val TORBOX_AUTO_SWITCH_INTERVAL_MS = 30L * 60L * 1000L
+/** Buffering that starts this soon after a seek belongs to the seek. */
+internal const val TORBOX_SEEK_GRACE_MS = 3_000L
 
-/** TorBox's recommended network first; BunnyCDN when that one stalls. Cloudflare is TorBox's fallback. */
-internal fun nextTorBoxCdnAfterStalls(current: String?): String =
-    if (current == TORBOX_CDN_AUTO) "hare" else TORBOX_CDN_AUTO
+/**
+ * TorBox's recommended network first; BunnyCDN when that one stalls, and back. Any other region
+ * was chosen on purpose (for example after the speed test) and is left alone. Cloudflare is
+ * TorBox's fallback.
+ */
+internal fun nextTorBoxCdnAfterStalls(current: String?): String? = when (current) {
+    TORBOX_CDN_AUTO -> TORBOX_CDN_BUNNY
+    TORBOX_CDN_BUNNY -> TORBOX_CDN_AUTO
+    else -> null
+}
+
+private const val TORBOX_CDN_BUNNY = "hare"
+
+/** A rebuffer that starts inside the seek grace period is the seek loading, not a stall. */
+internal fun isSeekRebuffer(rebufferStartedAtMs: Long, lastSeekAtMs: Long): Boolean =
+    lastSeekAtMs != 0L && rebufferStartedAtMs - lastSeekAtMs in 0L..TORBOX_SEEK_GRACE_MS
 
 /** Records [nowMs] and reports whether the stalls inside the window now call for a switch. */
 internal fun ArrayDeque<Long>.recordLongStall(nowMs: Long, lastSwitchAtMs: Long): Boolean {
@@ -60,6 +75,9 @@ internal fun PlayerUiState.canTestTorBoxCdn(): Boolean {
  * Pressing the button again during the test stops it and resumes without a change.
  */
 internal fun PlayerRuntimeController.testTorBoxCdn() {
+    // The user's own test takes over from an automatic switch in progress.
+    torBoxAutoCdnJob?.cancel()
+    torBoxLongStallJob?.cancel()
     if (torBoxCdnJob?.isActive == true) {
         torBoxCdnStoppedByUser = true
         torBoxCdnJob?.cancel()
@@ -153,29 +171,42 @@ private fun PlayerRuntimeController.showTorBoxCdnStatus(text: String) {
 
 /**
  * Called when a rebuffer starts. If it is still buffering after [TORBOX_LONG_STALL_MS] it counts
- * as a long stall; the second inside [TORBOX_STALL_WINDOW_MS] moves the TorBox account to another
- * CDN and reopens the stream at the playhead.
+ * as a long stall; the second inside [TORBOX_STALL_WINDOW_MS] moves the TorBox account between
+ * Auto and BunnyCDN and reopens the stream at the playhead. Seeks do not count.
  */
 internal fun PlayerRuntimeController.watchTorBoxStall(rebufferStartedAt: Long) {
-    if (!_uiState.value.canTestTorBoxCdn() || torBoxCdnJob?.isActive == true) return
+    if (!_uiState.value.canTestTorBoxCdn() || torBoxCdnJob?.isActive == true || torBoxAutoCdnJob?.isActive == true) return
+    if (isSeekRebuffer(rebufferStartedAt, lastSeekAtMs)) return
+    val streamUrl = currentStreamUrl
+    if (torBoxLongStallStreamUrl != streamUrl) {
+        torBoxLongStallTimesMs.clear()
+        torBoxLongStallStreamUrl = streamUrl
+    }
     torBoxLongStallJob?.cancel()
     torBoxLongStallJob = scope.launch {
         delay(TORBOX_LONG_STALL_MS)
-        if (rebufferStartedAtMs != rebufferStartedAt) return@launch
+        if (rebufferStartedAtMs != rebufferStartedAt || currentStreamUrl != streamUrl) return@launch
         val now = android.os.SystemClock.elapsedRealtime()
         if (!torBoxLongStallTimesMs.recordLongStall(now, torBoxAutoCdnSwitchedAtMs)) return@launch
         val guard = _uiState.value.torBoxGuardBase?.toHttpUrlOrNull() ?: return@launch
         if (isPartyControlLocked || torBoxCdnJob?.isActive == true) return@launch
         torBoxAutoCdnSwitchedAtMs = now
         torBoxLongStallTimesMs.clear()
-        torBoxCdnJob = scope.launch {
+        torBoxAutoCdnJob = scope.launch {
             val next = try {
-                nextTorBoxCdnAfterStalls(torBoxCdnClient.state(guard).selection)
-                    .also { torBoxCdnClient.select(guard, it) }
+                val current = torBoxCdnClient.state(guard).selection
+                val next = nextTorBoxCdnAfterStalls(current)
+                if (next == null) {
+                    Log.i(PlayerRuntimeController.TAG, "TORBOX_AUTO_CDN: repeated stalls; keeping the chosen region $current")
+                    return@launch
+                }
+                torBoxCdnClient.select(guard, next)
+                next
             } catch (e: IOException) {
                 Log.w(PlayerRuntimeController.TAG, "TORBOX_AUTO_CDN: switch failed: ${e.message}")
                 return@launch
             }
+            if (currentStreamUrl != streamUrl) return@launch
             Log.i(PlayerRuntimeController.TAG, "TORBOX_AUTO_CDN: repeated stalls, switched account CDN to $next")
             showTorBoxCdnStatus(context.getString(
                 R.string.torbox_cdn_player_auto_switched,

@@ -141,22 +141,65 @@ class StreamConnectionGuardsTest {
         }
     }
 
-    private fun upstream(bytesPerRead: Int): DataSource = mockk(relaxed = true) {
+    private fun upstream(bytesPerRead: Int, host: String = deliveryHost): DataSource = mockk(relaxed = true) {
         every { open(any()) } returns -1L
+        every { uri } returns mockk<android.net.Uri> { every { this@mockk.host } returns host }
         every { read(any<ByteArray>(), any(), any()) } returns bytesPerRead
     }
+
+    private fun playSpec(): DataSpec = DataSpec.Builder().setUri(mockk<android.net.Uri>(relaxed = true) {
+        every { this@mockk.toString() } returns "http://192.168.10.102:4301/access/play/token"
+    }).build()
 
     @Test
     fun starvedConnectionIsFailedAfterEightBlockedSeconds() {
         var now = 0L
+        TorBoxDeliveryRedirects.remember("http://192.168.10.102:4301/access/play/token", server.url("/file"))
         val source = ThroughputWatchdogDataSource(upstream(1_000)) { now.also { now += 1_000_000_000L } }
-        source.open(DataSpec.Builder().setUri(mockk<android.net.Uri>(relaxed = true)).build())
+        source.open(playSpec())
         val buffer = ByteArray(65_536)
         try {
             repeat(20) { source.read(buffer, 0, buffer.size) }
             fail("A connection delivering kilobits per second must be failed")
         } catch (expected: SlowConnectionException) {
         }
+        // The reconnect asks TorBox Home for a new link instead of the same CDN node.
+        assertEquals(null, TorBoxDeliveryRedirects.lookup("http://192.168.10.102:4301/access/play/token"))
+    }
+
+    @Test
+    fun stalledBodyForgetsTheRememberedLink() {
+        TorBoxDeliveryRedirects.remember("http://192.168.10.102:4301/access/play/token", server.url("/file"))
+        val stalled = mockk<DataSource>(relaxed = true) {
+            every { open(any()) } returns -1L
+            every { uri } returns mockk<android.net.Uri> { every { host } returns deliveryHost }
+            every { read(any<ByteArray>(), any(), any()) } throws SocketTimeoutException("timeout")
+        }
+        val source = ThroughputWatchdogDataSource(stalled)
+        source.open(playSpec())
+        try {
+            source.read(ByteArray(16), 0, 16)
+            fail("The timeout must reach the player")
+        } catch (expected: SocketTimeoutException) {
+        }
+        assertEquals(null, TorBoxDeliveryRedirects.lookup("http://192.168.10.102:4301/access/play/token"))
+    }
+
+    @Test
+    fun otherServersAreNotWatched() {
+        var now = 0L
+        val source = ThroughputWatchdogDataSource(upstream(1_000, host = "192.168.10.50")) { now.also { now += 1_000_000_000L } }
+        source.open(playSpec())
+        val buffer = ByteArray(65_536)
+        repeat(20) { source.read(buffer, 0, buffer.size) }
+    }
+
+    @Test
+    fun bodyOutsideTorBoxKeepsTheClientTimeout() {
+        StreamBodyStallTimeout.timeoutMs = 300L
+        slowBody = true
+        redirectTo = "http://127.0.0.1:${'$'}PORT/other"
+        assertEquals("x".repeat(4096), get("/play"))
     }
 
     @Test
@@ -164,7 +207,7 @@ class StreamConnectionGuardsTest {
         var now = 0L
         // 1 MB per blocked second is 8 Mbit/s.
         val source = ThroughputWatchdogDataSource(upstream(1_000_000)) { now.also { now += 500_000_000L } }
-        source.open(DataSpec.Builder().setUri(mockk<android.net.Uri>(relaxed = true)).build())
+        source.open(playSpec())
         val buffer = ByteArray(65_536)
         repeat(100) { source.read(buffer, 0, buffer.size) }
     }
@@ -183,10 +226,17 @@ class StreamConnectionGuardsTest {
     }
 
     @Test
-    fun stallsMoveFromAutoToBunnyAndBackToAuto() {
+    fun stallsMoveBetweenAutoAndBunnyAndKeepAChosenRegion() {
         assertEquals("hare", nextTorBoxCdnAfterStalls("auto"))
         assertEquals("auto", nextTorBoxCdnAfterStalls("hare"))
-        assertEquals("auto", nextTorBoxCdnAfterStalls("erth"))
-        assertEquals("auto", nextTorBoxCdnAfterStalls(null))
+        assertEquals(null, nextTorBoxCdnAfterStalls("weur"))
+        assertEquals(null, nextTorBoxCdnAfterStalls(null))
+    }
+
+    @Test
+    fun bufferingRightAfterASeekIsNotAStall() {
+        assertTrue(isSeekRebuffer(rebufferStartedAtMs = 10_500L, lastSeekAtMs = 10_000L))
+        assertFalse(isSeekRebuffer(rebufferStartedAtMs = 20_000L, lastSeekAtMs = 10_000L))
+        assertFalse(isSeekRebuffer(rebufferStartedAtMs = 20_000L, lastSeekAtMs = 0L))
     }
 }

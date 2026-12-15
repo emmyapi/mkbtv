@@ -275,32 +275,41 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             if (cache != null) {
                 currentVodCacheActive = true
                 // A remote progressive stream fills the cache ahead of the player from disk.
-                val readAhead = if (!useChunkSessionSource && !isLoopbackUrl(url)) {
-                    val playerPosition = AtomicLong(-1L)
+                val aheadBytes = VodReadAhead.aheadBytesFor(configuredVodCacheMaxBytes)
+                val playerPosition = AtomicLong(-1L)
+                val contentLength = AtomicLong(-1L)
+                val readAhead = if (!useChunkSessionSource && !isLoopbackUrl(url) && aheadBytes >= VodReadAhead.CHUNK_BYTES) {
                     VodReadAhead(
                         cache = cache,
                         cacheKey = cacheKey?.takeIf { it.isNotBlank() } ?: url,
                         uri = Uri.parse(url),
                         upstreamFactory = networkProgressiveFactory,
                         dataSinkFactory = vodCacheWriteSinkFactory(cache),
-                        aheadBytes = VodReadAhead.aheadBytesFor(configuredVodCacheMaxBytes),
+                        aheadBytes = aheadBytes,
                         playheadBytes = { runCatching { vodCachePlayheadBytesProvider?.invoke() }.getOrNull() ?: 0L },
                         playerReadPosition = playerPosition,
-                    ).takeIf { VodReadAhead.aheadBytesFor(configuredVodCacheMaxBytes) >= VodReadAhead.CHUNK_BYTES }
-                        ?.let { it to playerPosition }
+                        contentLength = contentLength,
+                    )
                 } else {
                     null
                 }
-                currentReadAhead = readAhead?.first
+                currentReadAhead = readAhead
+                // The window in front and the part kept behind the playhead share the cap.
+                vodCacheRetainBehindBytes = if (readAhead != null) {
+                    VodReadAhead.retainBehindBytesFor(configuredVodCacheMaxBytes)
+                } else {
+                    VOD_CACHE_RETAIN_BEHIND_BYTES
+                }
                 val playerCacheFactory = buildVodCacheDataSourceFactory(
                     progressiveUpstreamFactory,
                     cache,
                     writeToCache = readAhead == null
                 )
                 if (readAhead != null) {
-                    readAhead.first.start()
-                    val position = readAhead.second
-                    DataSource.Factory { ReadPositionTrackingDataSource(playerCacheFactory.createDataSource(), position) }
+                    readAhead.start()
+                    DataSource.Factory {
+                        ReadPositionTrackingDataSource(playerCacheFactory.createDataSource(), playerPosition, contentLength)
+                    }
                 } else {
                     playerCacheFactory
                 }
@@ -401,6 +410,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     }
 
     @Volatile private var currentReadAhead: VodReadAhead? = null
+
+    /** The size of the file being read ahead, once known, so the playhead can be placed in it. */
+    fun readAheadLengthBytes(): Long = currentReadAhead?.knownLengthBytes() ?: -1L
 
     /** Stops the disk read-ahead of the current stream, e.g. when its player is released. */
     fun stopReadAhead() {
@@ -550,6 +562,8 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // A header read at 0, the jump to a resume point and an mp4 index at the tail all look alike
         // as they arrive, so the window follows the playhead the controller reports instead.
         @Volatile var vodCachePlayheadBytesProvider: (() -> Long)? = null
+
+        @Volatile private var vodCacheRetainBehindBytes: Long = VOD_CACHE_RETAIN_BEHIND_BYTES
 
         @Volatile
         private var pendingEvictionJob: Job? = null
@@ -830,11 +844,13 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 val playhead = runCatching { vodCachePlayheadBytesProvider?.invoke() }
                     .getOrNull() ?: return
                 if (playhead <= 0L) return
-                val cutoff = playhead - VOD_CACHE_RETAIN_BEHIND_BYTES
+                val retainBehind = vodCacheRetainBehindBytes
+                val cutoff = playhead - retainBehind
                 if (cutoff <= 0L) return
                 // A back seek leaves the playhead behind the last trim, which reads as no progress
                 // and holds the window still rather than dropping what the seek is about to play.
-                if (playhead - lastTrimPosition < VOD_CACHE_TRIM_STEP_BYTES) return
+                val step = VOD_CACHE_TRIM_STEP_BYTES.coerceAtMost(retainBehind / 2L).coerceAtLeast(1L)
+                if (playhead - lastTrimPosition < step) return
                 lastTrimPosition = playhead
                 val spans = try {
                     cache.getCachedSpans(key)

@@ -205,7 +205,8 @@ class PlayerRuntimeController(
     // file by how far through it is rather than by any declared bitrate.
     private val vodCachePlayheadBytesProvider: () -> Long = {
         val timeline = playbackTimeline.value
-        val sizeBytes = currentVideoSize ?: 0L
+        // Without a size from the addon, the read-ahead learns it from the stream itself.
+        val sizeBytes = currentVideoSize?.takeIf { it > 0L } ?: mediaSourceFactory.readAheadLengthBytes()
         if (timeline.duration > 0L && sizeBytes > 0L && timeline.currentPosition > 0L) {
             (sizeBytes.toDouble() * timeline.currentPosition / timeline.duration).toLong()
         } else {
@@ -459,8 +460,12 @@ class PlayerRuntimeController(
     internal var torBoxCdnStoppedByUser = false
     // Long stalls of the current stream, across player rebuilds, for the automatic CDN switch.
     internal val torBoxLongStallTimesMs = ArrayDeque<Long>()
+    internal var torBoxLongStallStreamUrl: String? = null
     internal var torBoxLongStallJob: Job? = null
+    internal var torBoxAutoCdnJob: Job? = null
     internal var torBoxAutoCdnSwitchedAtMs = 0L
+    // Buffering right after a seek is the seek's own load, not a stall of the network.
+    internal var lastSeekAtMs = 0L
     internal var hideSubtitleDelayOverlayJob: Job? = null
     internal var subtitleAutoSyncLoadJob: Job? = null
     internal var automaticSubtitleSyncJob: Job? = null // AutoSync hook

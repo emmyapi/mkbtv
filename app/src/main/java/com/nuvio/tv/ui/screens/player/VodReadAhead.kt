@@ -21,8 +21,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Downloads the stream ahead of the player into the VOD disk cache.
@@ -36,6 +36,8 @@ import java.util.concurrent.atomic.AtomicLong
  * The cache locks the whole hole a writer opens, and the player's hole runs to the end of the
  * file. The player's cache source therefore only reads while this writer is active; reading from
  * upstream, it rechecks the cache every 100 KB and switches to the written data once it is there.
+ * A read-only cache source never records the file size, so the player's own open reports it
+ * through [contentLength].
  */
 @OptIn(UnstableApi::class)
 internal class VodReadAhead(
@@ -47,6 +49,7 @@ internal class VodReadAhead(
     private val aheadBytes: Long,
     private val playheadBytes: () -> Long,
     private val playerReadPosition: AtomicLong,
+    private val contentLength: AtomicLong,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -70,30 +73,46 @@ internal class VodReadAhead(
         if (bytesWritten.get() > 0L) Log.i(TAG, "READ_AHEAD: stop written=${bytesWritten.get() / MB}MB")
     }
 
+    /** The file size once the player's first open has reported it, otherwise -1. */
+    fun knownLengthBytes(): Long =
+        contentLength.get().takeIf { it > 0L }
+            ?: ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
+
     private suspend fun run() {
         var failures = 0
         while (currentCoroutineContext().isActive) {
-            val length = ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
-            // Without a known file size the playhead cannot be placed; the player's own read
-            // position is then the nearest known point, a buffer's length further on.
-            val playhead = playheadBytes().takeIf { it > 0L } ?: playerReadPosition.get()
-            if (length <= 0L || playhead < 0L) {
-                delay(IDLE_DELAY_MS)
-                continue
-            }
-            val range = nextRange(playhead, playerReadPosition.get(), length)
-            if (range == null) {
-                delay(IDLE_DELAY_MS)
-                continue
-            }
             try {
-                fill(range.first, range.second)
-                failures = 0
-            } catch (e: IOException) {
-                if (stopped || !currentCoroutineContext().isActive) return
-                failures += 1
-                Log.w(TAG, "READ_AHEAD: chunk at ${range.first} failed (${e.javaClass.simpleName}); retry #$failures")
-                delay((failures * RETRY_STEP_MS).coerceAtMost(MAX_RETRY_DELAY_MS))
+                val length = knownLengthBytes()
+                // Without a known playhead the player's own read position is the nearest known
+                // point, a buffer's length further on.
+                val playhead = playheadBytes().takeIf { it > 0L } ?: playerReadPosition.get()
+                val range = if (length > 0L && playhead >= 0L) {
+                    nextRange(playhead, playerReadPosition.get(), length)
+                } else {
+                    null
+                }
+                if (range == null) {
+                    delay(IDLE_DELAY_MS)
+                    continue
+                }
+                try {
+                    fill(range.first, range.second)
+                    failures = 0
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (stopped || !currentCoroutineContext().isActive) return
+                    failures += 1
+                    Log.w(TAG, "READ_AHEAD: chunk at ${range.first} failed (${e.javaClass.simpleName}); retry #$failures")
+                    delay((failures * RETRY_STEP_MS).coerceAtMost(MAX_RETRY_DELAY_MS))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // An uncaught error here would end the app; the cache can recover on its next pass.
+                if (stopped) return
+                Log.w(TAG, "READ_AHEAD: cache state error (${e.javaClass.simpleName}); retrying")
+                delay(MAX_RETRY_DELAY_MS)
             }
         }
     }
@@ -130,6 +149,8 @@ internal class VodReadAhead(
             if (newBytes > 0L) bytesWritten.addAndGet(newBytes)
         }
         writer = cacheWriter
+        // stop() may have run before this writer was visible to it.
+        if (stopped) cacheWriter.cancel()
         try {
             cacheWriter.cache()
         } finally {
@@ -149,17 +170,26 @@ internal class VodReadAhead(
         /** No more than this in front, even with a large cache. */
         internal const val MAX_AHEAD_BYTES = 1536L * MB
 
-        /** Ahead window for a cache cap: room for the window plus what the player read last. */
+        /**
+         * Ahead window for a cache cap. The cache evicts the least recently used spans once it is
+         * full, and written-but-unplayed spans are older than the ones just played, so the window
+         * plus what is kept behind the playhead ([retainBehindBytesFor]) must stay below the cap.
+         */
         internal fun aheadBytesFor(cacheMaxBytes: Long): Long =
-            (cacheMaxBytes * 3L / 4L).coerceAtMost(MAX_AHEAD_BYTES).coerceAtLeast(0L)
+            (cacheMaxBytes * 2L / 3L).coerceAtMost(MAX_AHEAD_BYTES).coerceAtLeast(0L)
+
+        /** Kept behind the playhead for back seeks; the same again is left free below the cap. */
+        internal fun retainBehindBytesFor(cacheMaxBytes: Long): Long =
+            ((cacheMaxBytes - aheadBytesFor(cacheMaxBytes)) / 2L).coerceAtLeast(0L)
     }
 }
 
-/** Records where the player's progressive download currently is. */
+/** Records where the player's progressive download currently is, and the file size it learns. */
 @OptIn(UnstableApi::class)
 internal class ReadPositionTrackingDataSource(
     private val upstream: DataSource,
     private val position: AtomicLong,
+    private val contentLength: AtomicLong,
 ) : DataSource by upstream, androidx.media3.common.ByteBufferDataReader {
     private var current = C.INDEX_UNSET.toLong()
 
@@ -170,6 +200,10 @@ internal class ReadPositionTrackingDataSource(
         val opened = upstream.open(dataSpec)
         current = dataSpec.position
         position.set(current)
+        // An open to the end of the file reports what remains of it.
+        if (dataSpec.length == C.LENGTH_UNSET.toLong() && opened != C.LENGTH_UNSET.toLong() && opened >= 0L) {
+            contentLength.set(dataSpec.position + opened)
+        }
         return opened
     }
 

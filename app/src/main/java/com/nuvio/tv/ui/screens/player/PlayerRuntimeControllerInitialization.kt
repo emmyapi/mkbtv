@@ -1168,6 +1168,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         reason: Int
                     ) {
                         if (isReleasingPlayer || reason != Player.DISCONTINUITY_REASON_SEEK) return
+                        lastSeekAtMs = SystemClock.elapsedRealtime()
                         playbackMeasurement.interrupt(System.currentTimeMillis(), oldPosition.positionMs, android.os.SystemClock.elapsedRealtime())
                         // Holding the seek button emits a discontinuity per step, and reading the
                         // span set on each one is real work on a cache holding thousands of spans.

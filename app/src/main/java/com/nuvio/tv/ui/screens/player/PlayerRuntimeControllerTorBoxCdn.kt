@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
 import com.nuvio.tv.R
+import com.nuvio.tv.core.torbox.TORBOX_CDN_AUTO
 import com.nuvio.tv.core.torbox.TorBoxCdnMeasurement
 import com.nuvio.tv.core.torbox.fastestRegion
 import com.nuvio.tv.core.torbox.torBoxHomeBase
@@ -18,6 +19,25 @@ import java.io.IOException
 import java.util.Locale
 
 private const val TORBOX_CDN_STATUS_MS = 5_000L
+
+/** A rebuffer that lasts this long counts as a stall of the delivery network. */
+internal const val TORBOX_LONG_STALL_MS = 5_000L
+/** Two long stalls inside this window switch the account to another CDN. */
+internal const val TORBOX_STALL_WINDOW_MS = 10L * 60L * 1000L
+/** At most one automatic switch in this period, so two bad networks cannot flap. */
+internal const val TORBOX_AUTO_SWITCH_INTERVAL_MS = 30L * 60L * 1000L
+
+/** TorBox's recommended network first; BunnyCDN when that one stalls. Cloudflare is TorBox's fallback. */
+internal fun nextTorBoxCdnAfterStalls(current: String?): String =
+    if (current == TORBOX_CDN_AUTO) "hare" else TORBOX_CDN_AUTO
+
+/** Records [nowMs] and reports whether the stalls inside the window now call for a switch. */
+internal fun ArrayDeque<Long>.recordLongStall(nowMs: Long, lastSwitchAtMs: Long): Boolean {
+    while (isNotEmpty() && nowMs - first() > TORBOX_STALL_WINDOW_MS) removeFirst()
+    addLast(nowMs)
+    val switchedRecently = lastSwitchAtMs != 0L && nowMs - lastSwitchAtMs < TORBOX_AUTO_SWITCH_INTERVAL_MS
+    return size >= 2 && !switchedRecently
+}
 
 internal fun PlayerRuntimeController.bindTorBoxCdn() {
     scope.launch {
@@ -129,4 +149,43 @@ private suspend fun PlayerRuntimeController.measureAndSelectTorBoxCdn(guard: Htt
 private fun PlayerRuntimeController.showTorBoxCdnStatus(text: String) {
     hideTorBoxCdnStatusJob?.cancel()
     _uiState.update { it.copy(torBoxCdnStatus = text) }
+}
+
+/**
+ * Called when a rebuffer starts. If it is still buffering after [TORBOX_LONG_STALL_MS] it counts
+ * as a long stall; the second inside [TORBOX_STALL_WINDOW_MS] moves the TorBox account to another
+ * CDN and reopens the stream at the playhead.
+ */
+internal fun PlayerRuntimeController.watchTorBoxStall(rebufferStartedAt: Long) {
+    if (!_uiState.value.canTestTorBoxCdn() || torBoxCdnJob?.isActive == true) return
+    torBoxLongStallJob?.cancel()
+    torBoxLongStallJob = scope.launch {
+        delay(TORBOX_LONG_STALL_MS)
+        if (rebufferStartedAtMs != rebufferStartedAt) return@launch
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!torBoxLongStallTimesMs.recordLongStall(now, torBoxAutoCdnSwitchedAtMs)) return@launch
+        val guard = _uiState.value.torBoxGuardBase?.toHttpUrlOrNull() ?: return@launch
+        if (isPartyControlLocked || torBoxCdnJob?.isActive == true) return@launch
+        torBoxAutoCdnSwitchedAtMs = now
+        torBoxLongStallTimesMs.clear()
+        torBoxCdnJob = scope.launch {
+            val next = try {
+                nextTorBoxCdnAfterStalls(torBoxCdnClient.state(guard).selection)
+                    .also { torBoxCdnClient.select(guard, it) }
+            } catch (e: IOException) {
+                Log.w(PlayerRuntimeController.TAG, "TORBOX_AUTO_CDN: switch failed: ${e.message}")
+                return@launch
+            }
+            Log.i(PlayerRuntimeController.TAG, "TORBOX_AUTO_CDN: repeated stalls, switched account CDN to $next")
+            showTorBoxCdnStatus(context.getString(
+                R.string.torbox_cdn_player_auto_switched,
+                if (next == TORBOX_CDN_AUTO) context.getString(R.string.torbox_cdn_auto) else context.torBoxCdnRegionLabel(next)
+            ))
+            hideTorBoxCdnStatusJob = scope.launch {
+                delay(TORBOX_CDN_STATUS_MS)
+                _uiState.update { it.copy(torBoxCdnStatus = null) }
+            }
+            scheduleDeferredPlayerReinitialize(fromPositionMs = currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L)
+        }
+    }
 }

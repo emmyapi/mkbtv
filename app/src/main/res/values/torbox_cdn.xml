@@ -48,4 +48,5 @@
     <string name="torbox_cdn_region_meas">Middle East</string>
     <string name="torbox_cdn_region_hare">BunnyCDN</string>
     <string name="torbox_cdn_region_erth">Cloudflare</string>
+    <string name="torbox_cdn_player_auto_switched">Repeated stalls · switching TorBox CDN to %1$s</string>
 </resources>

@@ -759,6 +759,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val migrationAllowLargeTargetBufferOffDoneKey = booleanPreferencesKey("migration_allow_large_target_buffer_off_done")
     private val migrationBufferBudgetManagedExoDoneKey = booleanPreferencesKey("migration_buffer_budget_managed_exo_done")
     private val migrationVodCacheBackBufferZeroedDoneKey = booleanPreferencesKey("migration_vod_cache_back_buffer_zeroed_done")
+    private val migrationMkbtvStreamingDefaultsDoneKey = booleanPreferencesKey("migration_mkbtv_streaming_defaults_v1_done")
     init {
         ioScope.launch {
             profileManager.activeProfileId.collect { pid ->
@@ -913,6 +914,15 @@ class PlayerSettingsDataStore @Inject constructor(
                 if (!vodBackBufferZeroed) {
                     if (prefs[vodCacheEnabledKey] == true) prefs[backBufferDurationMsKey] = 0
                     prefs[migrationVodCacheBackBufferZeroedDoneKey] = true
+                }
+
+                // mkbtv streams 17-80 Mbit/s files from TorBox to a 2 GB Chromecast. Media3's stock
+                // 50 s buffer drained during single network stalls, so once per profile: the managed
+                // memory buffer with a longer window, and the disk cache that the read-ahead fills.
+                val mkbtvStreamingDefaults = prefs[migrationMkbtvStreamingDefaultsDoneKey] ?: false
+                if (!mkbtvStreamingDefaults) {
+                    applyMkbtvStreamingDefaults(prefs)
+                    prefs[migrationMkbtvStreamingDefaultsDoneKey] = true
                 }
 
                 val min = prefs[minBufferMsKey]
@@ -1993,8 +2003,25 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    private fun applyMkbtvStreamingDefaults(prefs: androidx.datastore.preferences.core.MutablePreferences) {
+        if (isNativeMemoryActive(prefs)) return  // Native memory brings its own buffer profile.
+        prefs[bufferEngineEnabledKey] = true
+        prefs[bufferBudgetManagedKey] = true
+        prefs[minBufferMsKey] = MKBTV_MIN_BUFFER_MS
+        prefs[maxBufferMsKey] = MKBTV_MAX_BUFFER_MS
+        prefs[bufferForPlaybackMsKey] = BufferSettings.DEFAULT_BUFFER_FOR_PLAYBACK_MS
+        prefs[bufferForPlaybackAfterRebufferMsKey] = MKBTV_BUFFER_AFTER_REBUFFER_MS
+        // The disk cache keeps what was played; the memory is better spent in front of the playhead.
+        prefs[backBufferDurationMsKey] = 0
+        prefs[vodCacheEnabledKey] = true
+        prefs[vodCacheSizeModeKey] = VodCacheSizeMode.AUTO.name
+    }
+
     private fun isNativeMemoryActive(prefs: androidx.datastore.preferences.core.Preferences): Boolean {
         val isEnabled = prefs[nuvioPerformanceModeEnabledKey] ?: PlayerSettings.DEFAULT_NUVIO_PERFORMANCE_MODE_ENABLED
         return isEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
     }
 }
+private const val MKBTV_MIN_BUFFER_MS = 60_000
+private const val MKBTV_MAX_BUFFER_MS = 120_000
+private const val MKBTV_BUFFER_AFTER_REBUFFER_MS = 10_000

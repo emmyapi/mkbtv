@@ -71,6 +71,8 @@ class TorBoxCdnClient internal constructor(
         }.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(guard.torBoxCdnEndpoint()).post(body).header("Accept", "application/json").build()
         return execute(guardHttp, request, timeoutMs = 40_000) { it.readState() }
+            // Remembered delivery links point at the previous CDN.
+            .also { com.nuvio.tv.ui.screens.player.TorBoxDeliveryRedirects.clear() }
     }
 
     /** Downloads part of one server's test file within [budget]. Never throws except for cancellation. */

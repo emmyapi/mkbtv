@@ -717,10 +717,7 @@ internal fun PlayerRuntimeController.cancelStallWatchdog() {
     stallWatchdogJob = null
 }
 
-/** Tiny skip past the buffered edge to force Media3 to cancel the in-flight Range request. */
-private val STALL_WATCHDOG_SKIP_PAST_BUFFERED_MS = PlayerStallWatchdogPolicy.SKIP_PAST_BUFFERED_MS
-
-/** Re-seeks past the buffered edge when bufferedPosition stops advancing during buffering. */
+/** Reopens the stream at the playhead when bufferedPosition stops advancing during buffering. */
 internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
     if (stallWatchdogJob?.isActive == true) return
     val player = _exoPlayer ?: return
@@ -791,9 +788,13 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
                         PlayerRuntimeController.TAG,
                         "STALL_WATCHDOG: bufferedPosition stuck at $bufferedNow for ${stalledForMs}ms " +
                             "during STATE_BUFFERING (playhead=${livePlayer.currentPosition.coerceAtLeast(0L)}); " +
-                            "seeking past buffered edge to ${decision.targetMs} to break stuck request"
+                            "reopening the stream at the playhead to break stuck request"
                     )
-                    livePlayer.seekTo(decision.targetMs)
+                    // Seeking past the buffered edge restarted extraction in the middle of a retried
+                    // Matroska load and failed playback; a fresh player at the playhead does not.
+                    scheduleDeferredPlayerReinitialize(
+                        fromPositionMs = livePlayer.currentPosition.coerceAtLeast(0L)
+                    )
                     return@launch
                 }
             }

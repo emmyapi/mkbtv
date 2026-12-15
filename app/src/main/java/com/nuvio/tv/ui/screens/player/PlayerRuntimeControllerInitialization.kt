@@ -1231,6 +1231,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                 rebufferCount += 1
                                 rebufferStartedAtMs = SystemClock.elapsedRealtime()
                                 playbackAnalyticsDiagnostics.onRebufferStarted(this@apply, rebufferCount)
+                                watchTorBoxStall(rebufferStartedAtMs)
                                 Log.i(
                                     PlayerRuntimeController.TAG,
                                     "REBUFFER: count=$rebufferCount totalRebufferMs=$rebufferTotalMs " +

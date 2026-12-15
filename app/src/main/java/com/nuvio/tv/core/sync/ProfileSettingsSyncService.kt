@@ -179,6 +179,7 @@ private val localOnlyPlayerProfileSettingsKeys = setOf(
     "migration_allow_large_target_buffer_off_done",
     "migration_buffer_budget_managed_exo_done",
     "migration_vod_cache_back_buffer_zeroed_done",
+    "migration_mkbtv_streaming_defaults_v1_done",
     "nuvio_performance_mode_enabled"
 )
 

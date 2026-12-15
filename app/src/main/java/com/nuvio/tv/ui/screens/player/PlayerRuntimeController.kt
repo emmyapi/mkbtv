@@ -457,6 +457,10 @@ class PlayerRuntimeController(
     internal var torBoxCdnJob: Job? = null
     internal var hideTorBoxCdnStatusJob: Job? = null
     internal var torBoxCdnStoppedByUser = false
+    // Long stalls of the current stream, across player rebuilds, for the automatic CDN switch.
+    internal val torBoxLongStallTimesMs = ArrayDeque<Long>()
+    internal var torBoxLongStallJob: Job? = null
+    internal var torBoxAutoCdnSwitchedAtMs = 0L
     internal var hideSubtitleDelayOverlayJob: Job? = null
     internal var subtitleAutoSyncLoadJob: Job? = null
     internal var automaticSubtitleSyncJob: Job? = null // AutoSync hook

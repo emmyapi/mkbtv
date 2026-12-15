@@ -86,6 +86,8 @@ internal object PlayerPlaybackNetworking {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // Reconnects reuse the TorBox delivery link and fail a body that stops arriving.
+            .addInterceptor(TorBoxDeliveryRedirects.interceptor)
             .addInterceptor { chain ->
                 val request = chain.request()
                 try {
@@ -145,7 +147,9 @@ internal object PlayerPlaybackNetworking {
                 setUserAgent(PlayerMediaSourceFactory.DEFAULT_USER_AGENT)
             }
         }
-        return LoggingDataSourceFactory(httpFactory, "HTTP")
+        val logged = LoggingDataSourceFactory(httpFactory, "HTTP")
+        // A loopback torrent server may legitimately pause while it fetches pieces.
+        return if (useLongReadTimeout) logged else ThroughputWatchdogDataSourceFactory(logged)
     }
 
     @UnstableApi

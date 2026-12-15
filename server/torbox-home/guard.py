@@ -46,7 +46,8 @@ TOKEN_TTL = STREAMS_TTL + 6 * 3600
 CDN_BODY_LIMIT = 1024
 # A TorBox delivery link is reused for reconnects within this window; it must stay well
 # inside TorBox's own link lifetime, because a stale link would keep failing for its rest.
-LINK_TTL = 30
+# A link still answered after 21 minutes on 15 December 2026.
+LINK_TTL = 600
 # A torrent and file that passed the cache-only creation and identity checks are reused for
 # later links to the same file; a failing link request drops the entry and repeats the checks.
 VERIFIED_TTL = 6 * 3600

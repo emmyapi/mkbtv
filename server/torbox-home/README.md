@@ -48,6 +48,14 @@ On a Linux host reachable from the TV, install Python 3.10 or newer. The guard u
 
 5. In mkbtv's addon manager install `<GUARD_BASE_URL>/<GUARD_ACCESS_KEY>/manifest.json`. Use TorBox Home as the playback addon and keep the raw AIOStreams profile on the server. The Android client recognizes the name `TorBox Home` and the manifest ID `local.mkb.torboxhome`. Keep access on your trusted LAN. Private manifest URLs and signed playback URLs grant access to anyone who has them.
 
+## Reconnects and logs
+
+A playback request reuses the TorBox link for the same file for 10 minutes; a link still answered after 21 minutes when this was measured. The torrent and file that passed the cache-only creation and identity checks are kept for 6 hours, so a later link for that file needs one TorBox call instead of three. A failing link request drops that entry and repeats the full checks, and a torrent TorBox reports as uncached is never offered. When TorBox answers 429 or 5xx with a `Retry-After` of at most 3 seconds, the guard waits and retries once.
+
+mkbtv remembers the delivery link a play URL redirected to and reconnects to the CDN directly. Any failure on that link sends the same request through TorBox Home again.
+
+The guard writes one JSON line per request and TorBox call to standard error, for example `{"event":"request","route":"play","status":302,"ms":41}` and `{"event":"torbox","endpoint":"torrents/requestdl","ok":true,"ms":380}`. `resolve` lines name whether a link came from the link cache, the verified file or the full checks. Lines never contain URLs, tokens, keys or hashes. With Docker, read them with `docker logs <guard container>`.
+
 ## TorBox CDN
 
 mkbtv's **Settings → Playback → TorBox CDN** reads and changes the TorBox account's CDN through two endpoints under the private access prefix. Both use the account key on the server; the TV never receives it.
@@ -55,7 +63,7 @@ mkbtv's **Settings → Playback → TorBox CDN** reads and changes the TorBox ac
 - `GET <GUARD_BASE_URL>/<GUARD_ACCESS_KEY>/cdn` returns `{"selection": "weur", "torbox_value": "weur", "allowed": ["auto", ...]}`. `selection` is `auto` or a lowercase region code from TorBox's public speed test list, or `null` when TorBox stores a value the guard does not recognise; `torbox_value` is TorBox's stored value.
 - `POST` to the same URL with `Content-Type: application/json` and the body `{"selection": "hare"}` sends only `{"cdn_selection": ...}` to TorBox, reads the setting back and returns the same object as `GET`. `allowed` lists `auto` and the regions in the current speed test list (`hare` is BunnyCDN, `erth` is Cloudflare); while that list is unreachable the guard accepts TorBox's documented regions.
 
-Errors are `{"error": "..."}` with status 400 (unsupported value or malformed body), 411, 413 (body over 1 KB), 415 (not JSON) or 502 (TorBox refused or did not confirm the change; a mismatched read-back adds `selection` and `torbox_value`). After TorBox accepts a change the guard forgets its 30-second link cache, so the next playback request gets a link from the new CDN. `cdn_to_torbox` and `cdn_from_torbox` in `guard.py` hold the value mapping; `auto` is sent as the string `auto`.
+Errors are `{"error": "..."}` with status 400 (unsupported value or malformed body), 411, 413 (body over 1 KB), 415 (not JSON) or 502 (TorBox refused or did not confirm the change; a mismatched read-back adds `selection` and `torbox_value`). After TorBox accepts a change the guard forgets its remembered links, so the next playback request gets a link from the new CDN. mkbtv also forgets the delivery links it reuses for reconnects. `cdn_to_torbox` and `cdn_from_torbox` in `guard.py` hold the value mapping; `auto` is sent as the string `auto`.
 
 ## Tests
 

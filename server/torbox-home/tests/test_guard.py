@@ -353,9 +353,10 @@ class Tests(unittest.TestCase):
         token = self.token()
         with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
             self.g.resolve(token)
-            clock[0] += 29.0
+            clock[0] += guard.LINK_TTL - 1
             self.g.resolve(token)
             self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+            self.assertEqual(sum('requestdl' in url for _, url, _ in self.fake.calls), 1)
             clock[0] += 2.0
             self.g.resolve(token)
             # A new link is requested for the already verified torrent and file.

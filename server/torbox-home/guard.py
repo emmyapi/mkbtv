@@ -9,6 +9,7 @@ from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import sys
 from pathlib import PurePosixPath
 import re
 import threading
@@ -43,34 +44,84 @@ STREAMS_TTL = 24 * 3600
 STREAMS_MAX_ENTRIES = 128
 TOKEN_TTL = STREAMS_TTL + 6 * 3600
 CDN_BODY_LIMIT = 1024
+# A TorBox delivery link is reused for reconnects within this window; it must stay well
+# inside TorBox's own link lifetime, because a stale link would keep failing for its rest.
+LINK_TTL = 30
+# A torrent and file that passed the cache-only creation and identity checks are reused for
+# later links to the same file; a failing link request drops the entry and repeats the checks.
+VERIFIED_TTL = 6 * 3600
+VERIFIED_MAX_ENTRIES = 256
+# TorBox asks clients to wait for Retry-After on 429/503. One short wait is retried in place;
+# longer waits fail at once so the player can retry on its own schedule.
+RETRY_STATUSES = (429, 502, 503, 504)
+RETRY_MAX_WAIT = 3.0
+
+
+LOG_STREAM = None  # stderr unless a test replaces it
+
+
+def log_event(event, **fields):
+    """One JSON line per event on stderr. Callers never pass URLs, tokens or keys."""
+    stream = LOG_STREAM or sys.stderr
+    try:
+        stream.write(json.dumps({'t': time.strftime('%Y-%m-%dT%H:%M:%S'), 'event': event, **fields},
+                                    separators=(',', ':')) + '\n')
+        stream.flush()
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def retry_after_seconds(error):
+    value = (error.headers.get('Retry-After') if getattr(error, 'headers', None) else None) or ''
+    try:
+        return max(0.0, float(value.strip())) if value.strip() else 1.0
+    except ValueError:
+        return None
 
 class Rejected(Exception):
     def __init__(self, status, reason, extra=None):
         self.status, self.reason, self.extra = status, reason, extra or {}
+        self.upstream_status = None
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def request(method, url, headers=None, body=None, timeout=35):
-    try:
-        req = urllib.request.Request(url, data=body, method=method,
-            headers={'User-Agent':'TorBoxHome/1.0','Accept':'application/json',**(headers or {})})
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
-            data = response.read(16 * 1024 * 1024 + 1)
-            if len(data) > 16 * 1024 * 1024:
-                raise Rejected(502, 'Upstream response too large')
-            return json.loads(data)
-    except urllib.error.HTTPError as error:
-        not_cached = error.code == 409
-        if url.startswith(TB):
-            try:
-                not_cached = not_cached or json.loads(error.read(65536)).get('error') == 'DOWNLOAD_NOT_CACHED'
-            except (ValueError,AttributeError):pass
-        raise Rejected(409 if not_cached else 503,
-            'The video is no longer cached' if not_cached else 'Upstream refused the request') from None
-    except (OSError, HTTPException, ValueError):
-        raise Rejected(503, 'Upstream unavailable') from None
+def request(method, url, headers=None, body=None, timeout=35, sleep=time.sleep):
+    for attempt in (0, 1):
+        try:
+            return request_once(method, url, headers, body, timeout)
+        except urllib.error.HTTPError as error:
+            if attempt == 0 and url.startswith(TB) and error.code in RETRY_STATUSES:
+                wait = retry_after_seconds(error)
+                if wait is not None and wait <= RETRY_MAX_WAIT:
+                    log_event('torbox_retry', status=error.code, wait=wait)
+                    error.close()
+                    sleep(wait)
+                    continue
+            raise_rejected(url, error)
+        except (OSError, HTTPException, ValueError):
+            raise Rejected(503, 'Upstream unavailable') from None
+
+def request_once(method, url, headers, body, timeout):
+    req = urllib.request.Request(url, data=body, method=method,
+        headers={'User-Agent':'TorBoxHome/1.0','Accept':'application/json',**(headers or {})})
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+        data = response.read(16 * 1024 * 1024 + 1)
+        if len(data) > 16 * 1024 * 1024:
+            raise Rejected(502, 'Upstream response too large')
+        return json.loads(data)
+
+def raise_rejected(url, error):
+    not_cached = error.code == 409
+    if url.startswith(TB):
+        try:
+            not_cached = not_cached or json.loads(error.read(65536)).get('error') == 'DOWNLOAD_NOT_CACHED'
+        except (ValueError,AttributeError):pass
+    rejected = Rejected(409 if not_cached else 503,
+        'The video is no longer cached' if not_cached else 'Upstream refused the request')
+    rejected.upstream_status = error.code
+    raise rejected from None
 
 def cdn_to_torbox(selection):
     """TorBox `cdn_selection` value written for an accepted selection."""
@@ -304,6 +355,7 @@ class Guard:
         self.max_mbps = max_mbps
         self.metadata_get = metadata_get
         self.resolved = {}
+        self.verified = {}
         self.resolve_lock = threading.Lock()
         self.cache_check_pool = ThreadPoolExecutor(max_workers=CACHE_CHECK_CONCURRENCY)
         self.file_flights = SingleFlight()
@@ -325,7 +377,16 @@ class Guard:
         elif data is not None:
             body = json.dumps(data).encode()
             headers['Content-Type'] = 'application/json'
-        value = self.request(method, TB+path, headers, body, **({'timeout': timeout} if timeout is not None else {}))
+        started = time.monotonic()
+        endpoint = path.split('?', 1)[0]
+        try:
+            value = self.request(method, TB+path, headers, body, **({'timeout': timeout} if timeout is not None else {}))
+        except Rejected as error:
+            log_event('torbox', endpoint=endpoint, ok=False, status=error.status,
+                      upstream=error.upstream_status, ms=round((time.monotonic() - started) * 1000))
+            raise
+        log_event('torbox', endpoint=endpoint, ok=isinstance(value, dict) and value.get('success') is True,
+                  ms=round((time.monotonic() - started) * 1000))
         if not isinstance(value,dict) or value.get('success') is not True:
             if isinstance(value, dict) and value.get('error') == 'DOWNLOAD_NOT_CACHED':
                 raise Rejected(409, 'The video is no longer cached')
@@ -633,23 +694,53 @@ class Guard:
         with self.resolve_lock:
             self.resolved = {k: v for k, v in self.resolved.items() if v[0] > now}
             if selection in self.resolved:
+                log_event('resolve', source='link', ms=round((time.monotonic() - now) * 1000))
                 return self.resolved[selection][1]
+            verified = self.verified.get(selection)
+            if verified is not None and verified[0] <= now:
+                del self.verified[selection]
+                verified = None
+
+        if verified is not None:
+            try:
+                link = self.download_link(verified[1], verified[2])
+            except Rejected as error:
+                # The verified item may be gone or changed; repeat the full cache-only checks.
+                with self.resolve_lock:
+                    self.verified.pop(selection, None)
+                log_event('verified_link_failed', status=error.status, upstream=error.upstream_status)
+            else:
+                self.remember_link(selection, link)
+                log_event('resolve', source='verified', ms=round((time.monotonic() - now) * 1000))
+                return link
 
         torrent_id, torrent = self.torrent_flights.run(wanted['h'], self.cached_torrent, wanted['h'])
         file=choose_file(torrent.get('files') or [],wanted)
+        link = self.download_link(torrent_id, file['id'])
+        with self.resolve_lock:
+            if len(self.verified) >= VERIFIED_MAX_ENTRIES:
+                self.verified.pop(next(iter(self.verified)))
+            self.verified[selection] = (time.monotonic() + VERIFIED_TTL, torrent_id, file['id'])
+        self.remember_link(selection, link)
+        log_event('resolve', source='full', ms=round((time.monotonic() - now) * 1000))
+        return link
+
+    def download_link(self, torrent_id, file_id):
         link=self.tb('GET','torrents/requestdl?'+urllib.parse.urlencode({
-            'token':self.torbox,'torrent_id':torrent_id,'file_id':file['id'],
+            'token':self.torbox,'torrent_id':torrent_id,'file_id':file_id,
             'zip_link':'false','redirect':'false','append_name':'false'}))
         parsed=urllib.parse.urlsplit(link) if isinstance(link,str) else None
         host=parsed.hostname if parsed else ''
         if (not parsed or parsed.scheme!='https' or not host or parsed.username is not None or parsed.port not in (None,443)
                 or not any(host==d or host.endswith('.'+d) for d in DELIVERY_DOMAINS)):
             raise Rejected(502,'Unexpected TorBox delivery address')
+        return link
+
+    def remember_link(self, selection, link):
         with self.resolve_lock:
             if len(self.resolved) >= 128:
                 self.resolved.pop(next(iter(self.resolved)))
-            self.resolved[selection] = (time.monotonic() + 30, link)
-        return link
+            self.resolved[selection] = (time.monotonic() + LINK_TTL, link)
 
 
 def make_server(guard, host, port):
@@ -660,6 +751,18 @@ def make_server(guard, host, port):
         def do_GET(self):self.handle_request(head=False)
         def do_POST(self):self.handle_request(head=False,post=True)
         def handle_request(self,head,post=False):
+            self.route=None
+            started=time.monotonic()
+            try:
+                self.dispatch(head,post)
+            finally:
+                if self.route:
+                    log_event('request', route=self.route, status=getattr(self,'sent_status',None),
+                              ms=round((time.monotonic()-started)*1000))
+        def send_response(self,code,message=None):
+            self.sent_status=code
+            super().send_response(code,message)
+        def dispatch(self,head,post):
             try:
                 path=urllib.parse.urlsplit(self.path).path
                 if path=='/health' and not post:return self.send_json({'ok':True},head=head)
@@ -667,6 +770,7 @@ def make_server(guard, host, port):
                 if not path.startswith(prefix):raise Rejected(404,'Not found')
                 path=path[len(prefix):]
                 if path=='cdn':
+                    self.route='cdn'
                     if post:return self.send_json(guard.set_cdn(self.read_selection()))
                     return self.send_json(guard.cdn_state(),head=head)
                 if post:raise Rejected(405,'Method not allowed')
@@ -676,11 +780,13 @@ def make_server(guard, host, port):
                         'types':['movie','series'],'catalogs':[],
                         'resources':[{'name':'stream','types':['movie','series'],'idPrefixes':['tt','tmdb:']}]},head=head)
                 if path.startswith('play/'):
+                    self.route='play'
                     link=guard.resolve(path[5:])
                     self.send_response(302);self.send_header('Location',link)
                     self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers();return
                 match=re.fullmatch(r'stream/(movie|series)/(.+)\.json',path)
                 if match:
+                    self.route='stream'
                     query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=12)
                     return self.send_json(guard.streams(match[1], urllib.parse.unquote(match[2]),
                                                        query.get('pack', [None])[0],

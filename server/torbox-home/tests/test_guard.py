@@ -8,6 +8,7 @@ import io
 import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import guard
+guard.LOG_STREAM = io.StringIO()  # keep test output readable
 
 HASH='a'*40
 NAME='Show.S01E01.2160p.REMUX.mkv'
@@ -357,7 +358,81 @@ class Tests(unittest.TestCase):
             self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
             clock[0] += 2.0
             self.g.resolve(token)
+            # A new link is requested for the already verified torrent and file.
+            self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+            self.assertEqual(sum('requestdl' in url for _, url, _ in self.fake.calls), 2)
+
+    def test_verified_file_skips_creation_until_it_expires(self):
+        clock = [100.0]
+        token = self.token()
+        with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
+            self.g.resolve(token)
+            clock[0] += guard.LINK_TTL + 1
+            self.assertEqual(self.g.resolve(token), self.fake.link)
+            self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+            self.assertEqual(sum('mylist' in url for _, url, _ in self.fake.calls), 1)
+            self.assertEqual(sum('requestdl' in url for _, url, _ in self.fake.calls), 2)
+            clock[0] += guard.VERIFIED_TTL + 1
+            self.g.resolve(token)
             self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 2)
+
+    def test_failed_verified_link_repeats_the_cache_only_checks(self):
+        clock = [100.0]
+        token = self.token()
+        with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
+            self.g.resolve(token)
+            clock[0] += guard.LINK_TTL + 1
+            calls = {'n': 0}
+            def request(method, url, headers, body):
+                if 'requestdl' in url and calls['n'] == 0:
+                    calls['n'] += 1
+                    return {'success': False, 'error': 'NOT_FOUND'}
+                return self.fake(method, url, headers, body)
+            self.g.request = request
+            self.assertEqual(self.g.resolve(token), self.fake.link)
+            self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 2)
+
+    def test_verified_file_does_not_hide_an_uncached_torrent(self):
+        clock = [100.0]
+        token = self.token()
+        with patch('guard.time.monotonic', side_effect=lambda: clock[0]):
+            self.g.resolve(token)
+            clock[0] += guard.LINK_TTL + 1
+            self.fake.failure = guard.Rejected(409, 'The video is no longer cached')
+            with self.assertRaises(guard.Rejected) as caught:
+                self.g.resolve(token)
+            self.assertEqual(caught.exception.status, 409)
+            self.assertEqual(self.g.verified, {})
+
+    def test_cdn_change_keeps_verified_files_but_drops_links(self):
+        token = self.token()
+        self.g.resolve(token)
+        self.g.resolved.clear()
+        self.g.resolve(token)
+        self.assertEqual(sum('createtorrent' in url for _, url, _ in self.fake.calls), 1)
+
+    def test_short_retry_after_is_waited_once(self):
+        def busy(wait):
+            return urllib.error.HTTPError(guard.TB + 'torrents/requestdl', 429, 'busy',
+                                          {'Retry-After': wait}, io.BytesIO(b'{}'))
+        slept = []
+        with patch('guard.request_once', side_effect=[busy('1'), {'success': True}]):
+            self.assertEqual(guard.request('GET', guard.TB + 'x', sleep=slept.append), {'success': True})
+        self.assertEqual(slept, [1.0])
+        slept.clear()
+        with patch('guard.request_once', side_effect=[busy('30')]):
+            with self.assertRaises(guard.Rejected) as caught:
+                guard.request('GET', guard.TB + 'x', sleep=slept.append)
+        self.assertEqual((caught.exception.status, caught.exception.upstream_status, slept), (503, 429, []))
+        with patch('guard.request_once', side_effect=[busy('1'), busy('1')]):
+            with self.assertRaises(guard.Rejected):
+                guard.request('GET', guard.TB + 'x', sleep=slept.append)
+        self.assertEqual(slept, [1.0])
+        slept.clear()
+        with patch('guard.request_once', side_effect=[busy('1')]):
+            with self.assertRaises(guard.Rejected):
+                guard.request('GET', 'https://provider.invalid/x', sleep=slept.append)
+        self.assertEqual(slept, [])
 
     def test_siblings_share_inflight_torrent_check_and_receive_their_own_files(self):
         second_name = NAME.replace('E01', 'E02')

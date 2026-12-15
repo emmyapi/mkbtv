@@ -1,10 +1,13 @@
+import io
 import http.client
 import json
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 import guard
+guard.LOG_STREAM = io.StringIO()  # keep test output readable
 
 SPEEDTEST = {'success': True, 'data': [
     {'region': 'weur', 'name': 'store-068', 'url': 'https://store-068.weur.tb-cdn.st/dld/100MB.bin', 'closest': True},
@@ -184,6 +187,19 @@ class CdnHttpTests(unittest.TestCase):
             self.assertEqual(status, expected)
             self.assertIsInstance(body['error'], str)
         self.assertEqual(self.fake.puts(), [])
+
+    def test_request_log_names_route_and_status_without_secrets(self):
+        stream = io.StringIO()
+        with patch.object(guard, 'LOG_STREAM', stream):
+            token = self.g.sign({'h': 'a' * 40, 'f': 'Show.S01E01.mkv', 's': 1, 'e': 1, 't': int(time.time()) + 60})
+            self.call('GET', '/access/play/' + token)
+            self.call('GET', '/access/cdn')
+        lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+        requests = [line for line in lines if line['event'] == 'request']
+        self.assertEqual([(line['route'], type(line['status'])) for line in requests], [('play', int), ('cdn', int)])
+        text = stream.getvalue()
+        for secret in ('access', token, 'fake-key', 'a' * 40):
+            self.assertNotIn(secret, text)
 
     def test_unconfirmed_change_returns_read_back_in_error(self):
         self.fake.ignore_put = True

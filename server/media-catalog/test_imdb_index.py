@@ -81,9 +81,11 @@ class OfficialSourceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed before download"):
                 source.open("title.basics", dict(etag='"wrong"', size=100))
             dates["title.akas"] -= timedelta(days=1)
-            with self.assertRaisesRegex(ValueError, "different daily publications"):
+            self.assertEqual(set(source.manifest()), set(index.HEADERS))
+            dates["title.akas"] -= timedelta(days=1)
+            with self.assertRaisesRegex(ValueError, "more than one daily publication"):
                 source.manifest()
-            dates["title.akas"] -= timedelta(days=3)
+            dates["title.akas"] -= timedelta(days=2)
             with self.assertRaisesRegex(ValueError, "stale"):
                 source.manifest()
 

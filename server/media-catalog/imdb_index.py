@@ -122,8 +122,9 @@ class Official:
                     raise ValueError(f"Invalid or stale official source: {name}")
                 result[name] = {"etag": etag, "size": size, "modified": modified.isoformat()}
         times = [datetime.fromisoformat(entry["modified"]) for entry in result.values()]
-        if (max(times) - min(times)).total_seconds() > 12 * 3600:
-            raise ValueError("Official sources span different daily publications")
+        # IMDb's CDN keeps each file for up to a day, so some are often one publication behind.
+        if (max(times) - min(times)).total_seconds() > 36 * 3600:
+            raise ValueError("Official sources are more than one daily publication apart")
         return result
 
     def open(self, name, entry):

@@ -56,6 +56,9 @@ class WatchmodeTests(unittest.TestCase):
         self.assertEqual((entries[0].name, entries[0].source_id, entries[0].imdb_id, entries[0].year),
                          ('Sample 1', 'watchmode:1', None, 1995))
         self.assertEqual((entries[1].imdb_id, entries[1].tmdb_id), ('tt1234567', 123))
+        pages[250] = pages[249]
+        entries = feeds.watch_entries(request, '26', 2)
+        self.assertEqual([x.rank for x in entries], list(range(1, 252)))
 
     def test_empty_partial_duplicate_or_budget_never_publishes(self):
         cases = [(0, 0, [], 1, 'empty-catalog'), (2, 1, [watch_row(1)], 1, 'incomplete-watchmode-page'),

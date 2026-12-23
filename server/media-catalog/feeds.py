@@ -349,7 +349,7 @@ def watch_entries(get, ids, remaining):
     require(remaining > 0, 'insufficient-quota')
     members = []
     source_ids = set()
-    number = 1
+    number, received, repeated = 1, 0, 0
     while True:
         page = get(f'{WATCHMODE}/list-titles/', {'source_ids': ids, 'regions': 'US', 'source_types': 'sub',
                                                  'sort_by': 'title_asc', 'limit': 250, 'page': number})
@@ -361,10 +361,15 @@ def watch_entries(get, ids, remaining):
             require(type(pages) is int and pages == (total+249)//250, 'invalid-watchmode-total')
             require(pages <= remaining, 'insufficient-quota')
         require((page.get('total_results'), page.get('total_pages')) == (total, pages), 'watchmode-total-changed')
-        require(len(page['titles']) == min(250, total-len(members)), 'incomplete-watchmode-page')
+        require(len(page['titles']) == min(250, total-received), 'incomplete-watchmode-page')
+        received += len(page['titles'])
         for row in page['titles']:
             member = watch_member(row, len(members)+1)
-            require(member.source_id not in source_ids, 'repeated-watchmode-title')
+            # Titles with the same name can swap pages between two requests.
+            if member.source_id in source_ids:
+                repeated += 1
+                require(repeated*100 <= total, 'repeated-watchmode-title')
+                continue
             members.append(member)
             source_ids.add(member.source_id)
         if number == pages:

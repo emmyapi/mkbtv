@@ -269,50 +269,11 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         val vodCacheMaxBytes = if (useVodCache && !isVodCacheDisabled) resolveVodCacheMaxBytes() else 0L
         val vodCacheActive = vodCacheMaxBytes > 0L
 
-        stopReadAhead()
         val cachedProgressiveFactory: DataSource.Factory = if (vodCacheActive) {
             val cache = obtainVodCache(context, vodCacheMaxBytes)
             if (cache != null) {
                 currentVodCacheActive = true
-                // A remote progressive stream fills the cache ahead of the player from disk.
-                val aheadBytes = VodReadAhead.aheadBytesFor(configuredVodCacheMaxBytes)
-                val playerPosition = AtomicLong(-1L)
-                val contentLength = AtomicLong(-1L)
-                val readAhead = if (!useChunkSessionSource && !isLoopbackUrl(url) && aheadBytes >= VodReadAhead.CHUNK_BYTES) {
-                    VodReadAhead(
-                        cache = cache,
-                        cacheKey = cacheKey?.takeIf { it.isNotBlank() } ?: url,
-                        uri = Uri.parse(url),
-                        upstreamFactory = networkProgressiveFactory,
-                        dataSinkFactory = vodCacheWriteSinkFactory(cache),
-                        aheadBytes = aheadBytes,
-                        playheadBytes = { runCatching { vodCachePlayheadBytesProvider?.invoke() }.getOrNull() ?: 0L },
-                        playerReadPosition = playerPosition,
-                        contentLength = contentLength,
-                    )
-                } else {
-                    null
-                }
-                currentReadAhead = readAhead
-                // The window in front and the part kept behind the playhead share the cap.
-                vodCacheRetainBehindBytes = if (readAhead != null) {
-                    VodReadAhead.retainBehindBytesFor(configuredVodCacheMaxBytes)
-                } else {
-                    VOD_CACHE_RETAIN_BEHIND_BYTES
-                }
-                val playerCacheFactory = buildVodCacheDataSourceFactory(
-                    progressiveUpstreamFactory,
-                    cache,
-                    writeToCache = readAhead == null
-                )
-                if (readAhead != null) {
-                    readAhead.start()
-                    DataSource.Factory {
-                        ReadPositionTrackingDataSource(playerCacheFactory.createDataSource(), playerPosition, contentLength)
-                    }
-                } else {
-                    playerCacheFactory
-                }
+                buildVodCacheDataSourceFactory(progressiveUpstreamFactory, cache)
             } else {
                 currentVodCacheActive = false
                 progressiveUpstreamFactory
@@ -372,7 +333,6 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     }
 
     fun shutdown() {
-        stopReadAhead()
         ParallelRangeDataSource.releaseRetainedSession()
     }
 
@@ -389,7 +349,6 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     // Data from a finished title is only reachable by resuming it, so drop it rather than let it
     // evict the next title's window. Runs off the caller thread because the user is navigating.
     fun evictCachedSession() {
-        stopReadAhead()
         pendingEvictionJob?.cancel()
         pendingEvictionJob = vodCacheMaintenanceScope.launch {
             // Deleting gigabytes the instant playback ends lands on the exit animation and the
@@ -400,34 +359,18 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         }
     }
 
-    private fun vodCacheWriteSinkFactory(cache: SimpleCache): DataSink.Factory = DataSink.Factory {
-        VodCacheWriteSink(
-            CacheDataSink.Factory().setCache(cache)
-                .setFragmentSize(VOD_CACHE_FRAGMENT_BYTES)
-                .createDataSink(),
-            vodCacheWriteCounters
-        )
-    }
-
-    @Volatile private var currentReadAhead: VodReadAhead? = null
-
-    /** The size of the file being read ahead, once known, so the playhead can be placed in it. */
-    fun readAheadLengthBytes(): Long = currentReadAhead?.knownLengthBytes() ?: -1L
-
-    /** Stops the disk read-ahead of the current stream, e.g. when its player is released. */
-    fun stopReadAhead() {
-        currentReadAhead?.stop()
-        currentReadAhead = null
-    }
-
-    private fun buildVodCacheDataSourceFactory(
-        upstreamFactory: DataSource.Factory,
-        cache: SimpleCache,
-        writeToCache: Boolean = true,
-    ): DataSource.Factory {
+    private fun buildVodCacheDataSourceFactory(upstreamFactory: DataSource.Factory, cache: SimpleCache): DataSource.Factory {
+        val dataSinkFactory = DataSink.Factory {
+            VodCacheWriteSink(
+                CacheDataSink.Factory().setCache(cache)
+                    .setFragmentSize(VOD_CACHE_FRAGMENT_BYTES)
+                    .createDataSink(),
+                vodCacheWriteCounters
+            )
+        }
         return CacheDataSource.Factory()
             .setCache(cache)
-            .setCacheWriteDataSinkFactory(if (writeToCache) vodCacheWriteSinkFactory(cache) else null)
+            .setCacheWriteDataSinkFactory(dataSinkFactory)
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             .setEventListener(object : CacheDataSource.EventListener {
@@ -472,8 +415,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         val headroomAdjusted = if (freeSpaceBytes > VOD_CACHE_FREE_SPACE_RESERVE_BYTES) {
             freeSpaceBytes - VOD_CACHE_FREE_SPACE_RESERVE_BYTES
         } else {
-            // Android warns about low storage near 5 % of the volume; a full 4 GB TV must keep that.
-            ((freeSpaceBytes * 8L) / 10L).coerceAtMost(freeSpaceBytes - VOD_CACHE_MIN_FREE_BYTES)
+            (freeSpaceBytes * 8L) / 10L
         }
         return headroomAdjusted.coerceAtLeast(1L * 1024L * 1024L).coerceAtMost(hardMaxBytes)
     }
@@ -482,7 +424,6 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         private const val MIME_VIDEO_QUICK_TIME = "video/quicktime"
         private const val ENABLE_VOD_CACHE = true
         private const val VOD_CACHE_FREE_SPACE_RESERVE_BYTES = 1024L * 1024L * 1024L
-        private const val VOD_CACHE_MIN_FREE_BYTES = 250L * 1024L * 1024L
         private const val VOD_CACHE_DIR_NAME = "nuvio_vod_cache"
         private const val VOD_CACHE_STALE_PREFIX = "nuvio_vod_cache_stale_"
         // Larger fragments mean fewer files to create, index and delete, which is the part of cache
@@ -562,8 +503,6 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // A header read at 0, the jump to a resume point and an mp4 index at the tail all look alike
         // as they arrive, so the window follows the playhead the controller reports instead.
         @Volatile var vodCachePlayheadBytesProvider: (() -> Long)? = null
-
-        @Volatile private var vodCacheRetainBehindBytes: Long = VOD_CACHE_RETAIN_BEHIND_BYTES
 
         @Volatile
         private var pendingEvictionJob: Job? = null
@@ -844,13 +783,11 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 val playhead = runCatching { vodCachePlayheadBytesProvider?.invoke() }
                     .getOrNull() ?: return
                 if (playhead <= 0L) return
-                val retainBehind = vodCacheRetainBehindBytes
-                val cutoff = playhead - retainBehind
+                val cutoff = playhead - VOD_CACHE_RETAIN_BEHIND_BYTES
                 if (cutoff <= 0L) return
                 // A back seek leaves the playhead behind the last trim, which reads as no progress
                 // and holds the window still rather than dropping what the seek is about to play.
-                val step = VOD_CACHE_TRIM_STEP_BYTES.coerceAtMost(retainBehind / 2L).coerceAtLeast(1L)
-                if (playhead - lastTrimPosition < step) return
+                if (playhead - lastTrimPosition < VOD_CACHE_TRIM_STEP_BYTES) return
                 lastTrimPosition = playhead
                 val spans = try {
                     cache.getCachedSpans(key)

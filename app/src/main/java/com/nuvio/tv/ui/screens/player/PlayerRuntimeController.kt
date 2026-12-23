@@ -205,8 +205,7 @@ class PlayerRuntimeController(
     // file by how far through it is rather than by any declared bitrate.
     private val vodCachePlayheadBytesProvider: () -> Long = {
         val timeline = playbackTimeline.value
-        // Without a size from the addon, the read-ahead learns it from the stream itself.
-        val sizeBytes = currentVideoSize?.takeIf { it > 0L } ?: mediaSourceFactory.readAheadLengthBytes()
+        val sizeBytes = currentVideoSize ?: 0L
         if (timeline.duration > 0L && sizeBytes > 0L && timeline.currentPosition > 0L) {
             (sizeBytes.toDouble() * timeline.currentPosition / timeline.duration).toLong()
         } else {

@@ -2,9 +2,7 @@ package com.nuvio.tv.core.player
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
@@ -63,26 +61,6 @@ class BitrateAwareLoadControl(
         budgetBytesOverride = if (bytes < 0L) -1L else bytes
     }
 
-    private val effectiveBudgetBytes: Long
-        get() = if (budgetBytesOverride >= 0L) budgetBytesOverride else budgetBytes
-
-    // Playback must always be able to start and resume, however large the stream is.
-    private val overBudgetFloorUs =
-        maxOf(OVER_BUDGET_FLOOR_MS, bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs) * 1000L
-
-    /**
-     * Prioritizing time over size makes the default control ignore the byte budget until the
-     * minimum buffer duration is loaded. With a 60 s minimum a 60 Mbit/s film then takes 450 MB,
-     * more than the whole heap of a 2 GB TV. Only the first seconds may exceed the budget; past
-     * them loading pauses at the budget and continues as soon as playback frees memory.
-     */
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-        if (!super.shouldContinueLoading(parameters)) return false
-        val floorUs = Util.getMediaDurationForPlayoutDuration(overBudgetFloorUs, parameters.playbackSpeed)
-        return parameters.bufferedDurationUs < floorUs ||
-            allocator.totalBytesAllocated < effectiveBudgetBytes
-    }
-
     override fun getBackBufferDurationUs(playerId: PlayerId): Long {
         val override = backBufferOverrideUs
         return if (override >= 0L) override else super.getBackBufferDurationUs(playerId)
@@ -94,10 +72,7 @@ class BitrateAwareLoadControl(
         // Target = the memory budget. Time (Max Buffer Duration) is the real limit; this is
         // just the memory cap. Sizing from advertised bitrate starved variable-bitrate peaks,
         // so let high-bitrate fill up to the budget and low-bitrate stop at the time limit.
-        return effectiveBudgetBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
-
-    private companion object {
-        const val OVER_BUDGET_FLOOR_MS = 15_000
+        val effectiveBudget = if (budgetBytesOverride >= 0L) budgetBytesOverride else budgetBytes
+        return effectiveBudget.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }

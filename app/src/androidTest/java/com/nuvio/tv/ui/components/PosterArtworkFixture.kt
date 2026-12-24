@@ -11,6 +11,7 @@ import coil3.annotation.DelicateCoilApi
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
+import coil3.memory.MemoryCache
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
@@ -33,7 +34,9 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
         heldRequests.putIfAbsent(name, CompletableDeferred())
     }
 
+    private val cache = MemoryCache.Builder().maxSizeBytes(64L * 1024 * 1024).build()
     private val loader = ImageLoader.Builder(context)
+        .memoryCache(cache)
         .interceptorCoroutineContext(Dispatchers.Main.immediate)
         .components {
             add(object : Interceptor {
@@ -73,6 +76,11 @@ internal class PosterArtworkFixture(context: Context) : AutoCloseable {
                     // Warm portraits are already visible when the viewer starts scrolling.
                     // Wide results go through Coil's decoded-image path.
                     val source = if (portrait) DataSource.MEMORY_CACHE else DataSource.DISK
+                    // This interceptor replaces Coil's engine, which also fills the memory cache.
+                    val key = chain.request.memoryCacheKey
+                    if (!portrait && key != null) {
+                        cache[MemoryCache.Key(key, chain.request.memoryCacheKeyExtras)] = MemoryCache.Value(image.asImage())
+                    }
                     return SuccessResult(image.asImage(), chain.request, source)
                 }
             })

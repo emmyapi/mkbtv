@@ -39,7 +39,7 @@ The command runs `:app:packageFullDebug` for `armeabi-v7a`, prints the signed AP
 
 For a small mkbtv change, run the existing tests for the behavior you changed. For example, use `./gradlew :app:testFullDebugUnitTest --tests "*SavedLibraryFiltersTest"` for Library filter logic. Reuse an existing case when it exercises the same path. Add a case when it catches a distinct regression. For clipping or remote navigation, check the affected screen with the relevant control focused.
 
-The Home poster regression tests use D-pad input to check entering rows, changing focus and keeping posters narrow. They check the direction of movement, the leading and trailing positions, and how the two images blend during a handoff. Run them on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.
+The Home poster regression tests use D-pad input to check entering rows, changing focus and keeping posters narrow. They check the direction of movement, the leading and trailing positions, how the two images blend between posters in a row, and how a card uncovers its wide image when focus changes row. Run them on a test device or emulator with `./gradlew :app:connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.nuvio.tv.ui.components.PosterRowExpansionTest`.
 
 ## Library playlists
 

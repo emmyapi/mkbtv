@@ -112,7 +112,6 @@ import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.PosterExpansionSlot
 import com.nuvio.tv.ui.components.ExpandingPosterArtwork
-import com.nuvio.tv.ui.components.expandedPosterSources
 import com.nuvio.tv.ui.components.posterOverlayAlpha
 import com.nuvio.tv.ui.components.posterImageRequest
 import com.nuvio.tv.ui.components.rememberExpandedPosterPainter
@@ -121,6 +120,7 @@ import com.nuvio.tv.ui.components.rememberPosterImageRequest
 import com.nuvio.tv.ui.components.PosterRowExpansion
 import com.nuvio.tv.ui.components.rememberPosterBringIntoViewSpec
 import com.nuvio.tv.ui.components.posterExpansionWidth
+import com.nuvio.tv.ui.components.posterWindow
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.WatchedMarker
 import com.nuvio.tv.ui.components.placeholderCardShimmer
@@ -363,7 +363,7 @@ private fun ModernCatalogRowItem(
     }
 
     fun updateExpansionFocus() {
-        if (slot == null) rowExpansion.clear(rowListState)
+        if (slot == null) rowExpansion.focusFixedCard(rowListState)
         else rowExpansion.focus(slot, extraWidthPx, rowListState)
     }
 
@@ -744,7 +744,7 @@ internal fun ModernRowSection(
                     .onFocusChanged {
                         if (!it.hasFocus) {
                             seasonalFocusedKey = null
-                            rowExpansion.clear(rowListState)
+                            rowExpansion.leaveRow(rowListState)
                         }
                     }
                     .focusRequester(rowFocusRequester)
@@ -963,10 +963,9 @@ private fun ModernCarouselCard(
     val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
     val effectiveIgnoreLandscapePoster = alwaysShowLandscapeClearlogo
     val expandingPortrait = expansionSlot != null && expandedCardWidth > cardWidth
-    val portraitUrl = item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
-    val wideSources = if (expandingPortrait) remember(item.metaPreview, portraitUrl, enrichedBackground, alwaysShowLandscapeClearlogo) {
-        item.metaPreview?.expandedPosterSources(alwaysShowLandscapeClearlogo, enrichedBackground)
-            ?.takeUnless { it.firstOrNull()?.url == portraitUrl }.orEmpty()
+    val portraitUrl = item.portraitArtworkUrl
+    val wideSources = if (expandingPortrait) remember(item, enrichedBackground, alwaysShowLandscapeClearlogo) {
+        item.wideArtworkSources(alwaysShowLandscapeClearlogo, enrichedBackground)
     } else emptyList()
     val preferLandscape = !alwaysShowLandscapeClearlogo && !item.metaPreview?.landscapePoster.isNullOrBlank()
     val imageUrl = if (expandingPortrait) {
@@ -1033,22 +1032,17 @@ private fun ModernCarouselCard(
         item.metaPreview?.rawPosterUrl
     }
     val imageModel = rememberPosterImageRequest(imageUrl, requestWidthPx, requestHeightPx, fallbackUrl, crossfade = !expandingPortrait)
-    val logoHeight = cardHeight * 0.34f
+    val logoHeight = cardHeight * CARD_LOGO_HEIGHT_FRACTION
     val logoHeightPx = remember(logoHeight, density) {
         with(density) { logoHeight.roundToPx() }.coerceAtLeast(1)
     }
     val maxLogoWidthPx = remember(maxRequestCardWidth, density) {
-        with(density) { (maxRequestCardWidth * 0.62f).roundToPx() }.coerceAtLeast(1)
+        with(density) { (maxRequestCardWidth * CARD_LOGO_WIDTH_FRACTION).roundToPx() }.coerceAtLeast(1)
     }
 
     val logoModel = remember(context, effectiveLogoUrl, maxLogoWidthPx, logoHeightPx) {
         effectiveLogoUrl?.let {
-            ImageRequest.Builder(context)
-                .data(it)
-                .crossfade(true)
-                .memoryCacheKey("${it}_${maxLogoWidthPx}x${logoHeightPx}")
-                .size(width = maxLogoWidthPx, height = logoHeightPx)
-                .build()
+            cardLogoRequest(context, it, maxLogoWidthPx, logoHeightPx)
         }
     }
     var landscapeLogoLoadFailed by remember(effectiveLogoUrl) { mutableStateOf(false) }
@@ -1216,7 +1210,8 @@ private fun ModernCarouselCard(
                                 expanded = isBackdropExpanded,
                                 wideAlpha = wideAlpha,
                                 posterWidth = cardWidth.takeIf { wideSources.isNotEmpty() },
-                                description = item.title
+                                description = item.title,
+                                slot = expansionSlot
                             )
                         }
                     } else if (hasImage) {
@@ -1299,8 +1294,9 @@ private fun ModernCarouselCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .then(if (blendOverlay) Modifier.posterOverlayAlpha(wideAlpha) else Modifier)
-                            .fillMaxWidth(0.62f)
-                            .height(cardHeight * 0.34f)
+                            .posterWindow(expansionSlot)
+                            .fillMaxWidth(CARD_LOGO_WIDTH_FRACTION)
+                            .height(cardHeight * CARD_LOGO_HEIGHT_FRACTION)
                             .padding(start = 10.dp, end = 10.dp, bottom = NuvioTheme.spacing.sm),
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart
@@ -1317,7 +1313,8 @@ private fun ModernCarouselCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .then(if (blendOverlay) Modifier.posterOverlayAlpha(wideAlpha) else Modifier)
-                            .fillMaxWidth(0.62f)
+                            .posterWindow(expansionSlot)
+                            .fillMaxWidth(CARD_LOGO_WIDTH_FRACTION)
                             .padding(start = 10.dp, end = 10.dp, bottom = NuvioTheme.spacing.md)
                     )
                 }

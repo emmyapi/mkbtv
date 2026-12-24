@@ -12,10 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainWidth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -32,6 +28,16 @@ internal class PosterExpansionSlot(
         internal set
     var showsBackdrop by mutableStateOf(false)
         internal set
+    // Vertical moves uncover the wide artwork instead of blending it with the poster.
+    var opensAsWindow by mutableStateOf(false)
+        private set
+    internal var openExtraPx = 0
+
+    // Both styles look the same on a fully open card, and a closed one has yet to show either.
+    // In between, a change would make the artwork jump.
+    internal fun styleTransfer(asWindow: Boolean) {
+        if (extraWidthPx == 0 || extraWidthPx == openExtraPx) opensAsWindow = asWindow
+    }
 }
 
 @Composable
@@ -50,6 +56,7 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
     val positionsViewport: Boolean get() = alignment != null
     private var focused: PosterExpansionSlot? = null
     private var focusedExtraPx = 0
+    private var activeRow: LazyListState? = null
     private var animation: Job? = null
     private val participants = mutableListOf<PosterExpansionSlot>()
 
@@ -86,6 +93,8 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
 
     fun focus(slot: PosterExpansionSlot, extraWidthPx: Int, list: LazyListState) {
         val width = extraWidthPx.coerceAtLeast(0)
+        val entersRow = activeRow !== slot.rowListState
+        activeRow = slot.rowListState
         if (focused === slot && focusedExtraPx == width && listState === list) return
         listState = list
         val measured = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == slot.key }?.index
@@ -95,26 +104,39 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
         focused = slot
         focusedExtraPx = width
         isOpen = true
-        transfer(slot, width)
+        transfer(slot, width, asWindow = entersRow)
     }
 
     fun isOpenIn(rowListState: LazyListState): Boolean =
         isOpen && focused?.rowListState === rowListState
 
-    fun clear(rowListState: LazyListState? = null) {
-        if (rowListState != null && focused?.rowListState !== rowListState) return
+    /** Focus is on a card in [rowListState] that keeps its width. */
+    fun focusFixedCard(rowListState: LazyListState) {
+        activeRow = rowListState
+        if (focused?.rowListState === rowListState) clear()
+    }
+
+    /** Focus left [rowListState]. The next row can already have received it. */
+    fun leaveRow(rowListState: LazyListState) {
+        if (activeRow === rowListState) activeRow = null
+        if (focused?.rowListState === rowListState) close(asWindow = true)
+    }
+
+    fun clear() = close(asWindow = false)
+
+    private fun close(asWindow: Boolean) {
         listState = null
         focused = null
         if (!isOpen) return
         isOpen = false
-        transfer(null, 0)
+        transfer(null, 0, asWindow)
     }
 
     fun release(slot: PosterExpansionSlot) {
         if (focused === slot) clear()
     }
 
-    private fun transfer(receiver: PosterExpansionSlot?, targetPx: Int) {
+    private fun transfer(receiver: PosterExpansionSlot?, targetPx: Int, asWindow: Boolean) {
         animation?.cancel()
         alignment = null
         participants.removeAll { slot ->
@@ -127,6 +149,8 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
             receiver.showsBackdrop = true
             if (receiver !in participants) participants.add(receiver)
         }
+        participants.forEach { it.styleTransfer(asWindow) }
+        receiver?.openExtraPx = targetPx
 
         // Retarget from the last *displayed* pixel widths, including a partially
         // open third poster if the user changed direction between frames.
@@ -168,12 +192,3 @@ internal class PosterRowExpansion(private val scope: CoroutineScope) {
         }
     }
 }
-
-// Observe the changing width only during measurement. Posters, labels and image
-// requests don't need to recompose for an intermediate pixel width.
-internal fun Modifier.posterExpansionWidth(baseWidth: Dp, slot: PosterExpansionSlot): Modifier =
-    layout { measurable, constraints ->
-        val width = constraints.constrainWidth(baseWidth.roundToPx() + slot.extraWidthPx)
-        val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-        layout(child.width, child.height) { child.placeRelative(0, 0) }
-    }

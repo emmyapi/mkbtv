@@ -524,6 +524,110 @@ class PosterRowExpansionTest {
     }
 
     @Test
+    fun modernRowChangeUncoversPreparedArtworkWithoutBlending() {
+        fun url(name: String) = "https://home.invalid/$name"
+        val films = catalog(List(5) { PosterShape.POSTER }).let { row ->
+            row.copy(items = row.items.mapIndexed { index, item ->
+                item.copy(poster = url("portrait-$index"), background = url(if (index == 0) "backdrop-0" else "film-wide-$index"))
+            })
+        }
+        val shows = films.copy(catalogId = "series", catalogName = "Series", items = List(2) { index ->
+            films.items[index].copy(id = "show-$index", name = "Show $index", poster = url("portrait-1"),
+                background = null, landscapePoster = url(if (index == 0) "wide-1" else "show-wide-1"))
+        })
+        PosterArtworkFixture(InstrumentationRegistry.getInstrumentation().targetContext).use { fixture ->
+            setUpModern(films, secondRow = shows)
+            awaitCatalogFocus()
+            compose.mainClock.advanceTimeBy(500)
+            assertTrue("The landing card and three neighbors are requested: ${fixture.sizes.keys}",
+                fixture.sizes.keys.containsAll(listOf("wide-1", "film-wide-1", "film-wide-2", "film-wide-3")))
+            assertTrue("Nothing further is requested: ${fixture.sizes.keys}",
+                fixture.sizes.keys.none { it == "film-wide-4" || it == "show-wide-1" })
+            val full = focusedBounds().width
+            val compact = rowCardBounds().minOf { it.width }
+
+            // The white bars sit at fixed places on the wide artwork, so they show any movement or scaling.
+            fun bars(): List<Int> {
+                val pixels = focusedPixels()
+                val y = pixels.height / 5
+                return (6 until pixels.width - 6).filter { x ->
+                    pixels[x, y].matches(Color.White) && !pixels[x - 1, y].matches(Color.White)
+                }.map { it - pixels.width / 2 }
+            }
+
+            fun changeRow(key: Key, to: String, entering: Color, checkLeaving: () -> Unit = {}): List<List<Int>> {
+                press(key)
+                val widths = mutableSetOf<Int>()
+                val barFrames = List(24) { frame ->
+                    if (frame > 0) compose.mainClock.advanceTimeByFrame()
+                    focusedCard().assert(hasContentDescription(to))
+                    val card = focusedCard().fetchSemanticsNode()
+                    val opening = sampleArtwork(card)
+                    // A row coming from above starts behind the hero.
+                    if (card.boundsInRoot.top < card.positionInRoot.y + card.size.height / 3) {
+                        widths += opening.width
+                        assertTrue("Frame $frame at ${opening.width} px shows $entering, got ${opening.color}",
+                            opening.color.matches(entering))
+                    }
+                    checkLeaving()
+                    bars()
+                }
+                assertTrue("Several widths were drawn: $widths", widths.count { it in (compact + 1) until full } >= 4)
+                assertEquals(full, widths.max())
+                return barFrames
+            }
+
+            val opening = changeRow(Key.DirectionDown, "Show 0", Color.Magenta)
+            val settled = opening.last()
+            assertEquals("The whole wide image is visible in the end", 12, settled.size)
+            assertTrue("The card starts with the middle of the image", opening.first().size in 1 until 12)
+            for (frame in opening) for (bar in frame) {
+                assertTrue("A bar at $bar is not where the open card has it: $settled", settled.any { abs(it - bar) <= 1 })
+            }
+
+            // Going up keeps the row below on screen, so its closing card can be read as well.
+            val show = compose.onNode(hasClickAction() and hasContentDescription("Show 0")).fetchSemanticsNode()
+            val closingWidths = mutableSetOf<Int>()
+            changeRow(Key.DirectionUp, "Film 0", Color.Green) {
+                val closing = sampleArtwork(show)
+                closingWidths += closing.width
+                assertTrue("The closing card keeps its wide image at ${closing.width} px, got ${closing.color}",
+                    closing.color.matches(Color.Magenta) || closing.width == compact && closing.color.matches(Color.Blue))
+            }
+            assertTrue("Several closing widths were drawn: $closingWidths", closingWidths.size >= 5)
+            assertTrue("The closed card shows its poster again", sampleArtwork(show).color.matches(Color.Blue))
+
+            press(Key.DirectionDown)
+            repeat(4) { compose.mainClock.advanceTimeByFrame() }
+            press(Key.DirectionUp)
+            repeat(4) { compose.mainClock.advanceTimeByFrame() }
+            press(Key.DirectionDown)
+            repeat(20) {
+                assertFocusedArtwork(Color.Magenta, "Turning back midway keeps the wide image")
+                compose.mainClock.advanceTimeByFrame()
+            }
+
+            compose.runOnIdle {
+                displayedCatalog.value = films.copy(items = films.items.toMutableList().apply {
+                    this[0] = this[0].copy(background = url("cold-success"))
+                })
+            }
+            compose.mainClock.advanceTimeByFrame()
+            press(Key.DirectionUp)
+            compose.mainClock.advanceTimeBy(800)
+            assertFocusedArtwork(Color.Red, "The poster stays until the wide image is loaded")
+            compose.runOnIdle { fixture.releaseColdBackdrop.complete(Unit) }
+            repeat(12) {
+                compose.mainClock.advanceTimeByFrame()
+                val color = sampleArtwork(focusedCard().fetchSemanticsNode()).color
+                assertTrue("Late artwork replaces the poster without blending, got $color",
+                    color.matches(Color.Red) || color.matches(Color.Green))
+            }
+            assertFocusedArtwork(Color.Green, "The late wide image is displayed")
+        }
+    }
+
+    @Test
     fun modernPreloadsTheThirdBackdropWithoutChangingItsCompactPoster() =
         checkThirdPosterDuringPreload(enrichAfterFocus = false)
 

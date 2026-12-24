@@ -28,7 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.compose.asPainter
 import coil3.compose.rememberAsyncImagePainter
+import coil3.imageLoader
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.core.image.CustomPosterFallbackInterceptor
@@ -91,6 +94,16 @@ internal fun posterImageRequest(
         .build()
 }
 
+// Coil reports even a cached image a frame late, which would show the poster in a card that just opened.
+private fun cachedPosterPainter(
+    context: android.content.Context, source: ExpandedPosterSource, widthPx: Int, heightPx: Int
+): ExpandedPosterPainter? {
+    val request = posterImageRequest(context, source.url, widthPx, heightPx, fallbackUrl = null)
+    val key = MemoryCache.Key(request.memoryCacheKey ?: return null, request.memoryCacheKeyExtras)
+    val image = context.imageLoader.memoryCache?.get(key)?.image ?: return null
+    return ExpandedPosterPainter(image.asPainter(context), source.hasTitle, isLoading = false)
+}
+
 @Composable
 internal fun rememberExpandedPosterPainter(
     sources: List<ExpandedPosterSource>,
@@ -98,7 +111,8 @@ internal fun rememberExpandedPosterPainter(
     heightPx: Int
 ): ExpandedPosterPainter {
     // Adding or replacing a fallback must leave an already prepared primary untouched.
-    val displayed = remember { mutableStateOf<ExpandedPosterPainter?>(null) }
+    val context = LocalContext.current
+    val displayed = remember { mutableStateOf(cachedPosterPainter(context, sources.first(), widthPx, heightPx)) }
     for (source in sources) {
         val state = key(source.url) {
             val request = rememberPosterImageRequest(source.url, widthPx, heightPx, fallbackUrl = null, crossfade = false)
@@ -134,14 +148,16 @@ internal fun rememberPosterArtworkAlpha(
     }
     if (lateReveal != null && isFocused) {
         LaunchedEffect(lateReveal) {
-            if (slot.extraWidthPx == 0) lateReveal.snapTo(1f)
+            if (slot.extraWidthPx == 0 || slot.opensAsWindow) lateReveal.snapTo(1f)
             else lateReveal.animateTo(1f, tween(durationMillis = 180))
         }
     }
     return remember(slot, fullExtraWidthPx, lateReveal) {
         {
-            val widthFraction = (slot.extraWidthPx.toFloat() / fullExtraWidthPx).coerceIn(0f, 1f)
-            widthFraction * (lateReveal?.value ?: 1f)
+            if (slot.opensAsWindow) 1f else {
+                val widthFraction = (slot.extraWidthPx.toFloat() / fullExtraWidthPx).coerceIn(0f, 1f)
+                widthFraction * (lateReveal?.value ?: 1f)
+            }
         }
     }
 }
@@ -160,7 +176,8 @@ internal fun ExpandingPosterArtwork(
     wideAlpha: () -> Float,
     posterWidth: Dp?,
     description: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    slot: PosterExpansionSlot? = null
 ) {
     Box(
         modifier = modifier.fillMaxSize().background(NuvioTheme.colors.BackgroundCard),
@@ -193,7 +210,7 @@ internal fun ExpandingPosterArtwork(
                     }
                 }
             }
-            Image(painter = blended, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(painter = blended, contentDescription = null, modifier = Modifier.fillMaxSize().posterWindow(slot), contentScale = ContentScale.Crop)
         }
     }
 }

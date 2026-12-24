@@ -217,6 +217,23 @@ internal fun ModernHomeRowsList(
             }
     }
 
+    if (effectiveExpandEnabled) {
+        val metricsFor = { item: ModernCarouselItem, open: Boolean ->
+            item.catalogCardRequestMetrics(
+                useLandscapePosters, portraitCatalogCardWidth, portraitCatalogCardHeight,
+                landscapeCatalogCardWidth, landscapeCatalogCardHeight, expandEnabled = open
+            )
+        }
+        WideArtworkPrefetch(
+            targets = {
+                wideArtworkTargets(latestCarouselRowsForImagePrefetch.value.list, activeRowKey.value) { focusedItemByRowMap[it] ?: 0 }
+            },
+            metricsOf = { WideArtworkMetrics(closed = metricsFor(it, false), open = metricsFor(it, true)) },
+            alwaysBackdropWithLogo = alwaysShowLandscapeClearlogo,
+            enrichedPreviews = enrichedPreviews
+        )
+    }
+
     val focusRestorerRequester = remember(activeRowKey) {
         {
             activeRowKey.value?.let { rowFocusRequesters[it] } ?: FocusRequester.Default

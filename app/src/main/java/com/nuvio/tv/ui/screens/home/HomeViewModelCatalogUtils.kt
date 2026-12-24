@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.data.mediaserver.ServerCatalog
+import com.nuvio.tv.data.repository.isHouseholdDiscoveryBase
 import com.nuvio.tv.domain.model.catalogTypeKey
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.domain.model.Addon
@@ -365,6 +368,13 @@ private fun HomeViewModel.buildDefaultCatalogOrder(addons: List<Addon>): List<St
 internal fun HomeViewModel.catalogBelongsToActiveProfile(addonId: String, catalogId: String): Boolean =
     !isSeasonalCatalog(addonId, catalogId) || addonId == "dk.mkb.nuvio.discovery.p${profileManager.activeProfileId.value}"
 
+/** With Discovery installed, Home shows only its rows, the media servers' rows and collections. */
+internal fun isForeignHomeRow(
+    addonBaseUrl: String, addons: List<Addon>, origin: String = BuildConfig.MKBTV_DISCOVERY_ORIGIN
+): Boolean =
+    !isHouseholdDiscoveryBase(addonBaseUrl, origin) && !ServerCatalog.isServerAddon(addonBaseUrl) &&
+        addons.any { isHouseholdDiscoveryBase(it.baseUrl, origin) }
+
 internal fun HomeViewModel.isCatalogDisabled(
     addonBaseUrl: String,
     addonId: String,
@@ -373,6 +383,7 @@ internal fun HomeViewModel.isCatalogDisabled(
     catalogName: String
 ): Boolean {
     if (!catalogBelongsToActiveProfile(addonId, catalogId)) return true
+    if (isForeignHomeRow(addonBaseUrl, addonsCache)) return true
     if (disableCatalogKey(addonBaseUrl, type, catalogId, catalogName) in disabledHomeCatalogKeys) {
         return true
     }

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.data.mapper.toDomain
+import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.CatalogDescriptorDto
 import com.nuvio.tv.data.repository.SeasonalHistory
@@ -127,6 +128,18 @@ class SeasonalHomeTest {
         assertTrue(gap.catalogs.isEmpty())
         assertEquals("seasonal", gap.catalogsForHomeSettings().single().id)
         assertTrue(gap.copy(seasonalValidUntil = null).catalogsForHomeSettings().isEmpty())
+    }
+
+    @Test fun homeHidesRowsFromOtherAddonsOnlyWhenDiscoveryIsInstalled() {
+        val origin = "https://household.invalid"
+        val discovery = addon.copy(baseUrl = "$origin/${"a".repeat(43)}")
+        val other = addon.copy(id = "com.other", baseUrl = "https://other.invalid")
+        val server = ServerCatalog.baseUrl("living-room")
+        val installed = listOf(discovery, other)
+        assertTrue(isForeignHomeRow(other.baseUrl, installed, origin))
+        assertFalse(isForeignHomeRow(discovery.baseUrl, installed, origin))
+        assertFalse(isForeignHomeRow(server, installed, origin))
+        assertFalse(isForeignHomeRow(other.baseUrl, listOf(other), origin))
     }
 
     @Test fun followAddonOrderMovesCollectionsAcrossOrdinaryAddonBlocksOnly() {

@@ -42,13 +42,21 @@ class AmbientSlideLoader @Inject constructor(
     suspend fun load(selectedKeys: List<String>): List<AmbientSlide> = coroutineScope {
         val addons = addonRepository.getInstalledAddons().first().enabledAddons() +
             serverCatalog.addons.first()
+        val hideUnreleased = layoutPreferenceDataStore.hideUnreleasedContent.first()
+        val household = if (selectedKeys.isEmpty()) addons.householdAmbientCatalogs() else emptyList()
+        if (household.isNotEmpty()) {
+            // Every title these rows were published with. Discovery already supplies the artwork.
+            val rows = household.map { entry -> async { fetchItems(entry, hideUnreleased, wholeRow = true) } }
+            return@coroutineScope rows.awaitAll().flatten().distinctBy { "${it.apiType}:${it.id}" }
+                .mapNotNull { it.toSlide() }.shuffled()
+        }
+
         val catalogs = addons.ambientCatalogs()
         val keys = selectedKeys.ifEmpty { layoutPreferenceDataStore.heroCatalogSelections.first() }
         val chosen = keys
             .mapNotNull { key -> catalogs.firstOrNull { it.key == key } }
             .ifEmpty { catalogs.filter { it.catalog.shouldShowOnHome() }.take(1) }
             .take(AmbientModeSettings.MAX_CATALOGS)
-        val hideUnreleased = layoutPreferenceDataStore.hideUnreleasedContent.first()
 
         val rows = chosen.map { entry -> async { fetchItems(entry, hideUnreleased) } }.awaitAll()
         val items = rows.interleave().distinctBy { "${it.apiType}:${it.id}" }.take(MAX_SLIDES)
@@ -61,7 +69,11 @@ class AmbientSlideLoader @Inject constructor(
         enriched.mapNotNull { it.toSlide() }.shuffled()
     }
 
-    private suspend fun fetchItems(entry: AmbientCatalog, hideUnreleased: Boolean): List<MetaPreview> {
+    private suspend fun fetchItems(
+        entry: AmbientCatalog,
+        hideUnreleased: Boolean,
+        wholeRow: Boolean = false
+    ): List<MetaPreview> {
         val result = catalogRepository.getCatalog(
             addonBaseUrl = entry.addon.baseUrl,
             addonId = entry.addon.id,
@@ -71,11 +83,12 @@ class AmbientSlideLoader @Inject constructor(
             type = entry.catalog.apiType,
             skip = 0,
             skipStep = entry.catalog.skipStep(),
-            supportsSkip = entry.catalog.supportsExtra("skip")
+            // Discovery answers a request without an offset with the whole prepared row.
+            supportsSkip = !wholeRow && entry.catalog.supportsExtra("skip")
         ).first { it !is NetworkResult.Loading }
         val row = (result as? NetworkResult.Success)?.data ?: return emptyList()
         val visible = if (hideUnreleased) row.filterReleasedItems(LocalDate.now()) else row
-        return visible.items.take(ITEMS_PER_CATALOG)
+        return if (wholeRow) visible.items else visible.items.take(ITEMS_PER_CATALOG)
     }
 
     private fun List<List<MetaPreview>>.interleave(): List<MetaPreview> {

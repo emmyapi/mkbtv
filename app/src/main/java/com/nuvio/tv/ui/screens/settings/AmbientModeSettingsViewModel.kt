@@ -8,6 +8,7 @@ import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.ui.screens.ambient.AmbientCatalog
 import com.nuvio.tv.ui.screens.ambient.ambientCatalogs
+import com.nuvio.tv.ui.screens.ambient.householdAmbientCatalogs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,8 @@ import javax.inject.Inject
 
 data class AmbientModeSettingsUiState(
     val settings: AmbientModeSettings = AmbientModeSettings(),
-    val catalogs: List<AmbientCatalog> = emptyList()
+    val catalogs: List<AmbientCatalog> = emptyList(),
+    val defaultsToHouseholdRows: Boolean = false
 )
 
 @HiltViewModel
@@ -30,9 +32,9 @@ class AmbientModeSettingsViewModel @Inject constructor(
 
     val uiState: StateFlow<AmbientModeSettingsUiState> = combine(
         dataStore.settings,
-        addonRepository.getInstalledAddons().map { it.enabledAddons().ambientCatalogs() }
-    ) { settings, catalogs ->
-        AmbientModeSettingsUiState(settings = settings, catalogs = catalogs)
+        addonRepository.getInstalledAddons().map { it.enabledAddons() }
+    ) { settings, addons ->
+        AmbientModeSettingsUiState(settings, addons.ambientCatalogs(), addons.householdAmbientCatalogs().isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AmbientModeSettingsUiState())
 
     fun setEnabled(enabled: Boolean) {

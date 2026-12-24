@@ -47,7 +47,10 @@ internal fun AmbientModeSettingsCard(
                 title = stringResource(R.string.ambient_mode_catalogs),
                 subtitle = stringResource(R.string.ambient_mode_catalogs_subtitle),
                 value = if (selectedCatalogs.isEmpty()) {
-                    stringResource(R.string.ambient_mode_catalogs_default)
+                    stringResource(
+                        if (uiState.defaultsToHouseholdRows) R.string.ambient_mode_catalogs_household
+                        else R.string.ambient_mode_catalogs_default
+                    )
                 } else {
                     stringResource(
                         R.string.ambient_mode_catalogs_count,

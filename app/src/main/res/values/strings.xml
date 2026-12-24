@@ -384,6 +384,7 @@
     <string name="ambient_mode_catalogs_subtitle">Choose up to 3 catalogs to pull artwork from</string>
     <string name="ambient_mode_catalogs_dialog_subtitle">Choose up to 3 catalogs</string>
     <string name="ambient_mode_catalogs_default">Same as hero</string>
+    <string name="ambient_mode_catalogs_household">All your Home rows</string>
     <string name="ambient_mode_catalogs_count">%1$d of %2$d</string>
     <string name="appearance_app_icon_and_banner">App Icon &amp; Banner</string>
     <string name="appearance_app_icon_and_banner_subtitle">Change app icon and banner</string>
